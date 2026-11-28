@@ -557,6 +557,8 @@ export interface AvatarsConfig {
   idleMin: number;
   /** Quem aparece: todo mundo que falar, só subs ou só quem digitar !entrar. */
   who: 'all' | 'subs' | 'join';
+  /** Também quem está no chat sem falar (Twitch; a Kick não libera essa lista). */
+  lurkers: boolean;
   names: boolean;
   bubbles: boolean;
   /** Mostrar comandos (!atk, !pescar…) no balão. */
@@ -593,6 +595,7 @@ export function normalizeAvatarsConfig(p: Partial<AvatarsConfig> | undefined): A
     max: n(p?.max, 5, 100, 40),
     idleMin: n(p?.idleMin, 1, 120, 15),
     who: p?.who === 'subs' || p?.who === 'join' ? p.who : 'all',
+    lurkers: p?.lurkers !== false,
     names: p?.names !== false,
     bubbles: p?.bubbles !== false,
     bubbleCommands: p?.bubbleCommands === true,
@@ -618,6 +621,8 @@ export interface AvatarInfo {
   /** Classe escolhida com !avatar (null = sorteada). */
   cls: AvatarClassId | null;
   lastAt: number;
+  /** Está no chat mas ainda não falou (vem da lista de quem está no chat). */
+  lurker?: boolean;
 }
 
 export type AvatarAction = 'jump' | 'dance' | 'wave' | 'leave';

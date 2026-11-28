@@ -12,7 +12,7 @@ const HELIX = 'https://api.twitch.tv/helix';
  *  channel:manage:redemptions  → criar/pausar a recompensa de pontos e devolver pontos
  *  clips:edit                  → clip automático da vitória
  */
-export const STREAMER_SCOPES = ['channel:bot', 'bits:read', 'channel:read:subscriptions', 'channel:manage:redemptions', 'clips:edit'];
+export const STREAMER_SCOPES = ['channel:bot', 'bits:read', 'channel:read:subscriptions', 'channel:manage:redemptions', 'clips:edit', 'moderator:read:chatters'];
 /** Escopos pedidos à conta do bot. */
 export const BOT_SCOPES = ['user:read:chat', 'user:write:chat', 'user:bot'];
 
@@ -138,4 +138,19 @@ export async function sendChatMessage(
     console.warn('[twitch] envio com app token falhou, tentando com token do bot:', (err as Error).message);
     await helix('/chat/messages', await botUserToken(), { method: 'POST', body });
   }
+}
+
+/** Quem está conectado no chat do canal (até `max`). Precisa de moderator:read:chatters do próprio streamer. */
+export async function getChatters(token: string, broadcasterId: string, max = 1000) {
+  const out: { id: string; login: string; name: string }[] = [];
+  let after = '';
+  while (out.length < max) {
+    const q = new URLSearchParams({ broadcaster_id: broadcasterId, moderator_id: broadcasterId, first: '1000' });
+    if (after) q.set('after', after);
+    const r = await helix<{ data: { user_id: string; user_login: string; user_name: string }[]; pagination?: { cursor?: string } }>(`/chat/chatters?${q}`, token);
+    for (const c of r.data) out.push({ id: c.user_id, login: c.user_login, name: c.user_name || c.user_login });
+    after = r.pagination?.cursor ?? '';
+    if (!after) break;
+  }
+  return out.slice(0, max);
 }

@@ -2576,3 +2576,10 @@ select.input {
   color: #ff4d5e;
 }
 
+.av-lurk {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}

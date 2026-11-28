@@ -244,6 +244,25 @@ function WhoTab() {
             { value: 'join', label: 'Só quem digitar !entrar', hint: 'Bom para chat muito cheio' },
           ]}
         />
+        <div className="av-lurk">
+          <Check checked={cfg.lurkers} onChange={(v) => set({ lurkers: v })}>
+            Mostrar também quem está no chat <b>sem falar</b>
+          </Check>
+          <p className="muted foot-note">
+            Na Twitch, quem está conectado no chat aparece mesmo sem escrever nada (a lista atualiza a cada minuto). Quem fala tem prioridade quando a tela lota, e quem sai do chat sai da tela. Vale só para "Todo mundo que falar". Na Kick aparece só quem fala: a Kick não libera a lista de quem está no chat.
+          </p>
+          {cfg.lurkers && me!.channel && me!.missingScopes.includes('moderator:read:chatters') && (
+            <div className="banner warn">
+              <div className="grow">
+                <b>Falta uma permissão da Twitch</b>
+                <span>Para ver quem está no chat, reconecte a Twitch e aceite a permissão nova.</span>
+              </div>
+              <a className="btn twitch sm" href="/api/auth/twitch/login">
+                Reconectar
+              </a>
+            </div>
+          )}
+        </div>
       </Card>
       <Card title="Nunca aparecem" subtitle="Bots e quem você quiser esconder">
         <form

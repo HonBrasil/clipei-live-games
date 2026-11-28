@@ -33,7 +33,7 @@ export function Connections() {
         <div className="banner warn">
           <div className="grow">
             <b>Libere as novas permissões da Twitch</b>
-            <span>Para bits, subs, pontos de canal e clip automático, reconecte seu canal e aceite as permissões.</span>
+            <span>Para bits, subs, pontos de canal, clip automático e mostrar quem está no chat nos Avatares, reconecte seu canal e aceite as permissões.</span>
           </div>
           <a className="btn twitch" href="/api/auth/twitch/login">
             Reconectar

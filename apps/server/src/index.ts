@@ -33,6 +33,7 @@ import { RoomManager, type Room } from './rooms.ts';
 import {
   BOT_SCOPES,
   STREAMER_SCOPES,
+  getChatters,
   authorizeUrl,
   ensureFresh,
   exchangeCode,
@@ -470,6 +471,12 @@ function roomFor(ch: StoredChannel): Room {
     room.termoSave = { get: () => store.getTermo(ch.id), set: (t) => store.saveTermo(ch.id, t) };
     room.avatarSave = { get: () => store.getAvatars(ch.id), set: (a) => store.saveAvatars(ch.id, a) };
     room.avatarBots = () => [store.getBot()?.login, store.getKickBot()?.name].filter((n): n is string => !!n).map((n) => n.toLowerCase());
+    // quem está no chat da Twitch sem falar (precisa da permissão nova; sem ela, só quem fala)
+    room.chattersFetch = async () => {
+      const c = store.getChannel(ch.id);
+      if (!c?.tokens || c.id.startsWith('kick:') || !twitchConfigured() || !c.tokens.scopes.includes('moderator:read:chatters')) return [];
+      return getChatters(await streamerToken(ch.id), c.id, 1000);
+    };
     room.fishingBound = true;
   }
   let fishingWasOn = room.getSettings().fishing.enabled;

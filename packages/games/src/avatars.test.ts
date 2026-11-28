@@ -55,4 +55,37 @@ describe('AvatarRoster', () => {
     expect(r.prune(cfg, 3000 + cfg.idleMin * 60_000 + 1)).toEqual(['twitch:id-fe']);
     expect(r.list.size).toBe(0);
   });
+
+  it('quem está no chat sem falar entra como lurker e sai quando deixa o chat', () => {
+    const r = new AvatarRoster(() => null);
+    const c = normalizeAvatarsConfig({ enabled: true, max: 5 });
+    r.handle(chat('ana', 'oi'), c, 1);
+    const people = [
+      { id: 'id-ana', login: 'ana', name: 'ana' },
+      { id: 'b', login: 'bia', name: 'Bia' },
+      { id: 'n', login: 'nightbot', name: 'Nightbot' },
+      { id: 'c', login: 'cris', name: 'Cris' },
+      { id: 'd', login: 'dan', name: 'Dan' },
+      { id: 'e', login: 'eva', name: 'Eva' },
+      { id: 'f', login: 'fe', name: 'Fe' },
+    ];
+    expect(r.syncChatters(people, 'twitch', c, 100)).toBe(true);
+    // lotação 5: ana (falou) + 4 lurkers; o bot fica de fora e Fe não cabe
+    expect(r.snapshot(c).map((a) => [a.name, !!a.lurker])).toEqual([
+      ['ana', false],
+      ['Bia', true],
+      ['Cris', true],
+      ['Dan', true],
+      ['Eva', true],
+    ]);
+    // Bia falou: deixa de ser lurker; Cris saiu do chat e abriu vaga para Fe
+    r.handle(chat('bia', 'cheguei', { id: 'b' }), c, 200);
+    r.syncChatters(people.filter((p) => p.login !== 'cris'), 'twitch', c, 300);
+    const now = r.snapshot(c).map((a) => [a.name, !!a.lurker]);
+    expect(now.slice(0, 2).map(([n, l]) => `${n}:${l}`).sort()).toEqual(['ana:false', 'bia:false']);
+    expect(now.slice(2).map(([n]) => n).sort()).toEqual(['Dan', 'Eva', 'Fe']);
+    // desligou: lurkers somem
+    r.syncChatters(people, 'twitch', normalizeAvatarsConfig({ lurkers: false }), 400);
+    expect(r.snapshot(c).every((a) => !a.lurker)).toBe(true);
+  });
 });

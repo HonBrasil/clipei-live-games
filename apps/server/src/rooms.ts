@@ -198,6 +198,12 @@ export class Room {
   /** Avatares do Chat: escolhas salvas (!trocar, !avatar) e nomes dos bots da Clipei. */
   avatarSave: { get: () => AvatarSave | null; set: (s: AvatarSave) => void } | null = null;
   avatarBots: () => string[] = () => [];
+  /** Lista de quem está no chat da Twitch (só com a permissão moderator:read:chatters). */
+  chattersFetch: (() => Promise<{ id: string; login: string; name: string }[]>) | null = null;
+  private chattersAt = 0;
+  private chattersBusy = false;
+  /** Último erro ao buscar quem está no chat (mostrado no painel). */
+  chattersProblem: string | null = null;
   readonly avatars = new AvatarRoster(
     () => this.avatarSave?.get() ?? null,
     (s) => this.avatarSave?.set(s),
@@ -536,6 +542,25 @@ export class Room {
       this.lastAvatarReply = Date.now();
       this.say(up.reply);
     }
+  }
+
+  /** A cada minuto, quem está no chat da Twitch vira avatar também. */
+  private pollChatters(now: number) {
+    const cfg = this.settings.avatars;
+    if (!cfg.enabled || !cfg.lurkers || cfg.who !== 'all' || !this.chattersFetch || this.chattersBusy) return;
+    if (now - this.chattersAt < 60_000 || this.overlayCount === 0) return;
+    this.chattersAt = now;
+    this.chattersBusy = true;
+    this.chattersFetch()
+      .then((list) => {
+        this.chattersProblem = null;
+        if (this.avatars.syncChatters(list, 'twitch', this.settings.avatars, Date.now(), this.avatarBots()))
+          this.broadcast({ type: 'avatars', list: this.avatarList() });
+      })
+      .catch((err: Error) => {
+        this.chattersProblem = err.message;
+      })
+      .finally(() => (this.chattersBusy = false));
   }
 
   avatarList() {
@@ -1529,6 +1554,7 @@ export class Room {
       this.lastAvatarPrune = now;
       this.avatars.prune(this.settings.avatars, now);
     }
+    this.pollChatters(now);
     if (this.challenge.status !== 'idle') {
       this.challenge.update(now);
       if (this.challenge.status !== this.challengeStatus) this.afterChallengeUpdate();
@@ -1615,6 +1641,9 @@ export class Room {
     }
     if (patch && typeof patch === 'object' && 'avatars' in patch) {
       if (!this.settings.avatars.enabled) this.avatars.clear();
+      // ligou ou mudou quem aparece: busca quem está no chat já
+      this.chattersAt = 0;
+      if (!this.settings.avatars.lurkers || this.settings.avatars.who !== 'all') this.avatars.syncChatters([], 'twitch', this.settings.avatars, Date.now());
       this.broadcast({ type: 'avatars', list: this.avatarList() });
     }
     if (patch && typeof patch === 'object' && 'fishing' in patch) {

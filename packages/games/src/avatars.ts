@@ -117,6 +117,51 @@ export class AvatarRoster {
     return cmd && !cfg.bubbleCommands ? { a } : { a, text: clean(e.text) };
   }
 
+  /**
+   * Quem está no chat sem falar (lista da Twitch). Entram como "lurkers" até
+   * completar a lotação, quem saiu do chat sai da tela e quem está no chat não some
+   * por ficar quieto. Devolve se a lista mudou.
+   */
+  syncChatters(chatters: { id: string; login: string; name: string }[], platform: AvatarInfo['platform'], cfg: AvatarsConfig, now: number, extraBlocked: string[] = []): boolean {
+    if (!cfg.lurkers || cfg.who !== 'all') return this.dropLurkers();
+    const blocked = new Set([...cfg.blocked, ...extraBlocked]);
+    const present = new Set<string>();
+    let changed = false;
+    let room = cfg.max - [...this.list.values()].filter((a) => !a.lurker).length;
+    for (const c of chatters) {
+      if (blocked.has(c.login.toLowerCase()) || blocked.has(c.name.toLowerCase())) continue;
+      const key = `${platform}:${c.id}`;
+      present.add(key);
+      const cur = this.list.get(key);
+      if (cur) {
+        cur.lastAt = now;
+        if (cur.lurker) room--;
+        continue;
+      }
+      if (room <= 0) continue;
+      const saved = this.choices()[key];
+      this.list.set(key, { key, name: c.name, platform, sub: false, mod: false, variant: saved?.v ?? 0, cls: saved?.c ?? null, lastAt: now, lurker: true });
+      room--;
+      changed = true;
+    }
+    for (const [k, a] of this.list)
+      if (a.lurker && a.platform === platform && !present.has(k)) {
+        this.list.delete(k);
+        changed = true;
+      }
+    return changed || present.size > 0;
+  }
+
+  private dropLurkers() {
+    let changed = false;
+    for (const [k, a] of this.list)
+      if (a.lurker) {
+        this.list.delete(k);
+        changed = true;
+      }
+    return changed;
+  }
+
   /** Remove quem ficou quieto por mais de idleMin; devolve as chaves removidas. */
   prune(cfg: AvatarsConfig, now: number): string[] {
     const gone: string[] = [];
@@ -130,9 +175,9 @@ export class AvatarRoster {
     return gone;
   }
 
-  /** Os mais recentes primeiro, até o máximo da tela. */
+  /** Quem falou primeiro, depois quem só está no chat; até o máximo da tela. */
   snapshot(cfg: AvatarsConfig): AvatarInfo[] {
-    return [...this.list.values()].sort((x, y) => y.lastAt - x.lastAt).slice(0, cfg.max);
+    return [...this.list.values()].sort((x, y) => Number(!!x.lurker) - Number(!!y.lurker) || y.lastAt - x.lastAt).slice(0, cfg.max);
   }
 
   clear() {

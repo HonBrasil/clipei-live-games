@@ -55,6 +55,8 @@ export class AvatarLayer {
   private busy = false;
   private hideFade = 1;
   private running = false;
+  /** Já recebeu a primeira lista: quem chega depois cai do alto. */
+  private hydrated = false;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -75,6 +77,7 @@ export class AvatarLayer {
     this.canvas.hidden = !cfg.enabled;
     if (!cfg.enabled) {
       this.ents.clear();
+      this.hydrated = false;
       this.stop();
       return;
     }
@@ -88,7 +91,8 @@ export class AvatarLayer {
     if (!this.cfg.enabled) return;
     const keep = new Set(list.map((a) => a.key));
     for (const [k, e] of this.ents) if (!keep.has(k)) e.state = 'leave';
-    for (const a of list) this.upsert(a, false);
+    for (const a of list) this.upsert(a, this.hydrated && !this.ents.has(a.key));
+    this.hydrated = true;
     this.trim();
   }
 
@@ -167,7 +171,8 @@ export class AvatarLayer {
     const alive = [...this.ents.values()].filter((e) => e.state !== 'leave');
     const extra = alive.length - this.cfg.max;
     if (extra <= 0) return;
-    alive.sort((p, q) => p.info.lastAt - q.info.lastAt);
+    // quem só está assistindo sai antes de quem fala
+    alive.sort((p, q) => Number(!!q.info.lurker) - Number(!!p.info.lurker) || p.info.lastAt - q.info.lastAt);
     for (const e of alive.slice(0, extra)) e.state = 'leave';
   }
 
@@ -245,7 +250,8 @@ export class AvatarLayer {
     const speedMul = [0, 0.65, 1, 1.5][this.cfg.speed];
     const wall = Date.now();
     for (const [k, e] of this.ents) {
-      if (e.state !== 'leave' && wall - e.info.lastAt > idleMs) e.state = 'leave';
+      // quem está no chat (lista da Twitch) só sai quando o servidor tirar
+      if (e.state !== 'leave' && !e.info.lurker && wall - e.info.lastAt > idleMs) e.state = 'leave';
       if (e.state === 'leave') {
         e.alpha -= dt * 1.8;
         if (e.alpha <= 0) this.ents.delete(k);
@@ -370,7 +376,7 @@ export class AvatarLayer {
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#000';
         ctx.strokeText(label, e.x, y);
-        ctx.fillStyle = e.info.sub && this.cfg.crownSubs ? '#ffd54a' : e.info.mod ? '#8dffb0' : '#ffffff';
+        ctx.fillStyle = e.info.sub && this.cfg.crownSubs ? '#ffd54a' : e.info.mod ? '#8dffb0' : e.info.lurker ? '#c9cede' : '#ffffff';
         ctx.fillText(label, e.x, y);
         (e as Ent & { nameY?: number }).nameY = y - fs;
       }
