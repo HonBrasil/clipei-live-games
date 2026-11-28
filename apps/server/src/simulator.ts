@@ -9,7 +9,7 @@ import type { ChatEvent, SimulatorStatus } from '@clipei/shared';
 const PREFIX = ['Dark', 'Neo', 'Mega', 'Turbo', 'Pixel', 'Shadow', 'Cyber', 'Lord', 'Mestre', 'Brabo', 'Guerreiro', 'Lobo', 'Ninja', 'Zika', 'Pro', 'Mago', 'Fênix', 'Tigrão', 'Bug', 'Lag'];
 const SUFFIX = ['Gamer', 'BR', 'Snipa', 'Killer', 'Zueiro', 'TTV', 'Craft', 'Clutch', 'GG', 'Noob', 'Rush', 'Headshot', 'Combo', 'Tryhard', 'Mito', 'Lenda', 'Fps', 'Speed'];
 const COLORS = ['#FF4D6D', '#7C5CFF', '#00E0FF', '#FFC300', '#3DFF8B', '#FF7A00', '#FF5CF4', '#9EF01A', '#5CA8FF', '#FFFFFF'];
-const CHATTER = ['kkkkkkk', 'GG', 'bora chat', 'vai morrer', 'que boss forte', 'Pog', 'aaaaaa', 'CADÊ O DANO', 'EZ', 'tô chegando'];
+const CHATTER = ['kkkkkkk', 'GG', 'bora chat', 'vai morrer', 'que boss forte', 'Pog', 'aaaaaa', 'CADÊ O DANO', 'EZ', 'tô chegando', 'boa noite chat!', 'que jogada absurda', 'alguém viu meu personagem?', 'primeira vez aqui, live top demais', 'bora mais uma partida', 'hidrata streamer 💧'];
 
 interface FakeViewer {
   id: string;

@@ -15,3 +15,4 @@ export * from './loop.ts';
 export * from './defense.ts';
 export * from './termo.ts';
 export * from './challenge.ts';
+export * from './avatars.ts';

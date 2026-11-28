@@ -4,6 +4,7 @@ import { BOSS_SKIN_IDS, GAMES } from '@clipei/shared';
 import { BossThumb } from '../components/ui.tsx';
 import { useApp } from '../state.tsx';
 import { drawTrackThumb } from '../../race/race-arena.ts';
+import { AvatarSprite } from '../components/AvatarSprite.tsx';
 import { drawDefenseThumb } from '../../defense/defense-arena.ts';
 
 function TrackArt() {
@@ -87,6 +88,12 @@ export function Games() {
                   </span>
                 ) : g.id === 'defense' ? (
                   <DefenseArt />
+                ) : g.id === 'avatars' ? (
+                  <span className="g-av" aria-hidden="true">
+                    {['m', 'n', 'o', 'p'].map((k, i) => (
+                      <AvatarSprite key={k} seedKey={`catalog:${k}`} scale={3} frame={i % 2 ? 'walk1' : 'idle'} flip={i === 3} />
+                    ))}
+                  </span>
                 ) : g.id === 'fishing' ? (
                   <span className="g-duel" aria-hidden="true">
                     🎣<i>·</i>🐟<i>·</i>🏆

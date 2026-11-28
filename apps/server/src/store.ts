@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from '
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { newTrial, type ClipRecord, type FightRecord, type RoomSettings, type Subscription } from '@clipei/shared';
-import type { FishingSave, TermoSave } from '@clipei/games';
+import type { AvatarSave, FishingSave, TermoSave } from '@clipei/games';
 import { config } from './config.ts';
 import { SupabaseKv } from './kv.ts';
 
@@ -91,6 +91,7 @@ interface StoreShape {
   fishing?: Record<string, FishingSave>;
   /** ranking da semana do Termo do Chat por canal */
   termo?: Record<string, TermoSave>;
+  avatars?: Record<string, AvatarSave>;
 }
 
 const FILE = resolve(config.dataDir, 'store.json');
@@ -118,6 +119,7 @@ export async function initStore() {
     else if (r.key === 'kickbot') next.kickBot = r.value as StoredKickBot;
     else if (r.key.startsWith('fish:')) (next.fishing ??= {})[r.key.slice(5)] = r.value as FishingSave;
     else if (r.key.startsWith('termo:')) (next.termo ??= {})[r.key.slice(6)] = r.value as TermoSave;
+    else if (r.key.startsWith('avatars:')) (next.avatars ??= {})[r.key.slice(8)] = r.value as AvatarSave;
     else if (r.key.startsWith('channel:')) next.channels[r.key.slice(8)] = r.value as StoredChannel;
     persisted.set(r.key, JSON.stringify(r.value));
   }
@@ -156,6 +158,7 @@ async function flush() {
   if (data.kickBot) current.set('kickbot', JSON.stringify(data.kickBot));
   for (const [id, f] of Object.entries(data.fishing ?? {})) if (data.channels[id]) current.set(`fish:${id}`, JSON.stringify(f));
   for (const [id, t] of Object.entries(data.termo ?? {})) if (data.channels[id]) current.set(`termo:${id}`, JSON.stringify(t));
+  for (const [id, t] of Object.entries(data.avatars ?? {})) if (data.channels[id]) current.set(`avatars:${id}`, JSON.stringify(t));
   const changed = [...current].filter(([k, json]) => persisted.get(k) !== json).map(([key, json]) => ({ key, json }));
   const removed = [...persisted.keys()].filter((k) => !current.has(k));
   if (!changed.length && !removed.length) return;
@@ -332,6 +335,10 @@ export const store = {
       data.termo[intoId] ??= data.termo[fromId];
       delete data.termo[fromId];
     }
+    if (data.avatars?.[fromId]) {
+      data.avatars[intoId] ??= data.avatars[fromId];
+      delete data.avatars[fromId];
+    }
     delete data.channels[fromId];
     save();
     return into;
@@ -371,12 +378,18 @@ export const store = {
     delete data.channels[id];
     if (data.fishing) delete data.fishing[id];
     if (data.termo) delete data.termo[id];
+    if (data.avatars) delete data.avatars[id];
     save();
   },
   getFishing: (id: string) => data.fishing?.[id] ?? null,
   /** O objeto da pescaria é o mesmo que o jogo altera: só marca para gravar. */
   saveFishing(id: string, f: FishingSave) {
     (data.fishing ??= {})[id] = f;
+    save();
+  },
+  getAvatars: (id: string) => data.avatars?.[id] ?? null,
+  saveAvatars(id: string, a: AvatarSave) {
+    (data.avatars ??= {})[id] = a;
     save();
   },
   getTermo: (id: string) => data.termo?.[id] ?? null,

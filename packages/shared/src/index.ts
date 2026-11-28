@@ -502,6 +502,8 @@ export interface RoomSettings {
   defense: DefenseConfig;
   termo: TermoConfig;
   challenge: ChallengeConfig;
+  /** Avatares do Chat: quem fala no chat vira um personagem andando na tela. */
+  avatars: AvatarsConfig;
   fishing: FishingConfig;
   /** Modo Loop: os minigames se revezam sozinhos (streamer ausente, live aberta). */
   loop: LoopConfig;
@@ -510,6 +512,115 @@ export interface RoomSettings {
   /** Primeiros passos (configuração guiada). */
   onboarding: OnboardingState;
 }
+
+// ─── Avatares do Chat ──────────────────────────────────────
+
+/** Classes de personagem (todos originais, em pixel art gerada pela Clipei). */
+export const AVATAR_CLASSES = [
+  { id: 'aventureiro', name: 'Aventureiro', emoji: '🧭', aliases: ['aventureira', 'heroi', 'heroina'] },
+  { id: 'cavaleiro', name: 'Cavaleiro', emoji: '🛡️', aliases: ['cavaleira', 'guerreiro', 'guerreira'] },
+  { id: 'mago', name: 'Mago', emoji: '🧙', aliases: ['maga', 'bruxo', 'bruxa'] },
+  { id: 'ninja', name: 'Ninja', emoji: '🥷', aliases: [] },
+  { id: 'pirata', name: 'Pirata', emoji: '🏴‍☠️', aliases: [] },
+  { id: 'robo', name: 'Robô', emoji: '🤖', aliases: ['robot'] },
+  { id: 'alien', name: 'Alien', emoji: '👽', aliases: ['et'] },
+  { id: 'esqueleto', name: 'Esqueleto', emoji: '💀', aliases: ['caveira'] },
+  { id: 'vampiro', name: 'Vampiro', emoji: '🧛', aliases: ['vampira'] },
+  { id: 'demonio', name: 'Diabinho', emoji: '😈', aliases: ['diabinha', 'demonio', 'capeta'] },
+  { id: 'gato', name: 'Gato', emoji: '🐱', aliases: ['gata', 'gatinho', 'gatinha'] },
+  { id: 'coelho', name: 'Coelho', emoji: '🐰', aliases: ['coelha', 'coelhinho'] },
+  { id: 'cogumelo', name: 'Cogumelo', emoji: '🍄', aliases: [] },
+  { id: 'slime', name: 'Slime', emoji: '🟢', aliases: ['gosma'] },
+  { id: 'fantasma', name: 'Fantasma', emoji: '👻', aliases: [] },
+] as const;
+export type AvatarClassId = (typeof AVATAR_CLASSES)[number]['id'];
+
+const fold = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** "!avatar mago" → 'mago' (aceita acento, plural e alguns apelidos). */
+export function findAvatarClass(word: string): AvatarClassId | null {
+  const w = fold(word.trim()).replace(/s$/, '');
+  if (!w) return null;
+  for (const c of AVATAR_CLASSES) if (fold(c.id) === w || fold(c.name) === w || (c.aliases as readonly string[]).some((a) => fold(a) === w)) return c.id;
+  return null;
+}
+
+/** Bots conhecidos: não viram avatar. */
+export const AVATAR_DEFAULT_BLOCKED = ['nightbot', 'streamelements', 'streamlabs', 'moobot', 'fossabot', 'wizebot', 'botrixoficial', 'kicklet', 'sery_bot', 'soundalerts', 'clipeibot'];
+
+export interface AvatarsConfig {
+  enabled: boolean;
+  /** Tamanho do pixel: 2 = pequeno, 3 = médio, 4 = grande. */
+  size: 2 | 3 | 4;
+  /** Máximo de avatares na tela ao mesmo tempo. */
+  max: number;
+  /** Some depois de X minutos sem falar no chat. */
+  idleMin: number;
+  /** Quem aparece: todo mundo que falar, só subs ou só quem digitar !entrar. */
+  who: 'all' | 'subs' | 'join';
+  names: boolean;
+  bubbles: boolean;
+  /** Mostrar comandos (!atk, !pescar…) no balão. */
+  bubbleCommands: boolean;
+  /** Coroa dourada para subs. */
+  crownSubs: boolean;
+  /** Distância da borda de baixo da tela (px em 1080p). */
+  bottom: number;
+  /** Velocidade de caminhada: 1 lento, 2 normal, 3 rápido. */
+  speed: 1 | 2 | 3;
+  /** Esconde enquanto um minigame estiver na tela. */
+  hideDuringGames: boolean;
+  /** !pular, !dançar, !trocar, !avatar <classe>. */
+  commands: boolean;
+  /** Classes que podem sair no sorteio. */
+  classes: AvatarClassId[];
+  /** Nomes que nunca viram avatar (bots, por exemplo). */
+  blocked: string[];
+}
+
+export function normalizeAvatarsConfig(p: Partial<AvatarsConfig> | undefined): AvatarsConfig {
+  const n = (v: unknown, min: number, max: number, def: number) => {
+    const x = Math.round(Number(v));
+    return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : def;
+  };
+  const ids = AVATAR_CLASSES.map((c) => c.id) as string[];
+  const classes = Array.isArray(p?.classes) ? (p!.classes.filter((c, i, a) => ids.includes(c) && a.indexOf(c) === i) as AvatarClassId[]) : (ids as AvatarClassId[]);
+  const blocked = Array.isArray(p?.blocked)
+    ? p!.blocked.map((b) => String(b).trim().toLowerCase().replace(/^@/, '').slice(0, 40)).filter((b, i, a) => b && a.indexOf(b) === i).slice(0, 100)
+    : [...AVATAR_DEFAULT_BLOCKED];
+  return {
+    enabled: p?.enabled === true,
+    size: ([2, 3, 4] as const).includes(p?.size as 2) ? (p!.size as 2 | 3 | 4) : 3,
+    max: n(p?.max, 5, 100, 40),
+    idleMin: n(p?.idleMin, 1, 120, 15),
+    who: p?.who === 'subs' || p?.who === 'join' ? p.who : 'all',
+    names: p?.names !== false,
+    bubbles: p?.bubbles !== false,
+    bubbleCommands: p?.bubbleCommands === true,
+    crownSubs: p?.crownSubs !== false,
+    bottom: n(p?.bottom, 0, 500, 0),
+    speed: ([1, 2, 3] as const).includes(p?.speed as 1) ? (p!.speed as 1 | 2 | 3) : 2,
+    hideDuringGames: p?.hideDuringGames === true,
+    commands: p?.commands !== false,
+    classes: classes.length ? classes : (ids as AvatarClassId[]),
+    blocked,
+  };
+}
+
+/** Um avatar na tela (o visual é gerado no overlay a partir de key + variant + cls). */
+export interface AvatarInfo {
+  key: string;
+  name: string;
+  platform: Platform;
+  sub: boolean;
+  mod: boolean;
+  /** Muda a cada !trocar. */
+  variant: number;
+  /** Classe escolhida com !avatar (null = sorteada). */
+  cls: AvatarClassId | null;
+  lastAt: number;
+}
+
+export type AvatarAction = 'jump' | 'dance' | 'wave' | 'leave';
 
 export interface OnboardingState {
   /** Quando o streamer confirmou que o teste apareceu no OBS. */
@@ -571,6 +682,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   defense: { joinSec: 60, waves: 8, voteSec: 15, maxPlayers: 60, fillBots: true, difficulty: 'normal', fullscreen: true },
   termo: { rounds: 3, roundSec: 180, cooldownSec: 5, hints: true },
   challenge: normalizeChallengeConfig(undefined),
+  avatars: normalizeAvatarsConfig(undefined),
   fishing: { enabled: false, cooldownSec: 60, corner: 'bl', announce: 'epico', hint: true, scene: 'transparent', rankPos: 'lake', rankTop: 3 },
   onboarding: { obsOkAt: null, testOkAt: null, dismissed: false },
   loop: { enabled: false, mode: 'loop', intervalMin: 30, bossSkin: 'random', games: ['race', 'royale', 'kite', 'penalty', 'boss'], order: 'sequence', gapSec: 60, minChatters: 0, onlyLive: true, maxHours: 0, announce: true, teaser: true },
@@ -642,6 +754,7 @@ export function mergeSettings(base: RoomSettings, patch: unknown): RoomSettings 
     penalty: normalizePenaltyConfig(base.penalty, p.penalty as Partial<PenaltyConfig> | undefined),
     fishing: normalizeFishingConfig({ ...(base.fishing ?? {}), ...((p.fishing ?? {}) as Partial<FishingConfig>) }),
     challenge: normalizeChallengeConfig({ ...(base.challenge ?? {}), ...((p.challenge ?? {}) as Partial<ChallengeConfig>) }),
+    avatars: normalizeAvatarsConfig({ ...(base.avatars ?? {}), ...((p.avatars ?? {}) as Partial<AvatarsConfig>) }),
     termo: normalizeTermoConfig({ ...(base.termo ?? {}), ...((p.termo ?? {}) as Partial<TermoConfig>) }),
     defense: normalizeDefenseConfig({ ...(base.defense ?? {}), ...((p.defense ?? {}) as Partial<DefenseConfig>) }),
     loop: normalizeLoopConfig({ ...(base.loop ?? {}), ...((p.loop ?? {}) as Partial<LoopConfig>) }),
@@ -693,6 +806,9 @@ export type ServerMessage =
   /** Boss automático chegando: overlay mostra contagem regressiva. at = null cancela. */
   | { type: 'incoming'; at: number | null; serverNow: number }
   | { type: 'sfx-test' }
+  /** Avatares do Chat: lista inteira (ao conectar) e cada fala/comando. */
+  | { type: 'avatars'; list: AvatarInfo[] }
+  | { type: 'avatar'; a: AvatarInfo; text?: string; action?: AvatarAction }
   /** "Testar no OBS": a fonte mostra um aviso e responde com obs-pong. */
   | { type: 'obs-test'; id: string }
   /** Clip da vitória criado (painel mostra o link). */
@@ -773,7 +889,7 @@ export interface SimulatorStatus {
 
 // ─── Catálogo da plataforma ─────────────────────────────────
 
-export type GameId = 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | 'fishing' | 'quiz' | 'teams' | 'missions';
+export type GameId = 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | 'fishing' | 'avatars' | 'quiz' | 'teams' | 'missions';
 
 export interface GameInfo {
   id: GameId;
@@ -857,6 +973,14 @@ export const GAMES: GameInfo[] = [
     description: 'Um lago discreto no canto da tela: o chat pesca quando quiser, monta a coleção de peixes e disputa o ranking da semana. Saiu lendário, o chat inteiro fica sabendo.',
     status: 'active',
     commands: ['!pescar', '!peixes', '!ranking'],
+  },
+  {
+    id: 'avatars',
+    name: 'Avatares do Chat',
+    tagline: 'O chat andando pela tela',
+    description: 'Quem fala no chat vira um personagem de pixel art que anda na base da tela, com o nome em cima e a fala num balão. Pula, dança e troca de visual por comando.',
+    status: 'active',
+    commands: ['!pular', '!dançar', '!avatar mago', '!trocar'],
   },
   {
     id: 'quiz',

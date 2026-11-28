@@ -388,4 +388,22 @@ describe('Room', () => {
     expect(said.some((t) => t.includes('O chat escolheu'))).toBe(true);
     expect(said.some((t) => t.includes('Desafio cumprido'))).toBe(true);
   });
+
+  it('avatares do chat: fala vira avatar no overlay, comandos e bots ficam de fora', () => {
+    const { room, msgs } = setup();
+    room.handleChat(chat('ana', 'oi gente'));
+    expect(msgs.some((m) => m.type === 'avatar')).toBe(false);
+    room.updateSettings({ avatars: { enabled: true } });
+    room.avatarBots = () => ['clipeibot2'];
+    room.handleChat(chat('ana', 'oi gente'));
+    room.handleChat(chat('bia', '!pular'));
+    room.handleChat(chat('clipeibot2', 'bem-vindos'));
+    const av = msgs.flatMap((m) => (m.type === 'avatar' ? [m] : []));
+    expect(av).toHaveLength(2);
+    expect(av[0]).toMatchObject({ a: { name: 'ana' }, text: 'oi gente' });
+    expect(av[1]).toMatchObject({ a: { name: 'bia' }, action: 'jump' });
+    expect(room.avatarList().map((a) => a.name).sort()).toEqual(['ana', 'bia']);
+    room.updateSettings({ avatars: { enabled: false } });
+    expect(room.avatarList()).toEqual([]);
+  });
 });

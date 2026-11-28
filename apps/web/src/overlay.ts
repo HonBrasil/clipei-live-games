@@ -30,6 +30,8 @@ const room = connectRoom(
     if (msg.type === 'defense') view.renderDefense(msg.state);
     if (msg.type === 'termo') view.renderTermo(msg.state);
     if (msg.type === 'challenge') view.renderChallenge(msg.state);
+    if (msg.type === 'avatars') view.renderAvatars(msg.list);
+    if (msg.type === 'avatar') view.avatar(msg.a, msg.text, msg.action);
     if (msg.type === 'settings') view.setSettings(msg.settings);
     if (msg.type === 'incoming') view.incoming(msg.at, msg.serverNow);
     if (msg.type === 'sfx-test') view.testSound();

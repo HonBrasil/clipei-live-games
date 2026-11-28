@@ -2422,3 +2422,15 @@ body.overlay-body {
     transform: scale(0);
   }
 }
+
+/* ─── Avatares do Chat ────────────────────────────────────── */
+.avatar-layer {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  bottom: 0;
+  width: 1920px;
+  height: 420px;
+  pointer-events: none;
+  image-rendering: pixelated;
+}

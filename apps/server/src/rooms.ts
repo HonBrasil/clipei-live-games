@@ -16,6 +16,8 @@ import {
   KiteGame,
   DefenseGame,
   TermoGame,
+  AvatarRoster,
+  type AvatarSave,
   ChallengeGame,
   parseChallengeChatCommand,
   challengeVoteAnnouncement,
@@ -193,6 +195,15 @@ export class Room {
   private lastChallengeSay = 0;
   /** ranking da semana do Termo (o index liga ao banco) */
   termoSave: { get: () => TermoSave | null; set: (s: TermoSave) => void } | null = null;
+  /** Avatares do Chat: escolhas salvas (!trocar, !avatar) e nomes dos bots da Clipei. */
+  avatarSave: { get: () => AvatarSave | null; set: (s: AvatarSave) => void } | null = null;
+  avatarBots: () => string[] = () => [];
+  readonly avatars = new AvatarRoster(
+    () => this.avatarSave?.get() ?? null,
+    (s) => this.avatarSave?.set(s),
+  );
+  private lastAvatarPrune = 0;
+  private lastAvatarReply = 0;
   penalty: PenaltyGame | null = null;
   /** Pescaria: roda junto, a live inteira (pausa quando outro jogo começa). O servidor troca pela versão com progresso salvo. */
   fishing = new FishingGame(null);
@@ -306,6 +317,11 @@ export class Room {
       if (!r?.isActive) {
         if (this.game?.isRunning) return undefined; // boss: !atk e !ult
         // nenhum jogo na tela: só conversa (e pesca, se a pescaria estiver ligada)
+        if (this.settings.avatars.enabled && this.settings.avatars.commands) {
+          const y = Math.random();
+          if (y < 0.05) return '!pular';
+          if (y < 0.07) return '!dançar';
+        }
         if (this.settings.fishing.enabled) {
           const x = Math.random();
           return x < 0.3 ? '!pescar' : x < 0.32 ? '!peixes' : 'chatter';
@@ -508,6 +524,22 @@ export class Room {
   private broadcastFishing() {
     this.lastFishingAt = Date.now();
     this.broadcast({ type: 'fishing', state: this.fishing.snapshot(Date.now(), this.fishingPaused) });
+  }
+
+  // ─── Avatares do Chat ──────────────────────────────────────
+
+  private trackAvatar(event: ChatEvent) {
+    const up = this.avatars.handle(event, this.settings.avatars, Date.now(), this.avatarBots());
+    if (!up) return;
+    this.broadcast({ type: 'avatar', a: up.a, ...(up.text ? { text: up.text } : {}), ...(up.action ? { action: up.action } : {}) });
+    if (up.reply && Date.now() - this.lastAvatarReply > 15_000) {
+      this.lastAvatarReply = Date.now();
+      this.say(up.reply);
+    }
+  }
+
+  avatarList() {
+    return this.settings.avatars.enabled ? this.avatars.snapshot(this.settings.avatars) : [];
   }
 
   // ─── Desafios do Chat ──────────────────────────────────────
@@ -1096,6 +1128,7 @@ export class Room {
 
   handleChat(event: ChatEvent) {
     this.activity.record(`${event.platform}:${event.user.id}`);
+    if (this.settings.avatars.enabled) this.trackAvatar(event);
 
     const loopCmd = parseLoopChatCommand(event);
     if (loopCmd) {
@@ -1492,6 +1525,10 @@ export class Room {
       if (this.penalty.status !== this.penaltyStatus) this.afterPenaltyUpdate();
       else if (this.penalty.dirty && now - this.lastPenaltyAt >= RACE_BROADCAST_MS) this.broadcastPenalty();
     }
+    if (now - this.lastAvatarPrune > 10_000) {
+      this.lastAvatarPrune = now;
+      this.avatars.prune(this.settings.avatars, now);
+    }
     if (this.challenge.status !== 'idle') {
       this.challenge.update(now);
       if (this.challenge.status !== this.challengeStatus) this.afterChallengeUpdate();
@@ -1575,6 +1612,10 @@ export class Room {
       // mudou o ritmo: agenda de novo com o valor novo
       if (['mode', 'intervalMin', 'gapSec', 'games', 'order'].some((k) => k in lp)) this.loop.clearSchedule();
       this.loop.dirty = true;
+    }
+    if (patch && typeof patch === 'object' && 'avatars' in patch) {
+      if (!this.settings.avatars.enabled) this.avatars.clear();
+      this.broadcast({ type: 'avatars', list: this.avatarList() });
     }
     if (patch && typeof patch === 'object' && 'fishing' in patch) {
       // posição, fundo e ranking mudam na hora no OBS
@@ -1666,6 +1707,7 @@ export class Room {
     if (kite) this.send(ws, { type: 'kite', state: kite });
     const chs = this.challengeSnapshot();
     if (chs) this.send(ws, { type: 'challenge', state: chs });
+    if (this.settings.avatars.enabled) this.send(ws, { type: 'avatars', list: this.avatarList() });
     const tm = this.termoSnapshot();
     if (tm) this.send(ws, { type: 'termo', state: tm });
     const def = this.defenseSnapshot();

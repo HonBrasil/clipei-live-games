@@ -374,6 +374,16 @@ A palavra secreta de 5 letras, no estilo Termo/Wordle. **Minigames → Termo do 
 - **Testar no OBS** (Overlay e passo 2): o servidor manda `obs-test` para as fontes conectadas, elas mostram um aviso verde por 8 s e respondem `obs-pong` com: está no OBS de verdade (`window.obsstudio`), tamanho da fonte e se a cena está no ar. O painel aponta o problema (aba do navegador, tamanho diferente de 1920×1080, cena fora do ar, fonte sem resposta) e pergunta se o aviso apareceu.
 - A prévia do painel conecta como `client=preview` e não conta mais como "OBS conectado".
 
+## Avatares do Chat
+
+Quem fala no chat vira um personagem de pixel art andando na base da tela (estilo Stream Avatars). **Minigames → Avatares do Chat**.
+
+- Personagens **originais**, gerados pela Clipei (`apps/web/src/avatars/sprite.ts`): 15 classes (aventureiro, cavaleiro, mago, ninja, pirata, robô, alien, esqueleto, vampiro, diabinho, gato, coelho, cogumelo, slime, fantasma) com cabelo, chapéu, roupa, item e cores sorteados por seed. A mesma pessoa sempre volta igual. Nada de personagens de jogos/animes.
+- Nome em cima da cabeça (fonte pixel Silkscreen, empacotada) empilhado para não encavalar; fala num balão que sobe por cima dos outros; até 8 balões ao mesmo tempo.
+- Comandos: `!pular`, `!dançar`, `!acenar`, `!trocar` (outro visual, salvo), `!avatar <classe>` (salvo), `!sair`, `!entrar` (modo "só quem entrar").
+- Painel: tamanho, altura do chão, velocidade, máximo na tela, some após X min quieto, nomes, balões, comandos no balão, coroa para subs, esconder durante minigames, classes no sorteio, quem aparece (todos / subs / !entrar) e lista de bloqueados (bots conhecidos já vêm nela; os bots da Clipei nunca aparecem).
+- Servidor: `AvatarRoster` (`packages/games/src/avatars.ts`) não consome a mensagem; escolhas salvas em `clipei_kv` com a chave `avatars:<canal>`. Mensagens `avatars` (lista ao conectar) e `avatar` (fala ou ação).
+
 ## Desafios do Chat
 
 O chat escolhe o desafio que o streamer vai cumprir. **Minigames → Desafios do Chat** ou `!desafio votar` (mods).
