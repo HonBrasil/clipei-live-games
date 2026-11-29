@@ -88,6 +88,12 @@ export function Games() {
                   </span>
                 ) : g.id === 'defense' ? (
                   <DefenseArt />
+                ) : g.id === 'shop' ? (
+                  <span className="g-av" aria-hidden="true">
+                    <AvatarSprite seedKey="catalog:shop1" cls="aventureiro" eq={{ hat: 'cartola', cape: 'capa-dourada' }} scale={3} />
+                    <AvatarSprite seedKey="catalog:shop2" cls="gato" eq={{ hat: 'aureola', hand: 'varinha' }} scale={3} frame="walk1" />
+                    <AvatarSprite seedKey="catalog:shop3" cls="cavaleiro" eq={{ hat: 'viking', hand: 'martelo' }} scale={3} flip />
+                  </span>
                 ) : g.id === 'avatars' ? (
                   <span className="g-av" aria-hidden="true">
                     {['m', 'n', 'o', 'p'].map((k, i) => (

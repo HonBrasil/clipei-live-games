@@ -504,6 +504,8 @@ export interface RoomSettings {
   challenge: ChallengeConfig;
   /** Avatares do Chat: quem fala no chat vira um personagem andando na tela. */
   avatars: AvatarsConfig;
+  /** Moedas do canal e loja de itens para os avatares. */
+  economy: EconomyConfig;
   fishing: FishingConfig;
   /** Modo Loop: os minigames se revezam sozinhos (streamer ausente, live aberta). */
   loop: LoopConfig;
@@ -623,6 +625,199 @@ export interface AvatarInfo {
   lastAt: number;
   /** Está no chat mas ainda não falou (vem da lista de quem está no chat). */
   lurker?: boolean;
+  /** Itens da loja que a pessoa está usando. */
+  eq?: AvatarEquip;
+}
+
+// ─── Moedas e Loja ─────────────────────────────────────────
+
+export type ShopSlot = 'hat' | 'hand' | 'cape' | 'pet' | 'fx' | 'name';
+export type AvatarEquip = Partial<Record<ShopSlot, string>>;
+export type ShopRarity = 'comum' | 'raro' | 'epico' | 'lendario';
+
+export const SHOP_SLOTS: { id: ShopSlot; name: string; emoji: string; words: string[] }[] = [
+  { id: 'hat', name: 'Chapéus', emoji: '🎩', words: ['chapeu', 'chapéu', 'cabeca', 'cabeça'] },
+  { id: 'hand', name: 'Na mão', emoji: '⚔️', words: ['mao', 'mão', 'arma', 'item'] },
+  { id: 'cape', name: 'Capas', emoji: '🦸', words: ['capa'] },
+  { id: 'pet', name: 'Pets', emoji: '🐾', words: ['pet', 'bicho', 'mascote'] },
+  { id: 'fx', name: 'Efeitos', emoji: '✨', words: ['efeito', 'efeitos', 'aura'] },
+  { id: 'name', name: 'Cor do nome', emoji: '🌈', words: ['nome', 'cor'] },
+];
+
+export interface ShopItem {
+  id: string;
+  slot: ShopSlot;
+  name: string;
+  price: number;
+  rarity: ShopRarity;
+  /** cor principal (chapéu, capa, pet, nome) */
+  color?: string;
+}
+
+/** Tudo original, em pixel art da Clipei. */
+export const SHOP_ITEMS: ShopItem[] = [
+  { id: 'bone', slot: 'hat', name: 'Boné', price: 150, rarity: 'comum' },
+  { id: 'gorro', slot: 'hat', name: 'Gorro', price: 150, rarity: 'comum' },
+  { id: 'fones', slot: 'hat', name: 'Fone gamer', price: 250, rarity: 'comum', color: '#2d2d38' },
+  { id: 'cowboy', slot: 'hat', name: 'Chapéu de caubói', price: 400, rarity: 'raro', color: '#8a5a33' },
+  { id: 'cartola', slot: 'hat', name: 'Cartola', price: 500, rarity: 'raro', color: '#1f1f2b' },
+  { id: 'chapeu-pirata', slot: 'hat', name: 'Chapéu de pirata', price: 500, rarity: 'raro', color: '#2a1d18' },
+  { id: 'gorro-natal', slot: 'hat', name: 'Gorro de Natal', price: 400, rarity: 'raro', color: '#d62828' },
+  { id: 'chifres', slot: 'hat', name: 'Chifres', price: 600, rarity: 'raro' },
+  { id: 'chapeu-mago', slot: 'hat', name: 'Chapéu de mago', price: 800, rarity: 'epico', color: '#5a189a' },
+  { id: 'viking', slot: 'hat', name: 'Capacete viking', price: 900, rarity: 'epico', color: '#9aa5b8' },
+  { id: 'tiara', slot: 'hat', name: 'Tiara', price: 1200, rarity: 'epico' },
+  { id: 'aureola', slot: 'hat', name: 'Auréola', price: 2500, rarity: 'lendario' },
+  { id: 'lanterna', slot: 'hand', name: 'Lanterna', price: 150, rarity: 'comum' },
+  { id: 'microfone', slot: 'hand', name: 'Microfone', price: 250, rarity: 'comum' },
+  { id: 'bandeira', slot: 'hand', name: 'Bandeirinha', price: 300, rarity: 'comum', color: '#2fbf71' },
+  { id: 'varinha', slot: 'hand', name: 'Varinha mágica', price: 400, rarity: 'raro' },
+  { id: 'espada', slot: 'hand', name: 'Espada', price: 500, rarity: 'raro' },
+  { id: 'escudo', slot: 'hand', name: 'Escudo', price: 500, rarity: 'raro' },
+  { id: 'martelo', slot: 'hand', name: 'Martelo de guerra', price: 900, rarity: 'epico' },
+  { id: 'cajado', slot: 'hand', name: 'Cajado de cristal', price: 1200, rarity: 'epico' },
+  { id: 'capa-vermelha', slot: 'cape', name: 'Capa vermelha', price: 300, rarity: 'comum', color: '#d62828' },
+  { id: 'capa-preta', slot: 'cape', name: 'Capa preta', price: 300, rarity: 'comum', color: '#1f1f2b' },
+  { id: 'capa-roxa', slot: 'cape', name: 'Capa roxa', price: 600, rarity: 'raro', color: '#7b2cbf' },
+  { id: 'capa-dourada', slot: 'cape', name: 'Capa dourada', price: 1500, rarity: 'epico', color: '#ffc233' },
+  { id: 'gato', slot: 'pet', name: 'Gatinho', price: 800, rarity: 'raro', color: '#f4a261' },
+  { id: 'cachorro', slot: 'pet', name: 'Cachorrinho', price: 800, rarity: 'raro', color: '#c68642' },
+  { id: 'passarinho', slot: 'pet', name: 'Passarinho', price: 900, rarity: 'raro', color: '#4cc9f0' },
+  { id: 'mini-slime', slot: 'pet', name: 'Mini slime', price: 1000, rarity: 'epico', color: '#5ee06a' },
+  { id: 'fantasminha', slot: 'pet', name: 'Fantasminha', price: 1500, rarity: 'epico', color: '#efeaff' },
+  { id: 'dragaozinho', slot: 'pet', name: 'Dragãozinho', price: 3000, rarity: 'lendario', color: '#e63946' },
+  { id: 'brilho', slot: 'fx', name: 'Brilhos', price: 600, rarity: 'raro' },
+  { id: 'coracoes', slot: 'fx', name: 'Corações', price: 600, rarity: 'raro' },
+  { id: 'neve', slot: 'fx', name: 'Floquinhos de neve', price: 700, rarity: 'raro' },
+  { id: 'fogo', slot: 'fx', name: 'Pés de fogo', price: 1500, rarity: 'epico' },
+  { id: 'arco-iris', slot: 'fx', name: 'Rastro de arco-íris', price: 3000, rarity: 'lendario' },
+  { id: 'nome-ciano', slot: 'name', name: 'Nome ciano', price: 200, rarity: 'comum', color: '#4cc9f0' },
+  { id: 'nome-verde', slot: 'name', name: 'Nome verde', price: 200, rarity: 'comum', color: '#7dff6a' },
+  { id: 'nome-rosa', slot: 'name', name: 'Nome rosa', price: 200, rarity: 'comum', color: '#ff70a6' },
+  { id: 'nome-laranja', slot: 'name', name: 'Nome laranja', price: 200, rarity: 'comum', color: '#ff9f1c' },
+  { id: 'nome-roxo', slot: 'name', name: 'Nome roxo', price: 300, rarity: 'raro', color: '#c77dff' },
+  { id: 'nome-arco-iris', slot: 'name', name: 'Nome arco-íris', price: 2000, rarity: 'lendario' },
+];
+export const SHOP_RARITY: Record<ShopRarity, { name: string; color: string }> = {
+  comum: { name: 'Comum', color: '#9aa5b8' },
+  raro: { name: 'Raro', color: '#4cc9f0' },
+  epico: { name: 'Épico', color: '#c77dff' },
+  lendario: { name: 'Lendário', color: '#ffc233' },
+};
+
+const looseKey = (t: string) => fold(t).replace(/[^a-z0-9]/g, '');
+/** "!comprar gorro de natal" → item (aceita nome, id, sem acento e sem espaço). */
+export function findShopItem(text: string): ShopItem | null {
+  const k = looseKey(text);
+  if (!k) return null;
+  return SHOP_ITEMS.find((i) => looseKey(i.id) === k || looseKey(i.name) === k) ?? SHOP_ITEMS.find((i) => looseKey(i.name).startsWith(k) && k.length >= 4) ?? null;
+}
+export function findShopSlot(text: string): ShopSlot | 'all' | null {
+  const k = looseKey(text);
+  if (['tudo', 'todos', 'all'].includes(k)) return 'all';
+  return SHOP_SLOTS.find((sl) => sl.words.some((w) => looseKey(w) === k) || looseKey(sl.name) === k)?.id ?? null;
+}
+
+export interface EconomyConfig {
+  enabled: boolean;
+  /** Nome da moeda no chat (ex.: moedas, rubis, cristais). */
+  currency: string;
+  emoji: string;
+  /** A cada X minutos assistindo (no chat), ganha `perWatch`. */
+  watchMin: number;
+  perWatch: number;
+  /** Por mensagem (no máximo uma vez a cada `messageCooldownSec`). */
+  perMessage: number;
+  messageCooldownSec: number;
+  /** Subs ganham X vezes mais pelo tempo e pelas mensagens. */
+  subMultiplier: number;
+  /** Bônus para quem der sub ou presentear. */
+  subBonus: number;
+  /** Bônus a cada 100 bits / Kicks. */
+  bitsPer100: number;
+  /** Só ganha com a live no ar. */
+  onlyLive: boolean;
+  /** !doar @fulano 50 entre espectadores. */
+  gifts: boolean;
+  /** Preço e disponibilidade de cada item (vazio = padrão). */
+  items: Record<string, { price?: number; off?: boolean }>;
+}
+
+export function normalizeEconomyConfig(p: Partial<EconomyConfig> | undefined, base?: EconomyConfig): EconomyConfig {
+  const n = (v: unknown, min: number, max: number, def: number) => {
+    const x = Math.round(Number(v));
+    return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : def;
+  };
+  const items: EconomyConfig['items'] = {};
+  const src: EconomyConfig['items'] = { ...(base?.items ?? {}) };
+  for (const [id, o] of Object.entries((p?.items ?? {}) as EconomyConfig['items'])) src[id] = { ...(src[id] ?? {}), ...o };
+  for (const it of SHOP_ITEMS) {
+    const o = src[it.id];
+    if (!o) continue;
+    const price = o.price === undefined ? undefined : n(o.price, 0, 1_000_000, it.price);
+    const off = o.off === true;
+    if (price !== undefined && price !== it.price) items[it.id] = { price };
+    if (off) items[it.id] = { ...(items[it.id] ?? {}), off };
+  }
+  return {
+    enabled: p?.enabled === true,
+    currency: String(p?.currency ?? 'moedas').trim().slice(0, 20) || 'moedas',
+    emoji: String(p?.emoji ?? '🪙').trim().slice(0, 8) || '🪙',
+    watchMin: n(p?.watchMin, 1, 60, 5),
+    perWatch: n(p?.perWatch, 0, 10_000, 10),
+    perMessage: n(p?.perMessage, 0, 1_000, 1),
+    messageCooldownSec: n(p?.messageCooldownSec, 5, 600, 60),
+    subMultiplier: n(p?.subMultiplier, 1, 5, 2),
+    subBonus: n(p?.subBonus, 0, 100_000, 200),
+    bitsPer100: n(p?.bitsPer100, 0, 100_000, 50),
+    onlyLive: p?.onlyLive !== false,
+    gifts: p?.gifts !== false,
+    items,
+  };
+}
+
+/** Preço e se está à venda, já com as mudanças do streamer. */
+export function shopPrice(cfg: EconomyConfig, item: ShopItem) {
+  const o = cfg.items[item.id];
+  return { price: o?.price ?? item.price, off: o?.off === true };
+}
+
+/** Carteira de um espectador no canal. */
+export interface Wallet {
+  /** nome para mostrar */
+  n: string;
+  /** saldo */
+  c: number;
+  /** total ganho */
+  t: number;
+  /** itens comprados */
+  i: string[];
+  /** itens em uso */
+  e: AvatarEquip;
+  /** última vez visto */
+  at: number;
+}
+
+export interface WalletRow {
+  key: string;
+  name: string;
+  coins: number;
+  total: number;
+  items: number;
+  platform: string;
+}
+
+/** Vitrine pública da loja (/loja/<canal>). */
+export interface PublicShop {
+  channel: { name: string; login: string };
+  enabled: boolean;
+  currency: string;
+  emoji: string;
+  watchMin: number;
+  perWatch: number;
+  perMessage: number;
+  items: (ShopItem & { price: number })[];
+  top: { name: string; coins: number }[];
 }
 
 export type AvatarAction = 'jump' | 'dance' | 'wave' | 'leave';
@@ -688,6 +883,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   termo: { rounds: 3, roundSec: 180, cooldownSec: 5, hints: true },
   challenge: normalizeChallengeConfig(undefined),
   avatars: normalizeAvatarsConfig(undefined),
+  economy: normalizeEconomyConfig(undefined),
   fishing: { enabled: false, cooldownSec: 60, corner: 'bl', announce: 'epico', hint: true, scene: 'transparent', rankPos: 'lake', rankTop: 3 },
   onboarding: { obsOkAt: null, testOkAt: null, dismissed: false },
   loop: { enabled: false, mode: 'loop', intervalMin: 30, bossSkin: 'random', games: ['race', 'royale', 'kite', 'penalty', 'boss'], order: 'sequence', gapSec: 60, minChatters: 0, onlyLive: true, maxHours: 0, announce: true, teaser: true },
@@ -760,6 +956,7 @@ export function mergeSettings(base: RoomSettings, patch: unknown): RoomSettings 
     fishing: normalizeFishingConfig({ ...(base.fishing ?? {}), ...((p.fishing ?? {}) as Partial<FishingConfig>) }),
     challenge: normalizeChallengeConfig({ ...(base.challenge ?? {}), ...((p.challenge ?? {}) as Partial<ChallengeConfig>) }),
     avatars: normalizeAvatarsConfig({ ...(base.avatars ?? {}), ...((p.avatars ?? {}) as Partial<AvatarsConfig>) }),
+    economy: normalizeEconomyConfig({ ...(base.economy ?? {}), ...((p.economy ?? {}) as Partial<EconomyConfig>) }, base.economy),
     termo: normalizeTermoConfig({ ...(base.termo ?? {}), ...((p.termo ?? {}) as Partial<TermoConfig>) }),
     defense: normalizeDefenseConfig({ ...(base.defense ?? {}), ...((p.defense ?? {}) as Partial<DefenseConfig>) }),
     loop: normalizeLoopConfig({ ...(base.loop ?? {}), ...((p.loop ?? {}) as Partial<LoopConfig>) }),
@@ -894,7 +1091,7 @@ export interface SimulatorStatus {
 
 // ─── Catálogo da plataforma ─────────────────────────────────
 
-export type GameId = 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | 'fishing' | 'avatars' | 'quiz' | 'teams' | 'missions';
+export type GameId = 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | 'fishing' | 'avatars' | 'shop' | 'quiz' | 'teams' | 'missions';
 
 export interface GameInfo {
   id: GameId;
@@ -986,6 +1183,14 @@ export const GAMES: GameInfo[] = [
     description: 'Quem fala no chat vira um personagem de pixel art que anda na base da tela, com o nome em cima e a fala num balão. Pula, dança e troca de visual por comando.',
     status: 'active',
     commands: ['!pular', '!dançar', '!avatar mago', '!trocar'],
+  },
+  {
+    id: 'shop',
+    name: 'Moedas e Loja',
+    tagline: 'O chat junta moedas e veste o avatar',
+    description: 'Quem assiste e conversa ganha moedas do canal e compra chapéus, pets, capas e efeitos para o próprio avatar, tudo pelo chat. Você escolhe o nome da moeda, quanto rende e o preço de cada item.',
+    status: 'active',
+    commands: ['!moedas', '!loja', '!comprar cartola', '!usar espada'],
   },
   {
     id: 'quiz',

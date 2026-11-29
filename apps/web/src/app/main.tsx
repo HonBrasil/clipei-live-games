@@ -29,6 +29,8 @@ import { TermoPage } from './pages/TermoPage.tsx';
 import { ChallengePage } from './pages/ChallengePage.tsx';
 import { OnboardingPage } from './pages/Onboarding.tsx';
 import { AvatarsPage } from './pages/AvatarsPage.tsx';
+import { ShopPage } from './pages/ShopPage.tsx';
+import { PublicShopPage } from './pages/PublicShop.tsx';
 import { PrivacyPage, TermsPage } from './pages/Legal.tsx';
 
 createRoot(document.getElementById('root')!).render(
@@ -37,6 +39,7 @@ createRoot(document.getElementById('root')!).render(
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/entrar" element={<Login />} />
+        <Route path="/loja/:login" element={<PublicShopPage />} />
         <Route path="/privacidade" element={<PrivacyPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/termos" element={<TermsPage />} />
@@ -68,6 +71,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="comecar" element={<OnboardingPage />} />
           <Route path="jogos/avatars" element={<AvatarsPage />} />
           <Route path="avatares" element={<AvatarsPage />} />
+          <Route path="jogos/shop" element={<ShopPage />} />
+          <Route path="loja" element={<ShopPage />} />
           <Route path="jogos/desafios" element={<ChallengePage />} />
           <Route path="jogos/defense" element={<DefensePage />} />
           <Route path="jogos/defesa" element={<DefensePage />} />

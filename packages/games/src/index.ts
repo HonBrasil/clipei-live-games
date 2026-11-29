@@ -16,3 +16,4 @@ export * from './defense.ts';
 export * from './termo.ts';
 export * from './challenge.ts';
 export * from './avatars.ts';
+export * from './economy.ts';

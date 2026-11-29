@@ -385,6 +385,16 @@ Quem fala no chat vira um personagem de pixel art andando na base da tela (estil
 - Painel: tamanho, altura do chão, velocidade, máximo na tela, some após X min quieto, nomes, balões, comandos no balão, coroa para subs, esconder durante minigames, classes no sorteio, quem aparece (todos / subs / !entrar) e lista de bloqueados (bots conhecidos já vêm nela; os bots da Clipei nunca aparecem).
 - Servidor: `AvatarRoster` (`packages/games/src/avatars.ts`) não consome a mensagem; escolhas salvas em `clipei_kv` com a chave `avatars:<canal>`. Mensagens `avatars` (lista ao conectar) e `avatar` (fala ou ação).
 
+## Moedas e Loja
+
+Economia do canal para os Avatares do Chat. **Minigames → Moedas e Loja**.
+
+- Ganhos (configuráveis): a cada X min assistindo (na Twitch conta quem está no chat, via Get Chatters; na Kick, quem falou nos últimos minutos), por mensagem (com espera anti-spam), bônus por sub/presente e a cada 100 bits/Kicks; subs ganham 1×/2×/3×; só com a live no ar (opcional). Nome e emoji da moeda personalizáveis.
+- Loja com 41 itens originais em pixel art (`SHOP_ITEMS`): chapéus, itens de mão, capas, pets que seguem o dono, efeitos de partícula e cor do nome. O streamer muda o preço e tira itens da venda.
+- Chat: `!moedas`, `!loja` (link da vitrine), `!comprar <item>`, `!usar`, `!tirar <chapéu|mão|capa|pet|efeito|nome|tudo>`, `!itens`, `!topmoedas`, `!doar @fulano 50`; mods: `!darmoedas` / `!tirarmoedas`.
+- Vitrine pública: `/loja/<login>` (`/loja/demo` mostra o exemplo), com preços, como ganhar e ranking.
+- Painel: ranking, busca, dar/tirar moedas e zerar a temporada. Carteiras em `clipei_kv` (`wallet:<canal>`), gravadas no máximo a cada 20 s; espectadores do chat simulado não são salvos.
+
 ## Desafios do Chat
 
 O chat escolhe o desafio que o streamer vai cumprir. **Minigames → Desafios do Chat** ou `!desafio votar` (mods).

@@ -17,6 +17,8 @@ import {
   DefenseGame,
   TermoGame,
   AvatarRoster,
+  Economy,
+  type WalletSave,
   type AvatarSave,
   ChallengeGame,
   parseChallengeChatCommand,
@@ -102,6 +104,7 @@ import {
   type DefenseConfig,
   type TermoConfig,
   type ChallengeSnapshot,
+  type AvatarInfo,
   type ObsTestReply,
   type ObsTestResult,
   type ChallengeStatus,
@@ -204,6 +207,13 @@ export class Room {
   private chattersBusy = false;
   /** Último erro ao buscar quem está no chat (mostrado no painel). */
   chattersProblem: string | null = null;
+  /** Moedas do canal: carteiras salvas e link da vitrine pública. */
+  walletSave: { get: () => WalletSave | null; set: (w: WalletSave) => void } | null = null;
+  shopUrl = '';
+  readonly economy = new Economy(() => this.walletSave?.get() ?? null);
+  private lastWatchPay = Date.now();
+  private lastWalletSave = 0;
+  private lastShopSay = 0;
   readonly avatars = new AvatarRoster(
     () => this.avatarSave?.get() ?? null,
     (s) => this.avatarSave?.set(s),
@@ -323,6 +333,10 @@ export class Room {
       if (!r?.isActive) {
         if (this.game?.isRunning) return undefined; // boss: !atk e !ult
         // nenhum jogo na tela: só conversa (e pesca, se a pescaria estiver ligada)
+        if (this.settings.economy.enabled && Math.random() < 0.05) {
+          const items = Economy.catalog(this.settings.economy);
+          if (items.length) return `!comprar ${items[Math.floor(Math.random() * items.length)].id}`;
+        }
         if (this.settings.avatars.enabled && this.settings.avatars.commands) {
           const y = Math.random();
           if (y < 0.05) return '!pular';
@@ -537,7 +551,7 @@ export class Room {
   private trackAvatar(event: ChatEvent) {
     const up = this.avatars.handle(event, this.settings.avatars, Date.now(), this.avatarBots());
     if (!up) return;
-    this.broadcast({ type: 'avatar', a: up.a, ...(up.text ? { text: up.text } : {}), ...(up.action ? { action: up.action } : {}) });
+    this.broadcast({ type: 'avatar', a: this.dress(up.a), ...(up.text ? { text: up.text } : {}), ...(up.action ? { action: up.action } : {}) });
     if (up.reply && Date.now() - this.lastAvatarReply > 15_000) {
       this.lastAvatarReply = Date.now();
       this.say(up.reply);
@@ -547,14 +561,20 @@ export class Room {
   /** A cada minuto, quem está no chat da Twitch vira avatar também. */
   private pollChatters(now: number) {
     const cfg = this.settings.avatars;
-    if (!cfg.enabled || !cfg.lurkers || cfg.who !== 'all' || !this.chattersFetch || this.chattersBusy) return;
+    const forAvatars = cfg.enabled && cfg.lurkers && cfg.who === 'all';
+    if ((!forAvatars && !this.settings.economy.enabled) || !this.chattersFetch || this.chattersBusy) return;
     if (now - this.chattersAt < 60_000 || this.overlayCount === 0) return;
     this.chattersAt = now;
     this.chattersBusy = true;
     this.chattersFetch()
       .then((list) => {
         this.chattersProblem = null;
-        if (this.avatars.syncChatters(list, 'twitch', this.settings.avatars, Date.now(), this.avatarBots()))
+        const now = Date.now();
+        if (this.settings.economy.enabled) {
+          const bots = new Set([...this.settings.avatars.blocked, ...this.avatarBots()]);
+          for (const c of list) if (!bots.has(c.login.toLowerCase())) this.economy.present(`twitch:${c.id}`, c.name, false, now);
+        }
+        if (forAvatars && this.avatars.syncChatters(list, 'twitch', this.settings.avatars, now, this.avatarBots()))
           this.broadcast({ type: 'avatars', list: this.avatarList() });
       })
       .catch((err: Error) => {
@@ -564,7 +584,63 @@ export class Room {
   }
 
   avatarList() {
-    return this.settings.avatars.enabled ? this.avatars.snapshot(this.settings.avatars) : [];
+    return this.settings.avatars.enabled ? this.avatars.snapshot(this.settings.avatars).map((a) => this.dress(a)) : [];
+  }
+
+  /** Coloca os itens da loja no avatar. */
+  private dress(a: AvatarInfo): AvatarInfo {
+    const eq = this.settings.economy.enabled ? this.economy.equipped(a.key) : undefined;
+    return eq ? { ...a, eq } : a.eq ? { ...a, eq: undefined } : a;
+  }
+
+  // ─── Moedas e Loja ─────────────────────────────────────────
+
+  private earning() {
+    return this.settings.economy.enabled && (!this.settings.economy.onlyLive || this.isLive());
+  }
+
+  private trackEconomy(event: ChatEvent) {
+    const login = event.user.login.toLowerCase();
+    if (this.settings.avatars.blocked.includes(login) || this.avatarBots().includes(login)) return;
+    // chat simulado: espectadores de teste ganham um troco para mostrar a loja funcionando
+    if (event.platform === 'simulator' && !this.economy.get(`simulator:${event.user.id}`)) this.economy.earn(`simulator:${event.user.id}`, event.user.displayName, 3000, Date.now());
+    const res = this.economy.handle(event, this.settings.economy, Date.now(), this.earning(), this.shopUrl);
+    if (res.reply && Date.now() - this.lastShopSay > 1500) {
+      this.lastShopSay = Date.now();
+      this.say(res.reply);
+    }
+    if (res.equipChanged && this.settings.avatars.enabled) {
+      const a = this.avatars.list.get(res.equipChanged);
+      if (a) this.broadcast({ type: 'avatar', a: this.dress(a), action: 'jump' });
+    }
+  }
+
+  private tickEconomy(now: number) {
+    const cfg = this.settings.economy;
+    if (cfg.enabled && now - this.lastWatchPay >= cfg.watchMin * 60_000) {
+      this.lastWatchPay = now;
+      if (this.earning()) {
+        // quem está na tela como avatar também conta como presente
+        for (const a of this.avatars.list.values()) this.economy.present(a.key, a.name, a.sub, now);
+        this.economy.payWatchers(cfg, now);
+      }
+    }
+    if (this.economy.dirty && now - this.lastWalletSave > 20_000) {
+      this.lastWalletSave = now;
+      this.economy.dirty = false;
+      this.walletSave?.set(this.economy.wallets());
+    }
+  }
+
+  broadcastAvatars() {
+    this.broadcast({ type: 'avatars', list: this.avatarList() });
+  }
+
+  /** Grava as carteiras já (painel mexeu). */
+  saveWalletsNow() {
+    this.economy.dirty = false;
+    this.lastWalletSave = Date.now();
+    this.walletSave?.set(this.economy.wallets());
   }
 
   // ─── Desafios do Chat ──────────────────────────────────────
@@ -1153,6 +1229,7 @@ export class Room {
 
   handleChat(event: ChatEvent) {
     this.activity.record(`${event.platform}:${event.user.id}`);
+    if (this.settings.economy.enabled) this.trackEconomy(event);
     if (this.settings.avatars.enabled) this.trackAvatar(event);
 
     const loopCmd = parseLoopChatCommand(event);
@@ -1355,6 +1432,13 @@ export class Room {
 
   /** Bits, subs, presentes, pontos de canal e raids viram golpes especiais. */
   handleSupport(e: SupportEvent) {
+    // moedas de bônus para quem apoiou
+    if (this.settings.economy.enabled && e.user) {
+      const eco = this.settings.economy;
+      const bonus = e.kind === 'sub' || e.kind === 'gift' ? eco.subBonus * Math.max(1, e.kind === 'gift' ? e.amount : 1) : e.kind === 'bits' ? Math.floor((e.amount / 100) * eco.bitsPer100) : 0;
+      if (bonus > 0 && this.economy.earn(`${e.platform}:${e.user.id}`, e.user.name, bonus, Date.now()))
+        this.say(`${eco.emoji} ${e.user.name} ganhou ${bonus.toLocaleString('pt-BR')} ${eco.currency} pelo apoio! Gaste na !loja.`);
+    }
     // votação de desafio na tela; ou, sem outro jogo, desafio valendo (raid) e sub liberando sugestão
     const ch = this.challenge;
     const otherGame = this.activeGame() && !ch.isVoting;
@@ -1555,6 +1639,7 @@ export class Room {
       this.avatars.prune(this.settings.avatars, now);
     }
     this.pollChatters(now);
+    this.tickEconomy(now);
     if (this.challenge.status !== 'idle') {
       this.challenge.update(now);
       if (this.challenge.status !== this.challengeStatus) this.afterChallengeUpdate();
@@ -1639,6 +1724,7 @@ export class Room {
       if (['mode', 'intervalMin', 'gapSec', 'games', 'order'].some((k) => k in lp)) this.loop.clearSchedule();
       this.loop.dirty = true;
     }
+    if (patch && typeof patch === 'object' && 'economy' in patch) this.broadcast({ type: 'avatars', list: this.avatarList() });
     if (patch && typeof patch === 'object' && 'avatars' in patch) {
       if (!this.settings.avatars.enabled) this.avatars.clear();
       // ligou ou mudou quem aparece: busca quem está no chat já

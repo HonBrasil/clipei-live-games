@@ -6,7 +6,7 @@
  * de "moldes" de texto 16×22 (cada letra é uma cor da paleta), depois ganha
  * sombra do lado de trás, brilho no topo e contorno escuro de 1 px.
  */
-import { AVATAR_CLASSES, type AvatarClassId } from '@clipei/shared';
+import { AVATAR_CLASSES, SHOP_ITEMS, type AvatarClassId, type AvatarEquip } from '@clipei/shared';
 
 export const GRID_W = 16;
 export const GRID_H = 22;
@@ -173,6 +173,27 @@ const HAT: Record<string, Rows> = {
   },
   antena: { 0: '........G.......', 1: '........K.......', 2: '........K.......', 3: '.......KKK......' },
   coroa: { 1: '....K.K.K.K.....', 2: '....KKKKKKK.....', 3: '....KGKKKGK.....' },
+  cartola: { 0: '.....CCCCC......', 1: '.....CCCCC......', 2: '.....CCCCC......', 3: '.....KKKKK......', 4: '...CCCCCCCCC....' },
+  cowboy: { 2: '......CCCC......', 3: '..C..CKKKC...C..', 4: '..CCCCCCCCCCCC..' },
+  viking: { 0: '..W.........W...', 1: '..WW.CCCCC.WW...', 2: '...WCCCCCCCW....', 3: '....CCCCCCCC....', 4: '....KKKKKKKK....' },
+  natal: { 0: '..W.............', 1: '..CC............', 2: '...CCCC.........', 3: '....CCCCCC......', 4: '...WWWWWWWWW....' },
+  aureola: { 0: '....KKKKKK......', 1: '...K......K.....', 2: '....KKKKKK......' },
+  tiara: { 3: '.......KGK......', 4: '....KKKKKKK.....' },
+};
+/** Item da loja → molde de chapéu (e cores fixas do item). */
+const SHOP_HAT: Record<string, { hat: string; colors?: Record<string, string> }> = {
+  bone: { hat: 'bone' },
+  gorro: { hat: 'gorro' },
+  fones: { hat: 'fones', colors: { K: '#3a3a48' } },
+  cowboy: { hat: 'cowboy', colors: { K: '#3d2b1f' } },
+  cartola: { hat: 'cartola', colors: { K: '#d62828' } },
+  'chapeu-pirata': { hat: 'pirata' },
+  'gorro-natal': { hat: 'natal', colors: { W: '#ffffff' } },
+  chifres: { hat: 'chifres', colors: { K: '#fff1d6' } },
+  'chapeu-mago': { hat: 'mago', colors: { K: '#ffcc33' } },
+  viking: { hat: 'viking', colors: { W: '#f4efe1', K: '#8a5a33' } },
+  tiara: { hat: 'tiara', colors: { K: '#ffcc33', G: '#ff4d6d' } },
+  aureola: { hat: 'aureola', colors: { K: '#ffe066' } },
 };
 const CAT_EARS: Rows = { 1: '....H.....H.....', 2: '...HHH...HHH....', 3: '...HHH...HHH....' };
 const BUNNY_EARS: Rows = { 0: '....HH.HH.......', 1: '....HH.HH.......', 2: '....HGHHG.......', 3: '....HHHHH.......' };
@@ -234,6 +255,19 @@ const ITEM: Record<string, Rows> = {
   martelo: { 9: '..........MMM...', 10: '..........MMM...', 11: '...........D....', 12: '...........D....', 13: '...........D....', 14: '...........D....' },
   varinha: { 11: '.............G..', 12: '............D...', 13: '............D...', 14: '...........D....' },
   lanterna: { 14: '............K...', 15: '...........KGK..', 16: '...........KGK..', 17: '............K...' },
+  microfone: { 11: '............XX..', 12: '............XX..', 13: '............K...', 14: '............K...' },
+  bandeira: {
+    5: '............DFFF',
+    6: '............DFWF',
+    7: '............DFFF',
+    8: '............D...',
+    9: '............D...',
+    10: '............D...',
+    11: '............D...',
+    12: '............D...',
+    13: '............D...',
+    14: '............D...',
+  },
 };
 
 const BEARD: Rows = { 9: '........HHHH....', 10: '.....HHHHHHH....', 11: '......HHHHH.....', 12: '.......HHH......' };
@@ -370,7 +404,7 @@ export interface AvatarLook {
 const CLASS_WEIGHT: Partial<Record<AvatarClassId, number>> = { aventureiro: 5, cavaleiro: 2, mago: 2, ninja: 2, pirata: 1.5, slime: 1.2, fantasma: 1.2 };
 
 /** Monta o visual a partir da seed. `cls` força uma classe (!avatar mago). */
-export function makeLook(seed: number, opts: { cls?: AvatarClassId | null; classes?: readonly AvatarClassId[]; crown?: boolean } = {}): AvatarLook {
+export function makeLook(seed: number, opts: { cls?: AvatarClassId | null; classes?: readonly AvatarClassId[]; crown?: boolean; eq?: AvatarEquip } = {}): AvatarLook {
   const r = rng(seed);
   const pool = (opts.classes?.length ? opts.classes : AVATAR_CLASSES.map((c) => c.id)) as AvatarClassId[];
   let cls = opts.cls && pool.includes(opts.cls) ? opts.cls : opts.cls ?? null;
@@ -533,6 +567,29 @@ export function makeLook(seed: number, opts: { cls?: AvatarClassId | null; class
   }
   if (look.kind === 'human' && !look.extras.includes(VISOR) && !look.extras.includes(BIG_EYES) && !look.extras.includes(SOCKETS) && r.chance(0.25)) look.extras.push(MOUTH);
   if (opts.crown) look.hat = 'coroa';
+  // itens da loja por cima do sorteio
+  const eq = opts.eq;
+  if (eq?.hat && SHOP_HAT[eq.hat]) {
+    const h = SHOP_HAT[eq.hat];
+    const item = SHOP_ITEMS.find((i) => i.id === eq.hat);
+    look.hat = h.hat;
+    if (item?.color) colors.C = item.color;
+    Object.assign(colors, h.colors ?? {});
+    // capuz/elmo escondiam o cabelo: volta um cabelo curto
+    if (!look.hair && look.kind === 'human' && (cls === 'ninja' || cls === 'cavaleiro')) look.hair = 'curto';
+  }
+  if (eq?.hand && ITEM[eq.hand] && look.kind === 'human') {
+    look.item = eq.hand;
+    const item = SHOP_ITEMS.find((i) => i.id === eq.hand);
+    if (item?.color) colors.F = item.color;
+    if (eq.hand === 'cajado') colors.G = '#3ee0ff';
+  }
+  if (eq?.cape && look.kind === 'human') {
+    const item = SHOP_ITEMS.find((i) => i.id === eq.cape);
+    look.cape = true;
+    if (item?.color) colors.R = item.color;
+  }
+  colors.F ??= '#2fbf71';
   return look;
 }
 
@@ -562,12 +619,12 @@ function buildGrid(look: AvatarLook, frame: FrameId): Grid {
   const c = look.colors;
   if (look.kind === 'slime') {
     paint(g, frame === 'walk1' || frame === 'walk3' ? SLIME.s : SLIME.n, c);
-    if (look.hat === 'coroa') paint(g, HAT.coroa, c, frame === 'walk1' || frame === 'walk3' ? 11 : 9);
+    if (look.hat) paint(g, HAT[look.hat], c, look.hat === 'coroa' ? (frame === 'walk1' || frame === 'walk3' ? 11 : 9) : frame === 'walk1' || frame === 'walk3' ? 10 : 8);
     return g;
   }
   if (look.kind === 'ghost') {
     paint(g, frame === 'walk1' || frame === 'walk3' ? GHOST.s : GHOST.n, c);
-    if (look.hat === 'coroa') paint(g, HAT.coroa, c, 2);
+    if (look.hat) paint(g, HAT[look.hat], c, look.hat === 'coroa' ? 2 : 1);
     return g;
   }
   const legs = frame === 'jump' ? 'j' : frame === 'walk1' ? 'a' : frame === 'walk3' ? 'b' : 'n';
@@ -646,6 +703,66 @@ export function renderSprite(look: AvatarLook): AvatarSprite {
     frames[id] = cv;
   }
   return { look, frames };
+}
+
+// ─── Pets ──────────────────────────────────────────────────
+
+export const PET_W = 10;
+export const PET_H = 7;
+const PETS: Record<string, { rows: Rows; fly?: boolean; colors?: Record<string, string> }> = {
+  gato: { rows: { 0: '......H..H', 1: '......HHHH', 2: '......HEHE', 3: 'H.....HHHH', 4: 'H.HHHHHHH.', 5: '.HHHHHHHH.', 6: '..H.H..H.H' } },
+  cachorro: { rows: { 0: '......HH..', 1: '.....DHHHH', 2: '.....DHEHH', 3: 'H....HHHHX', 4: 'HHHHHHHH..', 5: '.HHHHHHH..', 6: '.H.H..H.H.' }, colors: { D: '#7a4a24' } },
+  passarinho: { rows: { 0: '......HH..', 1: '.....HHEHK', 2: 'HH..HHHHH.', 3: '.HHHHHHH..', 4: '..HHHHH...', 5: '...K.K....' }, fly: true, colors: { K: '#ffb703' } },
+  'mini-slime': { rows: { 2: '...HHHH...', 3: '..HLHHHH..', 4: '.HHHHEHEH.', 5: '.HHHHHHHH.', 6: '..HHHHHH..' }, colors: { L: '#ffffff' } },
+  fantasminha: { rows: { 0: '...HHHH...', 1: '..HHHHHH..', 2: '..HEHHEH..', 3: '..HHHHHH..', 4: '..HHHHHH..', 5: '..H.HH.H..' }, fly: true, colors: { E: '#3a2e4a' } },
+  dragaozinho: { rows: { 0: '.......HH.', 1: '......HHEH', 2: '..K...HHHH', 3: '.KKK.HHHH.', 4: 'H.HHHHHHH.', 5: '.HHHHHHH..', 6: '..H.H.H.H.' }, colors: { K: '#ffcc33' } },
+};
+
+/** Desenha uma grade qualquer com sombra e contorno (pets). */
+function renderRows(rows: Rows, colors: Record<string, string>, w: number, h: number): HTMLCanvasElement {
+  const g: Grid = Array.from({ length: h }, () => Array<string | null>(w).fill(null));
+  for (const [k, line] of Object.entries(rows)) {
+    const y = Number(k);
+    for (let x = 0; x < w; x++) {
+      const ch = line[x];
+      if (ch && ch !== '.') g[y][x] = colors[ch] ?? ch;
+    }
+  }
+  const filled = (x: number, y: number) => y >= 0 && y < h && x >= 0 && x < w && g[y][x] !== null;
+  const cv = document.createElement('canvas');
+  cv.width = w + 2;
+  cv.height = h + 2;
+  const ctx = cv.getContext('2d')!;
+  for (let y = -1; y <= h; y++)
+    for (let x = -1; x <= w; x++) {
+      let col: string | null = filled(x, y) ? g[y][x] : null;
+      if (col && col !== '#1a1220') {
+        if (!filled(x - 1, y)) col = shade(col, -0.22);
+        else if (!filled(x, y - 1)) col = shade(col, 0.18);
+      }
+      if (!col && (filled(x - 1, y) || filled(x + 1, y) || filled(x, y - 1) || filled(x, y + 1))) col = OUTLINE;
+      if (!col) continue;
+      ctx.fillStyle = col;
+      ctx.fillRect(x + 1, y + 1, 1, 1);
+    }
+  return cv;
+}
+
+export interface PetSprite {
+  frame: HTMLCanvasElement;
+  fly: boolean;
+}
+
+const petCache = new Map<string, PetSprite>();
+export function renderPet(id: string): PetSprite | null {
+  const def = PETS[id];
+  if (!def) return null;
+  const hit = petCache.get(id);
+  if (hit) return hit;
+  const color = SHOP_ITEMS.find((i) => i.id === id)?.color ?? '#f4a261';
+  const sp = { frame: renderRows(def.rows, { H: color, E: '#1a1220', X: '#1a1220', W: '#ffffff', ...(def.colors ?? {}) }, PET_W, PET_H), fly: !!def.fly };
+  petCache.set(id, sp);
+  return sp;
 }
 
 /** Seed do espectador: o mesmo nome sempre volta com o mesmo personagem. */

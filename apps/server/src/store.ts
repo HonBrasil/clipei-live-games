@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from '
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { newTrial, type ClipRecord, type FightRecord, type RoomSettings, type Subscription } from '@clipei/shared';
-import type { AvatarSave, FishingSave, TermoSave } from '@clipei/games';
+import type { AvatarSave, FishingSave, TermoSave, WalletSave } from '@clipei/games';
 import { config } from './config.ts';
 import { SupabaseKv } from './kv.ts';
 
@@ -92,6 +92,7 @@ interface StoreShape {
   /** ranking da semana do Termo do Chat por canal */
   termo?: Record<string, TermoSave>;
   avatars?: Record<string, AvatarSave>;
+  wallets?: Record<string, WalletSave>;
 }
 
 const FILE = resolve(config.dataDir, 'store.json');
@@ -120,6 +121,7 @@ export async function initStore() {
     else if (r.key.startsWith('fish:')) (next.fishing ??= {})[r.key.slice(5)] = r.value as FishingSave;
     else if (r.key.startsWith('termo:')) (next.termo ??= {})[r.key.slice(6)] = r.value as TermoSave;
     else if (r.key.startsWith('avatars:')) (next.avatars ??= {})[r.key.slice(8)] = r.value as AvatarSave;
+    else if (r.key.startsWith('wallet:')) (next.wallets ??= {})[r.key.slice(7)] = r.value as WalletSave;
     else if (r.key.startsWith('channel:')) next.channels[r.key.slice(8)] = r.value as StoredChannel;
     persisted.set(r.key, JSON.stringify(r.value));
   }
@@ -159,6 +161,7 @@ async function flush() {
   for (const [id, f] of Object.entries(data.fishing ?? {})) if (data.channels[id]) current.set(`fish:${id}`, JSON.stringify(f));
   for (const [id, t] of Object.entries(data.termo ?? {})) if (data.channels[id]) current.set(`termo:${id}`, JSON.stringify(t));
   for (const [id, t] of Object.entries(data.avatars ?? {})) if (data.channels[id]) current.set(`avatars:${id}`, JSON.stringify(t));
+  for (const [id, t] of Object.entries(data.wallets ?? {})) if (data.channels[id]) current.set(`wallet:${id}`, JSON.stringify(t));
   const changed = [...current].filter(([k, json]) => persisted.get(k) !== json).map(([key, json]) => ({ key, json }));
   const removed = [...persisted.keys()].filter((k) => !current.has(k));
   if (!changed.length && !removed.length) return;
@@ -339,6 +342,10 @@ export const store = {
       data.avatars[intoId] ??= data.avatars[fromId];
       delete data.avatars[fromId];
     }
+    if (data.wallets?.[fromId]) {
+      data.wallets[intoId] ??= data.wallets[fromId];
+      delete data.wallets[fromId];
+    }
     delete data.channels[fromId];
     save();
     return into;
@@ -379,6 +386,7 @@ export const store = {
     if (data.fishing) delete data.fishing[id];
     if (data.termo) delete data.termo[id];
     if (data.avatars) delete data.avatars[id];
+    if (data.wallets) delete data.wallets[id];
     save();
   },
   getFishing: (id: string) => data.fishing?.[id] ?? null,
@@ -386,6 +394,17 @@ export const store = {
   saveFishing(id: string, f: FishingSave) {
     (data.fishing ??= {})[id] = f;
     save();
+  },
+  getWallets: (id: string) => data.wallets?.[id] ?? null,
+  saveWallets(id: string, w: WalletSave) {
+    (data.wallets ??= {})[id] = w;
+    save();
+  },
+  /** Canal pela página pública da loja (/loja/<login>). */
+  getChannelByLogin: (login: string) => {
+    const l = login.toLowerCase();
+    const all = Object.values(data.channels);
+    return all.find((c) => c.login.toLowerCase() === l) ?? all.find((c) => c.kick?.slug.toLowerCase() === l) ?? null;
   },
   getAvatars: (id: string) => data.avatars?.[id] ?? null,
   saveAvatars(id: string, a: AvatarSave) {

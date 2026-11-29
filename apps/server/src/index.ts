@@ -17,6 +17,7 @@ import {
   type KiteConfig,
   type DefenseConfig,
   type TermoConfig,
+  type PublicShop,
   CHALLENGE_LIMITS,
   type PenaltyConfig,
   type BossPresetKey,
@@ -70,7 +71,7 @@ import {
   verifyKickSignature,
 } from './kick/api.ts';
 import { mapKickEvent } from './kick/events.ts';
-import { FishingGame } from '@clipei/games';
+import { Economy, FishingGame } from '@clipei/games';
 import {
   YT_BOT_SCOPES,
   YT_STREAMER_SCOPES,
@@ -470,6 +471,9 @@ function roomFor(ch: StoredChannel): Room {
     room.fishing = new FishingGame(store.getFishing(ch.id), (f) => store.saveFishing(ch.id, f));
     room.termoSave = { get: () => store.getTermo(ch.id), set: (t) => store.saveTermo(ch.id, t) };
     room.avatarSave = { get: () => store.getAvatars(ch.id), set: (a) => store.saveAvatars(ch.id, a) };
+    // espectadores do chat simulado não são salvos
+    room.walletSave = { get: () => store.getWallets(ch.id), set: (w) => store.saveWallets(ch.id, Object.fromEntries(Object.entries(w).filter(([k]) => !k.startsWith('simulator:')))) };
+    room.shopUrl = `${config.webUrl}/loja/${encodeURIComponent((ch.login || ch.kick?.slug || '').toLowerCase())}`;
     room.avatarBots = () => [store.getBot()?.login, store.getKickBot()?.name].filter((n): n is string => !!n).map((n) => n.toLowerCase());
     // quem está no chat da Twitch sem falar (precisa da permissão nova; sem ela, só quem fala)
     room.chattersFetch = async () => {
@@ -1248,6 +1252,58 @@ app.post('/api/penalty/stop', async (req) => ({ ok: currentRoom(req).stopPenalty
 app.post('/api/race/go', async (req) => ({ ok: currentRoom(req).raceGo() }));
 
 app.post('/api/race/stop', async (req) => ({ ok: currentRoom(req).stopRace() }));
+
+// ─── Moedas e Loja ─────────────────────────────────────────
+
+app.get<{ Querystring: { q?: string } }>('/api/economy/wallets', async (req) => {
+  const room = currentRoom(req);
+  const all = room.economy.wallets();
+  const list = Object.values(all);
+  return {
+    rows: room.economy.top(50, req.query.q ?? ''),
+    viewers: list.length,
+    coins: list.reduce((a, w) => a + w.c, 0),
+    items: list.reduce((a, w) => a + w.i.length, 0),
+    shopUrl: room.shopUrl,
+  };
+});
+
+app.post<{ Body: { key?: string; amount?: number } }>('/api/economy/adjust', async (req, reply) => {
+  const room = currentRoom(req);
+  const w = room.economy.adjust(String(req.body?.key ?? ''), Number(req.body?.amount ?? 0));
+  if (!w) return reply.code(404).send({ error: 'Espectador não encontrado.' });
+  room.saveWalletsNow();
+  return { ok: true, coins: w.c };
+});
+
+app.post('/api/economy/reset', async (req) => {
+  const room = currentRoom(req);
+  room.economy.reset();
+  room.saveWalletsNow();
+  room.broadcastAvatars();
+  return { ok: true };
+});
+
+/** Vitrine pública da loja: o link que o bot manda no !loja. */
+app.get<{ Params: { login: string } }>('/api/public/shop/:login', async (req, reply) => {
+  // /loja/demo mostra a loja da sala de demonstração (exemplo na landing)
+  const ch = req.params.login === 'demo' ? null : store.getChannelByLogin(req.params.login);
+  if (!ch && req.params.login !== 'demo') return reply.code(404).send({ error: 'Canal não encontrado.' });
+  const room = ch ? roomFor(ch) : rooms.byOverlayKey(DEMO_KEY)!;
+  const cfg = room.getSettings().economy;
+  reply.header('cache-control', 'public, max-age=30');
+  return {
+    channel: ch ? { name: ch.displayName || ch.login, login: ch.login } : { name: 'Canal de exemplo', login: 'demo' },
+    enabled: cfg.enabled,
+    currency: cfg.currency,
+    emoji: cfg.emoji,
+    watchMin: cfg.watchMin,
+    perWatch: cfg.perWatch,
+    perMessage: cfg.perMessage,
+    items: Economy.catalog(cfg),
+    top: room.economy.top(10).map((r) => ({ name: r.name, coins: r.coins })),
+  } satisfies PublicShop;
+});
 
 /** Botão "Testar no OBS": as fontes mostram um aviso e respondem com o tamanho e se estão no OBS. */
 app.post('/api/overlay/test', async (req) => currentRoom(req).testObs());

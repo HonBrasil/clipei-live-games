@@ -406,4 +406,19 @@ describe('Room', () => {
     room.updateSettings({ avatars: { enabled: false } });
     expect(room.avatarList()).toEqual([]);
   });
+
+  it('moedas e loja: ganha falando, compra e o avatar aparece com o item', () => {
+    const { room, msgs } = setup();
+    room.updateSettings({ avatars: { enabled: true }, economy: { enabled: true, perMessage: 5 } });
+    room.handleChat(chat('ana', 'oi'));
+    expect(room.economy.get('twitch:ana')?.c).toBe(5);
+    room.economy.earn('twitch:ana', 'ana', 1000, Date.now());
+    room.handleChat(chat('ana', '!comprar cartola'));
+    expect(room.economy.equipped('twitch:ana')).toEqual({ hat: 'cartola' });
+    const av = msgs.flatMap((m) => (m.type === 'avatar' ? [m] : []));
+    expect(av.some((m) => m.action === 'jump' && m.a.eq?.hat === 'cartola')).toBe(true);
+    expect(av.at(-1)?.a.eq).toEqual({ hat: 'cartola' });
+    expect(msgs.some((m) => m.type === 'toast' && m.text.includes('comprou Cartola'))).toBe(true);
+    expect(room.avatarList()[0].eq).toEqual({ hat: 'cartola' });
+  });
 });

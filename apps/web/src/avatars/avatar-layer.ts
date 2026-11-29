@@ -1,6 +1,7 @@
 import '@fontsource/silkscreen/400.css';
 import { DEFAULT_SETTINGS, type AvatarAction, type AvatarInfo, type AvatarsConfig } from '@clipei/shared';
-import { avatarSeed, makeLook, renderSprite, SPRITE_H, SPRITE_W, type AvatarSprite, type FrameId } from './sprite.ts';
+import { SHOP_ITEMS } from '@clipei/shared';
+import { avatarSeed, makeLook, renderPet, renderSprite, PET_H, PET_W, SPRITE_H, SPRITE_W, type AvatarSprite, type FrameId } from './sprite.ts';
 
 /** Altura da faixa dos avatares: personagem + pulo + nomes empilhados + balão. */
 const LAYER_H = 420;
@@ -19,6 +20,20 @@ interface Bubble {
   until: number;
   born: number;
 }
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  kind: 'star' | 'heart' | 'snow' | 'fire' | 'rainbow';
+  color: string;
+  size: number;
+}
+
+const RAINBOW = ['#ff4d4d', '#ff9f1c', '#ffd23f', '#5ee06a', '#4cc9f0', '#9b5de5'];
 
 interface Ent {
   info: AvatarInfo;
@@ -39,6 +54,9 @@ interface Ent {
   bubble: Bubble | null;
   level: number;
   enterAt: number;
+  pet: { x: number; hop: number; vy: number } | null;
+  parts: Particle[];
+  fxT: number;
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -114,11 +132,11 @@ export class AvatarLayer {
   // ─── entidades ──────────────────────────────────────────
 
   private spriteKey(a: AvatarInfo) {
-    return `${a.key}|${a.variant}|${a.cls ?? ''}|${this.cfg.crownSubs && a.sub ? 1 : 0}|${this.cfg.classes.join(',')}`;
+    return `${a.key}|${a.variant}|${a.cls ?? ''}|${this.cfg.crownSubs && a.sub ? 1 : 0}|${this.cfg.classes.join(',')}|${a.eq?.hat ?? ''}|${a.eq?.hand ?? ''}|${a.eq?.cape ?? ''}`;
   }
 
   private makeSprite(a: AvatarInfo) {
-    return renderSprite(makeLook(avatarSeed(a.key, a.variant), { cls: a.cls, classes: this.cfg.classes, crown: this.cfg.crownSubs && a.sub }));
+    return renderSprite(makeLook(avatarSeed(a.key, a.variant), { cls: a.cls, classes: this.cfg.classes, crown: this.cfg.crownSubs && a.sub, eq: a.eq }));
   }
 
   private refreshSprite(e: Ent) {
@@ -160,6 +178,9 @@ export class AvatarLayer {
       bubble: null,
       level: 0,
       enterAt: performance.now(),
+      pet: null,
+      parts: [],
+      fxT: 0,
     };
     if (!fresh) this.setState(e, 'idle', rand(0.5, 3));
     this.ents.set(a.key, e);
@@ -305,8 +326,58 @@ export class AvatarLayer {
           }
           break;
       }
+      this.updatePet(e, dt);
+      this.updateFx(e, dt);
     }
     if (!this.ents.size && !this.cfg.enabled) this.stop();
+  }
+
+  /** O pet segue o dono um pouco atrás, pulando quando anda. */
+  private updatePet(e: Ent, dt: number) {
+    if (!e.info.eq?.pet) {
+      e.pet = null;
+      return;
+    }
+    const s = this.cfg.size;
+    const want = e.x - e.dir * (SPRITE_W * s * 0.55 + 6);
+    if (!e.pet) e.pet = { x: want, hop: 0, vy: 0 };
+    const p = e.pet;
+    const dx = want - p.x;
+    p.x += Math.sign(dx) * Math.min(Math.abs(dx), Math.max(40, Math.abs(dx) * 3) * dt);
+    if (p.hop <= 0 && Math.abs(dx) > 6) p.vy = 260;
+    p.hop = Math.max(0, p.hop + p.vy * dt);
+    p.vy -= 1400 * dt;
+    if (p.hop <= 0) p.vy = 0;
+  }
+
+  private updateFx(e: Ent, dt: number) {
+    for (const p of e.parts) {
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+    e.parts = e.parts.filter((p) => p.life > 0);
+    const fx = e.info.eq?.fx;
+    if (!fx || e.state === 'leave') return;
+    const s = this.cfg.size;
+    const w = SPRITE_W * s;
+    const h = SPRITE_H * s;
+    const H = this.canvas.height;
+    const foot = H - 6 - e.depth - e.hop;
+    const moving = e.state === 'walk' || e.state === 'jump' || e.state === 'dance';
+    const every = fx === 'arco-iris' ? (moving ? 0.035 : 0.25) : fx === 'fogo' ? (moving ? 0.03 : 0.09) : fx === 'neve' ? 0.18 : 0.22;
+    e.fxT -= dt;
+    if (e.fxT > 0 || e.parts.length > 40) return;
+    e.fxT = every;
+    const add = (p: Omit<Particle, 'max'>) => e.parts.push({ ...p, max: p.life });
+    if (fx === 'brilho') add({ kind: 'star', x: e.x + rand(-w / 2, w / 2), y: foot - rand(0, h), vx: 0, vy: -8, life: rand(0.5, 0.9), color: Math.random() < 0.5 ? '#fff3b0' : '#ffd23f', size: s });
+    if (fx === 'coracoes') add({ kind: 'heart', x: e.x + rand(-w / 3, w / 3), y: foot - h * 0.8, vx: rand(-10, 10), vy: rand(-45, -30), life: 1.4, color: Math.random() < 0.6 ? '#ff4d6d' : '#ff8fab', size: Math.max(1, s - 1) });
+    if (fx === 'neve') add({ kind: 'snow', x: e.x + rand(-w * 0.7, w * 0.7), y: foot - h - rand(10, 30), vx: rand(-8, 8), vy: rand(22, 34), life: 2.2, color: '#ffffff', size: s });
+    if (fx === 'fogo') add({ kind: 'fire', x: e.x + rand(-w / 4, w / 4), y: foot - 2, vx: rand(-10, 10), vy: rand(-70, -40), life: rand(0.3, 0.5), color: RAINBOW[Math.floor(Math.random() * 3)], size: s + 1 });
+    if (fx === 'arco-iris') {
+      const back = e.x - e.dir * (w * 0.25);
+      RAINBOW.forEach((c, i) => add({ kind: 'rainbow', x: back, y: foot - h * 0.55 + i * s * 1.2, vx: 0, vy: 0, life: 0.7, color: c, size: s }));
+    }
   }
 
   private frameOf(e: Ent): FrameId {
@@ -314,6 +385,30 @@ export class AvatarLayer {
     if (e.state === 'walk') return (['walk0', 'walk1', 'walk2', 'walk3'] as const)[Math.floor(e.frameT * 8) % 4];
     if (e.state === 'dance') return Math.floor(e.t * 8) % 2 ? 'walk1' : 'walk3';
     return e.blinkT < 0 ? 'blink' : 'idle';
+  }
+
+  private drawParticle(p: Particle) {
+    const ctx = this.ctx;
+    const a = Math.max(0, Math.min(1, p.life / p.max));
+    const prev = ctx.globalAlpha;
+    ctx.globalAlpha = prev * (p.kind === 'star' ? Math.sin(a * Math.PI) : a);
+    ctx.fillStyle = p.color;
+    const x = Math.round(p.x);
+    const y = Math.round(p.y);
+    const s = p.size;
+    if (p.kind === 'star') {
+      ctx.fillRect(x - s, y, s * 3, s);
+      ctx.fillRect(x, y - s, s, s * 3);
+    } else if (p.kind === 'heart') {
+      ctx.fillRect(x - 2 * s, y, s * 2, s);
+      ctx.fillRect(x + s, y, s * 2, s);
+      ctx.fillRect(x - 2 * s, y + s, s * 5, s);
+      ctx.fillRect(x - s, y + 2 * s, s * 3, s);
+      ctx.fillRect(x, y + 3 * s, s, s);
+    } else if (p.kind === 'rainbow') {
+      ctx.fillRect(x - s * 2, y, s * 4, Math.ceil(s * 1.2));
+    } else ctx.fillRect(x, y, s, s);
+    ctx.globalAlpha = prev;
   }
 
   private draw(now: number) {
@@ -348,6 +443,21 @@ export class AvatarLayer {
       if (e.dir === -1) ctx.scale(-1, 1);
       ctx.drawImage(e.sprite.frames[this.frameOf(e)], -Math.round(w / 2), 0, w, h);
       ctx.restore();
+      if (e.pet && e.info.eq?.pet) {
+        const pet = renderPet(e.info.eq.pet);
+        if (pet) {
+          const pw = (PET_W + 2) * s;
+          const ph = (PET_H + 2) * s;
+          const fly = pet.fly ? 18 + Math.sin(now / 260 + e.enterAt) * 5 : 0;
+          ctx.save();
+          ctx.translate(Math.round(e.pet.x), Math.round(baseY - ph - e.pet.hop - fly));
+          // o pet olha para onde o dono olha
+          if (e.dir === -1) ctx.scale(-1, 1);
+          ctx.drawImage(pet.frame, -Math.round(pw / 2), 0, pw, ph);
+          ctx.restore();
+        }
+      }
+      for (const p of e.parts) this.drawParticle(p);
     }
 
     // nomes empilhados para não encavalar
@@ -376,7 +486,16 @@ export class AvatarLayer {
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#000';
         ctx.strokeText(label, e.x, y);
-        ctx.fillStyle = e.info.sub && this.cfg.crownSubs ? '#ffd54a' : e.info.mod ? '#8dffb0' : e.info.lurker ? '#c9cede' : '#ffffff';
+        const nameItem = e.info.eq?.name;
+        if (nameItem === 'nome-arco-iris') {
+          const grad = ctx.createLinearGradient(x0, 0, x1, 0);
+          const shift = (now / 1200) % 1;
+          RAINBOW.forEach((c, i) => grad.addColorStop((i / RAINBOW.length + shift) % 1, c));
+          ctx.fillStyle = grad;
+        } else
+          ctx.fillStyle =
+            (nameItem && SHOP_ITEMS.find((i) => i.id === nameItem)?.color) ||
+            (e.info.sub && this.cfg.crownSubs ? '#ffd54a' : e.info.mod ? '#8dffb0' : e.info.lurker ? '#c9cede' : '#ffffff');
         ctx.fillText(label, e.x, y);
         (e as Ent & { nameY?: number }).nameY = y - fs;
       }
