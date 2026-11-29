@@ -241,6 +241,15 @@ export class Economy {
       .map(([key, w]) => ({ key, name: w.n, coins: w.c, total: w.t, items: w.i.length, platform: key.split(':')[0] }));
   }
 
+  /** Cobra moedas (ingresso extra do sorteio, por exemplo). */
+  spend(key: string, amount: number) {
+    const w = this.get(key);
+    if (!w || w.c < amount) return false;
+    w.c -= amount;
+    this.dirty = true;
+    return true;
+  }
+
   /** Painel: dar (ou tirar, com valor negativo) moedas. */
   adjust(key: string, value: number) {
     const w = this.get(key);

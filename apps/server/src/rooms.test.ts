@@ -421,4 +421,26 @@ describe('Room', () => {
     expect(msgs.some((m) => m.type === 'toast' && m.text.includes('comprou Cartola'))).toBe(true);
     expect(room.avatarList()[0].eq).toEqual({ hat: 'cartola' });
   });
+
+  it('sorteio do chat: abre, chat entra, roleta, ganhador confirma e vai para o histórico', () => {
+    const { room, msgs, tickFor } = setup();
+    expect(room.startGiveaway('Gift card', { minutes: 0, claimSec: 30 }).ok).toBe(true);
+    room.handleChat(chat('ana', '!participar'));
+    room.handleChat(chat('bia', '!participar'));
+    expect(room.giveaway.entryCount).toBe(2);
+    room.handleChat(chat('mod', '!sorteio sortear', 'mod'));
+    expect(room.giveaway.status).toBe('rolling');
+    tickFor(6500);
+    expect(room.giveaway.status).toBe('winner');
+    const w = room.giveaway.current!;
+    room.handleChat(chat(w.name, 'eu!!'));
+    expect(room.giveaway.current?.claimed).toBe(true);
+    expect(room.finishGiveaway()).toBe(true);
+    expect(room.getSettings().giveaway.history[0]).toMatchObject({ prize: 'Gift card', winners: [w.name], entries: 2 });
+    const said = msgs.flatMap((m) => (m.type === 'toast' ? [m.text] : []));
+    expect(said.some((t) => t.includes('SORTEIO: Gift card'))).toBe(true);
+    expect(said.some((t) => t.includes(`Parabéns @${w.name}`))).toBe(true);
+    expect(said.some((t) => t.includes('confirmou'))).toBe(true);
+    expect(msgs.some((m) => m.type === 'giveaway' && m.state.status === 'rolling' && m.state.reel.at(-1) === w.name)).toBe(true);
+  });
 });

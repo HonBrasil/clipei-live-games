@@ -2957,3 +2957,218 @@ select.input {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ─── Sorteio do Chat ─────────────────────────────────────── */
+.g-gw {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  height: 100%;
+  mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
+}
+.g-gw i {
+  font: italic 900 18px var(--font-display);
+  opacity: 0.5;
+}
+.g-gw i.on {
+  padding: 4px 22px;
+  border-radius: 10px;
+  border: 2px solid #ffc83d;
+  font-size: 22px;
+  opacity: 1;
+  box-shadow: 0 0 18px rgba(255, 200, 61, 0.3);
+}
+.input.lg {
+  padding: 14px 16px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.gw-last {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(34, 197, 94, 0.1);
+  font-size: 14px;
+}
+.gw-form {
+  display: grid;
+  grid-template-columns: 1fr 140px;
+  gap: 10px;
+}
+.gw-cmd {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.gw-cmd em {
+  color: var(--text-3);
+  font-style: normal;
+  font-weight: 900;
+  font-size: 18px;
+}
+.gw-corners {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.gw-corner-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.gw-corner-btn.on {
+  border-color: #ffc83d;
+  background: rgba(255, 200, 61, 0.08);
+}
+.gw-dot {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.2));
+}
+.gw-dot::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 6px;
+  border-radius: 2px;
+  background: #ffc83d;
+}
+.gw-dot.gw-top-left::after {
+  top: 2px;
+  left: 2px;
+}
+.gw-dot.gw-top-right::after {
+  top: 2px;
+  right: 2px;
+}
+.gw-dot.gw-bottom-left::after {
+  bottom: 2px;
+  left: 2px;
+}
+.gw-dot.gw-bottom-right::after {
+  bottom: 2px;
+  right: 2px;
+}
+.gw-live-nums {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.gw-live-nums > div {
+  display: grid;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+.gw-live-nums b {
+  font: italic 900 26px var(--font-display);
+}
+.gw-live-nums span {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 700;
+}
+.gw-rolling {
+  margin: 14px 0 0;
+  font-weight: 800;
+  animation: pulse 1s ease-in-out infinite;
+}
+.gw-panel-win {
+  display: grid;
+  gap: 2px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 2px solid #ffc83d;
+  background: rgba(255, 200, 61, 0.08);
+}
+.gw-panel-win span {
+  font: italic 900 26px var(--font-display);
+}
+.gw-panel-win small {
+  color: var(--text-2);
+}
+.gw-panel-win.ok {
+  border-color: #22c55e;
+  background: rgba(34, 197, 94, 0.08);
+}
+.gw-panel-win.out {
+  border-color: #6b7280;
+  opacity: 0.8;
+}
+.gw-actions {
+  margin-top: 14px;
+}
+.gw-cancel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.gw-winlist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.gw-winlist li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+  font-weight: 700;
+}
+.gw-winlist li.out {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.gw-entrants {
+  display: grid;
+  max-height: 420px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.gw-entrants li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.gw-entrants li span {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gw-entrants small {
+  color: var(--text-3);
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  .gw-form,
+  .gw-corners {
+    grid-template-columns: 1fr;
+  }
+}

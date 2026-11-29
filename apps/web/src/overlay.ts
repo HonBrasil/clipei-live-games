@@ -31,6 +31,7 @@ const room = connectRoom(
     if (msg.type === 'termo') view.renderTermo(msg.state);
     if (msg.type === 'challenge') view.renderChallenge(msg.state);
     if (msg.type === 'avatars') view.renderAvatars(msg.list);
+    if (msg.type === 'giveaway') view.renderGiveaway(msg.state);
     if (msg.type === 'avatar') view.avatar(msg.a, msg.text, msg.action);
     if (msg.type === 'settings') view.setSettings(msg.settings);
     if (msg.type === 'incoming') view.incoming(msg.at, msg.serverNow);

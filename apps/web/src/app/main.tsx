@@ -30,6 +30,7 @@ import { ChallengePage } from './pages/ChallengePage.tsx';
 import { OnboardingPage } from './pages/Onboarding.tsx';
 import { AvatarsPage } from './pages/AvatarsPage.tsx';
 import { ShopPage } from './pages/ShopPage.tsx';
+import { GiveawayPage } from './pages/GiveawayPage.tsx';
 import { PublicShopPage } from './pages/PublicShop.tsx';
 import { PrivacyPage, TermsPage } from './pages/Legal.tsx';
 
@@ -72,6 +73,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="jogos/avatars" element={<AvatarsPage />} />
           <Route path="avatares" element={<AvatarsPage />} />
           <Route path="jogos/shop" element={<ShopPage />} />
+          <Route path="jogos/giveaway" element={<GiveawayPage />} />
+          <Route path="sorteio" element={<GiveawayPage />} />
           <Route path="loja" element={<ShopPage />} />
           <Route path="jogos/desafios" element={<ChallengePage />} />
           <Route path="jogos/defense" element={<DefensePage />} />

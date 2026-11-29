@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, DUEL_SCENES, RACE_TRACKS, ROYALE_FLAG, ROYALE_REGIONS, ROYALE_REGION_IDS, ROYALE_WEAPONS, type RoyaleSnapshot, type KiteSnapshot, type PenaltySnapshot, type FishingSnapshot, type LoopSnapshot, type DefenseSnapshot, type TermoSnapshot, type ChallengeSnapshot, type AvatarInfo, type AvatarAction, type DuelSnapshot, type BossSnapshot, type LayoutSettings, type LeaderboardEntry, type RaceSnapshot, type RoomSettings } from '@clipei/shared';
+import { DEFAULT_SETTINGS, DUEL_SCENES, RACE_TRACKS, ROYALE_FLAG, ROYALE_REGIONS, ROYALE_REGION_IDS, ROYALE_WEAPONS, type RoyaleSnapshot, type KiteSnapshot, type PenaltySnapshot, type FishingSnapshot, type LoopSnapshot, type DefenseSnapshot, type TermoSnapshot, type ChallengeSnapshot, type AvatarInfo, type AvatarAction, type GiveawaySnapshot, type DuelSnapshot, type BossSnapshot, type LayoutSettings, type LeaderboardEntry, type RaceSnapshot, type RoomSettings } from '@clipei/shared';
 import { Arena } from './arena/arena.ts';
 import { Sfx } from './arena/sfx.ts';
 import { RaceArena } from './race/race-arena.ts';
@@ -12,6 +12,7 @@ import { DefenseView } from './defense/defense-view.ts';
 import { TermoView } from './termo/termo-view.ts';
 import { ChallengeView } from './challenge/challenge-view.ts';
 import { AvatarLayer } from './avatars/avatar-layer.ts';
+import { GiveawayView } from './giveaway/giveaway-view.ts';
 
 /**
  * Overlay do OBS: tela 1920×1080 transparente com a arena (boss + heróis)
@@ -182,6 +183,9 @@ export function mountOverlay(stage: HTMLElement, opts: OverlayOptions = {}) {
     <section class="zone ch-zone is-hidden" id="ch-zone"></section>
     <div class="ch-banner" id="ch-banner" hidden></div>
     <aside class="fish-widget" id="fish-widget" hidden></aside>
+    <aside class="gw-corner" id="gw-corner" hidden></aside>
+    <section class="gw-center" id="gw-center" hidden></section>
+    <div class="confetti gw-confetti" id="gw-confetti"></div>
     <aside class="fish-rank-widget" id="fish-rank" hidden></aside>
     <div class="loop-next" id="loop-next" hidden></div>
     <div class="idle-screen" id="idle-screen" hidden>
@@ -306,6 +310,7 @@ export function mountOverlay(stage: HTMLElement, opts: OverlayOptions = {}) {
   const penArena = new PenaltyArena($('pen-canvas') as HTMLCanvasElement, sfx);
   const fishWidget = new FishingWidget($('fish-widget'), $('fish-rank'), sfx);
   // Avatares do Chat: "tem minigame na tela" = alguma zona de jogo visível
+  const giveawayView = new GiveawayView($('gw-corner'), $('gw-center'), sfx, () => confetti($('gw-confetti')));
   const avatarLayer = new AvatarLayer($('avatar-layer') as HTMLCanvasElement, () => !!stage.querySelector('.zone:not(.is-hidden), .bossbar:not(.is-hidden)'));
   const loopTeaser = new LoopTeaser($('loop-next'));
   const defView = new DefenseView(els.defZone, sfx, {
@@ -1246,6 +1251,7 @@ export function mountOverlay(stage: HTMLElement, opts: OverlayOptions = {}) {
     renderTermo: (s: TermoSnapshot) => termoView.setState(s),
     renderChallenge: (s: ChallengeSnapshot) => chView.setState(s),
     renderAvatars: (list: AvatarInfo[]) => avatarLayer.setList(list),
+    renderGiveaway: (s: GiveawaySnapshot) => giveawayView.setState(s),
     avatar: (a: AvatarInfo, text?: string, action?: AvatarAction) => avatarLayer.onAvatar(a, text, action),
     setOnline(online: boolean) {
       els.conn.hidden = online || !state;

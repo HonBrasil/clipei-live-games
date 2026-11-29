@@ -88,6 +88,12 @@ export function Games() {
                   </span>
                 ) : g.id === 'defense' ? (
                   <DefenseArt />
+                ) : g.id === 'giveaway' ? (
+                  <span className="g-gw" aria-hidden="true">
+                    <i>LuaGamer</i>
+                    <i className="on">PixelCraft</i>
+                    <i>Neo_77</i>
+                  </span>
                 ) : g.id === 'shop' ? (
                   <span className="g-av" aria-hidden="true">
                     <AvatarSprite seedKey="catalog:shop1" cls="aventureiro" eq={{ hat: 'cartola', cape: 'capa-dourada' }} scale={3} />

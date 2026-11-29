@@ -2434,3 +2434,264 @@ body.overlay-body {
   pointer-events: none;
   image-rendering: pixelated;
 }
+
+/* ─── Sorteio do Chat ─────────────────────────────────────── */
+.gw-confetti {
+  z-index: 21;
+  pointer-events: none;
+}
+.gw-confetti i {
+  animation-name: gw-confetti-fall;
+}
+@keyframes gw-confetti-fall {
+  to {
+    transform: translate(var(--drift), 1140px) rotate(var(--rot));
+  }
+}
+.gw-corner {
+  position: absolute;
+  z-index: 8;
+  width: 440px;
+  padding: 18px 20px;
+  border-radius: 22px;
+  background: rgba(12, 10, 18, 0.92);
+  border: 2px solid rgba(255, 200, 61, 0.55);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 30px rgba(255, 200, 61, 0.15);
+  color: #fff;
+  font-family: var(--font-body, Inter, sans-serif);
+  animation: fw-in 0.35s ease-out;
+}
+.gw-corner[hidden],
+.gw-center[hidden] {
+  display: none;
+}
+.gw-top-left {
+  top: 30px;
+  left: 30px;
+}
+.gw-top-right {
+  top: 30px;
+  right: 30px;
+}
+.gw-bottom-left {
+  bottom: 30px;
+  left: 30px;
+}
+.gw-bottom-right {
+  bottom: 30px;
+  right: 30px;
+}
+.gw-corner header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.gw-corner header b {
+  color: #ffc83d;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.gw-corner header em {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  font: 900 20px var(--font-display);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.gw-prize {
+  margin: 8px 0 6px;
+  font: italic 900 30px var(--font-display);
+  line-height: 1.1;
+}
+.gw-join {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 17px;
+  font-weight: 600;
+}
+.gw-join kbd {
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: #ffc83d;
+  color: #14100a;
+  font: 900 18px var(--font-display);
+}
+.gw-join small {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+}
+.gw-count {
+  margin-top: 10px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 15px;
+  font-weight: 700;
+}
+.gw-count b {
+  color: #fff;
+  font: 900 24px var(--font-display);
+}
+.gw-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.gw-recent span {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  font-weight: 700;
+  animation: fw-in 0.3s ease-out;
+}
+.gw-recent span:first-child {
+  background: rgba(255, 200, 61, 0.2);
+  color: #ffe08a;
+}
+.gw-sub {
+  margin: 6px 0 4px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 14px;
+  font-weight: 700;
+}
+.gw-winners {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: italic 900 22px var(--font-display);
+}
+.gw-center {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.gw-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 820px;
+  padding: 34px 40px 30px;
+  border-radius: 30px;
+  background: radial-gradient(ellipse at 50% 0%, rgba(255, 200, 61, 0.18), transparent 60%), rgba(10, 8, 16, 0.95);
+  border: 3px solid #ffc83d;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 60px rgba(255, 200, 61, 0.25);
+  color: #fff;
+  font-family: var(--font-body, Inter, sans-serif);
+  text-align: center;
+  animation: gw-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.gw-kicker {
+  margin: 0;
+  color: #ffc83d;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.gw-title {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.85);
+  font: italic 800 30px var(--font-display);
+}
+.gw-reel {
+  position: relative;
+  width: 100%;
+  height: 222px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
+}
+.gw-reel-list div {
+  display: grid;
+  place-items: center;
+  height: 74px;
+  font: italic 900 44px var(--font-display);
+  white-space: nowrap;
+}
+.gw-reel i {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 74px;
+  height: 74px;
+  border-radius: 14px;
+  border: 3px solid #ffc83d;
+  box-shadow: 0 0 24px rgba(255, 200, 61, 0.35);
+}
+.gw-foot {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 16px;
+  font-weight: 700;
+}
+.gw-name {
+  margin: 0;
+  max-width: 100%;
+  overflow: hidden;
+  font: italic 900 84px var(--font-display);
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #fff6d6, #ffc83d);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gw-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.gw-claim {
+  margin: 6px 0 0;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 20px;
+  font-weight: 700;
+}
+.gw-claim em {
+  margin-left: 6px;
+  color: #ffc83d;
+  font: 900 24px var(--font-display);
+  font-style: normal;
+}
+.gw-claim.ok {
+  color: #8dffb0;
+}
+.gw-claim q {
+  color: #fff;
+}
+.gw-claim.out {
+  color: #ff8a95;
+}
+.gw-bar {
+  width: 70%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.gw-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffc83d, #ff8a3d);
+  transition: width 0.25s linear;
+}
+.gw-win.is-ok {
+  border-color: #22c55e;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 60px rgba(34, 197, 94, 0.3);
+}
+.gw-win.is-out {
+  border-color: #6b7280;
+  opacity: 0.85;
+}
+@keyframes gw-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}

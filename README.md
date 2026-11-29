@@ -385,6 +385,18 @@ Quem fala no chat vira um personagem de pixel art andando na base da tela (estil
 - Painel: tamanho, altura do chão, velocidade, máximo na tela, some após X min quieto, nomes, balões, comandos no balão, coroa para subs, esconder durante minigames, classes no sorteio, quem aparece (todos / subs / !entrar) e lista de bloqueados (bots conhecidos já vêm nela; os bots da Clipei nunca aparecem).
 - Servidor: `AvatarRoster` (`packages/games/src/avatars.ts`) não consome a mensagem; escolhas salvas em `clipei_kv` com a chave `avatars:<canal>`. Mensagens `avatars` (lista ao conectar) e `avatar` (fala ou ação).
 
+## Sorteio do Chat
+
+**Minigames → Sorteio do Chat**. O streamer escreve o prêmio e abre; o chat entra com `!participar` (comando editável).
+
+- Inscrições por 1/3/5/10 min ou até fechar; cartão compacto num canto escolhido, com inscritos e tempo.
+- Ingressos com peso: subs com 1 a 5 ingressos, ingresso extra pago com moedas da loja (`!participar 2`) e limite por pessoa; "só subs" opcional; streamer não entra; mods opcional.
+- Roleta de nomes no centro da tela (6 s, desacelerando) → ganhador com confete; o sorteio usa `crypto.getRandomValues` sem viés. O avatar do ganhador dança.
+- Ganhador confirma respondendo no chat (30/60/120 s ou não precisa); senão "Sortear outro". Vários ganhadores em sequência.
+- Bot anuncia abertura, metade do tempo, último minuto, fechamento, ganhador e confirmação.
+- Mods: `!sorteio sortear | fechar | denovo | encerrar | cancelar`; `!sorteio` mostra o status.
+- Painel: formulário (as escolhas ficam salvas), inscritos ao vivo com busca e remoção, histórico dos últimos 20.
+
 ## Moedas e Loja
 
 Economia do canal para os Avatares do Chat. **Minigames → Moedas e Loja**.

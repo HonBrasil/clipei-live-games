@@ -18,6 +18,8 @@ import {
   TermoGame,
   AvatarRoster,
   Economy,
+  Giveaway,
+  giveawayOpenAnnouncement,
   type WalletSave,
   type AvatarSave,
   ChallengeGame,
@@ -105,7 +107,10 @@ import {
   type TermoConfig,
   type ChallengeSnapshot,
   type AvatarInfo,
+  parseCommand,
   type ObsTestReply,
+  type GiveawayConfig,
+  type GiveawaySnapshot,
   type ObsTestResult,
   type ChallengeStatus,
   type ChallengeHistoryItem,
@@ -211,6 +216,11 @@ export class Room {
   walletSave: { get: () => WalletSave | null; set: (w: WalletSave) => void } | null = null;
   shopUrl = '';
   readonly economy = new Economy(() => this.walletSave?.get() ?? null);
+  /** Sorteio do Chat. */
+  readonly giveaway = new Giveaway();
+  private lastGiveawayAt = 0;
+  private giveawayNudges = new Set<string>();
+  private lastGiveawaySay = 0;
   private lastWatchPay = Date.now();
   private lastWalletSave = 0;
   private lastShopSay = 0;
@@ -333,6 +343,7 @@ export class Room {
       if (!r?.isActive) {
         if (this.game?.isRunning) return undefined; // boss: !atk e !ult
         // nenhum jogo na tela: só conversa (e pesca, se a pescaria estiver ligada)
+        if (this.giveaway.status === 'open' && Math.random() < 0.3) return `!${this.giveaway.command}`;
         if (this.settings.economy.enabled && Math.random() < 0.05) {
           const items = Economy.catalog(this.settings.economy);
           if (items.length) return `!comprar ${items[Math.floor(Math.random() * items.length)].id}`;
@@ -634,6 +645,143 @@ export class Room {
 
   broadcastAvatars() {
     this.broadcast({ type: 'avatars', list: this.avatarList() });
+  }
+
+  // ─── Sorteio do Chat ───────────────────────────────────────
+
+  startGiveaway(prize: string, patch: Partial<GiveawayConfig> = {}) {
+    const { history: _h, ...defaults } = patch;
+    void _h;
+    if (Object.keys(defaults).length) this.updateSettings({ giveaway: defaults });
+    const cfg = this.settings.giveaway;
+    const err = this.giveaway.open(prize, cfg, Date.now());
+    if (err) return { ok: false as const, error: err };
+    this.giveawayNudges.clear();
+    const eco = this.settings.economy;
+    this.say(giveawayOpenAnnouncement(this.giveaway.prize, cfg, eco.enabled ? eco.currency : null), 'success');
+    this.broadcastGiveaway();
+    return { ok: true as const };
+  }
+
+  closeGiveaway() {
+    if (!this.giveaway.close()) return false;
+    this.sayGiveawayClosed();
+    this.broadcastGiveaway();
+    return true;
+  }
+
+  drawGiveaway() {
+    const wasOpen = this.giveaway.status === 'open';
+    const err = this.giveaway.draw(Date.now());
+    if (err) return { ok: false as const, error: err };
+    if (wasOpen) this.sayGiveawayClosed();
+    this.broadcastGiveaway();
+    return { ok: true as const };
+  }
+
+  /** O ganhador não vale: sorteia outro. */
+  rerollGiveaway() {
+    const w = this.giveaway.current;
+    if (this.giveaway.rejectCurrent() && w) this.say(`🎲 Sorteando de novo (${w.name} ficou de fora)…`);
+    return this.drawGiveaway();
+  }
+
+  finishGiveaway() {
+    const item = this.giveaway.finish(Date.now());
+    if (!item) return false;
+    this.updateSettings({ giveaway: { history: [item, ...this.settings.giveaway.history].slice(0, 20) } });
+    if (item.winners.length) this.say(`🏁 Sorteio encerrado! ${item.winners.length === 1 ? 'Ganhador' : 'Ganhadores'}: ${item.winners.join(', ')}. Valeu, chat!`, 'success');
+    this.broadcastGiveaway();
+    return true;
+  }
+
+  cancelGiveaway() {
+    if (!this.giveaway.isActive) return false;
+    this.giveaway.cancel();
+    this.broadcastGiveaway();
+    return true;
+  }
+
+  giveawaySnapshot(): GiveawaySnapshot | null {
+    return this.giveaway.isActive ? this.giveaway.snapshot(Date.now()) : null;
+  }
+
+  private broadcastGiveaway() {
+    this.lastGiveawayAt = Date.now();
+    this.broadcast({ type: 'giveaway', state: this.giveaway.snapshot(Date.now()) });
+  }
+
+  private sayGiveawayClosed() {
+    const g = this.giveaway;
+    this.say(`🔒 Inscrições do sorteio encerradas! ${g.entryCount} ${g.entryCount === 1 ? 'pessoa' : 'pessoas'} (${g.ticketCount} ingressos). Hora da roleta!`);
+  }
+
+  private tickGiveaway(now: number) {
+    const g = this.giveaway;
+    if (!g.isActive) return;
+    // lembretes: na metade e no último minuto
+    if (g.status === 'open' && g.endsAt) {
+      const left = g.endsAt - now;
+      const total = this.settings.giveaway.minutes * 60_000;
+      if (total >= 4 * 60_000 && left <= total / 2 && !this.giveawayNudges.has('half')) {
+        this.giveawayNudges.add('half');
+        this.say(`🎁 Sorteio de ${g.prize} rolando: digite !${g.command} para entrar! Já são ${g.entryCount}.`);
+      }
+      if (total > 90_000 && left <= 60_000 && !this.giveawayNudges.has('last')) {
+        this.giveawayNudges.add('last');
+        this.say(`⏳ Último minuto para entrar no sorteio: !${g.command}`);
+      }
+    }
+    g.update(now);
+    for (const ev of g.events) {
+      if (ev === 'closed') this.sayGiveawayClosed();
+      if (ev === 'revealed') {
+        const w = g.current;
+        if (!w) continue;
+        const claim = this.settings.giveaway.claimSec;
+        this.say(claim > 0 ? `🎉 Parabéns @${w.name}! Você ganhou: ${g.prize}! Responda aqui no chat em ${claim}s para confirmar.` : `🎉 Parabéns @${w.name}! Você ganhou: ${g.prize}!`, 'success');
+        // o avatar do ganhador comemora
+        const a = this.avatars.list.get(w.key);
+        if (a && this.settings.avatars.enabled) this.broadcast({ type: 'avatar', a: this.dress(a), action: 'dance' });
+      }
+      if (ev === 'claim-expired') {
+        const w = g.current;
+        if (w) this.say(`⏰ ${w.name} não respondeu a tempo. Dá para sortear de novo.`);
+      }
+    }
+    if (g.dirty && now - this.lastGiveawayAt >= 250) this.broadcastGiveaway();
+  }
+
+  private handleGiveawayChat(event: ChatEvent) {
+    const g = this.giveaway;
+    const cmd = parseCommand(event.text);
+    // comandos de mod: !sorteio sortear | fechar | denovo | encerrar | cancelar
+    if (cmd?.name === 'sorteio' && cmd.args.length && (event.user.isMod || event.user.isBroadcaster)) {
+      const a = cmd.args[0].toLowerCase();
+      if (a === 'sortear' || a === 'girar') this.drawGiveaway();
+      else if (a === 'fechar') this.closeGiveaway();
+      else if (a === 'denovo' || a === 'outro') this.rerollGiveaway();
+      else if (a === 'encerrar' || a === 'fim') this.finishGiveaway();
+      else if (a === 'cancelar') this.cancelGiveaway();
+      return;
+    }
+    if (!g.isActive) return;
+    const spend = this.settings.economy.enabled ? (key: string, amount: number) => this.economy.spend(key, amount) : undefined;
+    const r = g.handle(event, Date.now(), spend);
+    const now = Date.now();
+    if (r.type === 'claimed') {
+      this.say(`✅ ${r.winner.name} confirmou! ${g.missing > 0 ? 'Bora para o próximo ganhador.' : 'Parabéns!'}`, 'success');
+      this.broadcastGiveaway();
+    } else if ((r.type === 'denied' || r.type === 'status') && now - this.lastGiveawaySay > 8000) {
+      this.lastGiveawaySay = now;
+      if (r.type === 'denied') this.say(`🎟️ ${r.name}, ${r.reason}.`);
+      else
+        this.say(
+          g.status === 'open'
+            ? `🎁 Sorteio de ${g.prize}: digite !${g.command} para entrar (${g.entryCount} ${g.entryCount === 1 ? 'pessoa' : 'pessoas'} até agora).`
+            : `🎁 Sorteio de ${g.prize}: inscrições encerradas.`,
+        );
+    }
   }
 
   /** Grava as carteiras já (painel mexeu). */
@@ -1230,6 +1378,7 @@ export class Room {
   handleChat(event: ChatEvent) {
     this.activity.record(`${event.platform}:${event.user.id}`);
     if (this.settings.economy.enabled) this.trackEconomy(event);
+    this.handleGiveawayChat(event);
     if (this.settings.avatars.enabled) this.trackAvatar(event);
 
     const loopCmd = parseLoopChatCommand(event);
@@ -1640,6 +1789,7 @@ export class Room {
     }
     this.pollChatters(now);
     this.tickEconomy(now);
+    this.tickGiveaway(now);
     if (this.challenge.status !== 'idle') {
       this.challenge.update(now);
       if (this.challenge.status !== this.challengeStatus) this.afterChallengeUpdate();
@@ -1823,6 +1973,8 @@ export class Room {
     const chs = this.challengeSnapshot();
     if (chs) this.send(ws, { type: 'challenge', state: chs });
     if (this.settings.avatars.enabled) this.send(ws, { type: 'avatars', list: this.avatarList() });
+    const gs = this.giveawaySnapshot();
+    if (gs) this.send(ws, { type: 'giveaway', state: gs });
     const tm = this.termoSnapshot();
     if (tm) this.send(ws, { type: 'termo', state: tm });
     const def = this.defenseSnapshot();

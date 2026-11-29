@@ -18,6 +18,7 @@ import {
   type DefenseConfig,
   type TermoConfig,
   type PublicShop,
+  type GiveawayConfig,
   CHALLENGE_LIMITS,
   type PenaltyConfig,
   type BossPresetKey,
@@ -1252,6 +1253,40 @@ app.post('/api/penalty/stop', async (req) => ({ ok: currentRoom(req).stopPenalty
 app.post('/api/race/go', async (req) => ({ ok: currentRoom(req).raceGo() }));
 
 app.post('/api/race/stop', async (req) => ({ ok: currentRoom(req).stopRace() }));
+
+// ─── Sorteio do Chat ───────────────────────────────────────
+
+app.get('/api/giveaway', async (req) => {
+  const room = currentRoom(req);
+  return {
+    state: room.giveawaySnapshot(),
+    entrants: room.giveaway.entrantList().slice(0, 500).map((e) => ({ key: e.key, name: e.name, tickets: e.tickets, platform: e.platform })),
+  };
+});
+
+app.post<{ Body: { prize?: string; config?: Partial<GiveawayConfig> } }>('/api/giveaway/start', async (req, reply) => {
+  const room = currentRoom(req);
+  if (!room.entitled()) return reply.code(402).send({ error: 'Seu teste acabou. Assine um plano para voltar a usar.' });
+  const res = room.startGiveaway(String(req.body?.prize ?? ''), req.body?.config ?? {});
+  if (!res.ok) return reply.code(409).send({ error: res.error });
+  return res;
+});
+
+for (const [path, fn] of [
+  ['close', (r: Room) => ({ ok: r.closeGiveaway() })],
+  ['draw', (r: Room) => r.drawGiveaway()],
+  ['reroll', (r: Room) => r.rerollGiveaway()],
+  ['finish', (r: Room) => ({ ok: r.finishGiveaway() })],
+  ['cancel', (r: Room) => ({ ok: r.cancelGiveaway() })],
+] as const) {
+  app.post(`/api/giveaway/${path}`, async (req, reply) => {
+    const res = fn(currentRoom(req));
+    if ('error' in res && res.error) return reply.code(409).send({ error: res.error });
+    return res;
+  });
+}
+
+app.post<{ Body: { key?: string } }>('/api/giveaway/remove', async (req) => ({ ok: currentRoom(req).giveaway.remove(String(req.body?.key ?? '')) }));
 
 // ─── Moedas e Loja ─────────────────────────────────────────
 

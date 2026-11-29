@@ -506,6 +506,8 @@ export interface RoomSettings {
   avatars: AvatarsConfig;
   /** Moedas do canal e loja de itens para os avatares. */
   economy: EconomyConfig;
+  /** Sorteio do Chat: padrões do formulário e histórico. */
+  giveaway: GiveawayConfig;
   fishing: FishingConfig;
   /** Modo Loop: os minigames se revezam sozinhos (streamer ausente, live aberta). */
   loop: LoopConfig;
@@ -609,6 +611,96 @@ export function normalizeAvatarsConfig(p: Partial<AvatarsConfig> | undefined): A
     classes: classes.length ? classes : (ids as AvatarClassId[]),
     blocked,
   };
+}
+
+// ─── Sorteio do Chat ───────────────────────────────────────
+
+export type GiveawayWho = 'all' | 'subs';
+export type GiveawayCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
+export interface GiveawayHistoryItem {
+  prize: string;
+  winners: string[];
+  entries: number;
+  tickets: number;
+  at: number;
+}
+
+export interface GiveawayConfig {
+  /** Palavra para entrar (sem o !). */
+  command: string;
+  /** Minutos com inscrição aberta (0 = até você fechar). */
+  minutes: number;
+  winners: number;
+  who: GiveawayWho;
+  /** Subs entram com X ingressos (1 = igual a todo mundo). */
+  subLuck: number;
+  /** Ingresso extra custa X moedas da loja (0 = não vende). */
+  coinTicket: number;
+  /** Máximo de ingressos por pessoa (com os extras). */
+  maxTickets: number;
+  /** Segundos para o ganhador responder no chat (0 = não precisa). */
+  claimSec: number;
+  /** Mods também podem participar. */
+  modsEnter: boolean;
+  /** Canto do cartão enquanto as inscrições estão abertas. */
+  corner: GiveawayCorner;
+  history: GiveawayHistoryItem[];
+}
+
+export function normalizeGiveawayConfig(p: Partial<GiveawayConfig> | undefined): GiveawayConfig {
+  const n = (v: unknown, min: number, max: number, def: number) => {
+    const x = Math.round(Number(v));
+    return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : def;
+  };
+  const cmd = fold(String(p?.command ?? 'participar')).replace(/^!/, '').replace(/[^a-z0-9]/g, '').slice(0, 20);
+  return {
+    command: cmd || 'participar',
+    minutes: n(p?.minutes, 0, 120, 5),
+    winners: n(p?.winners, 1, 20, 1),
+    who: p?.who === 'subs' ? 'subs' : 'all',
+    subLuck: n(p?.subLuck, 1, 10, 2),
+    coinTicket: n(p?.coinTicket, 0, 1_000_000, 0),
+    maxTickets: n(p?.maxTickets, 1, 100, 5),
+    claimSec: n(p?.claimSec, 0, 600, 60),
+    modsEnter: p?.modsEnter !== false,
+    corner: (['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).includes(p?.corner as GiveawayCorner) ? (p!.corner as GiveawayCorner) : 'top-right',
+    history: Array.isArray(p?.history) ? p!.history.slice(0, 20) : [],
+  };
+}
+
+export type GiveawayStatus = 'idle' | 'open' | 'closed' | 'rolling' | 'winner' | 'done';
+
+export interface GiveawayWinner {
+  key: string;
+  name: string;
+  platform: Platform;
+  tickets: number;
+  /** null = ainda esperando responder */
+  claimed: boolean | null;
+  message?: string;
+  claimEndsAt: number | null;
+}
+
+export interface GiveawaySnapshot {
+  status: GiveawayStatus;
+  prize: string;
+  command: string;
+  endsAt: number | null;
+  /** pessoas inscritas */
+  entries: number;
+  tickets: number;
+  /** últimos que entraram (nome) */
+  recent: string[];
+  winnersWanted: number;
+  winners: GiveawayWinner[];
+  /** roleta: nomes que passam (o último é o ganhador) e quando para */
+  reel: string[];
+  rollId: number;
+  rollEndsAt: number | null;
+  corner: GiveawayCorner;
+  coinTicket: number;
+  serverNow: number;
 }
 
 /** Um avatar na tela (o visual é gerado no overlay a partir de key + variant + cls). */
@@ -884,6 +976,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   challenge: normalizeChallengeConfig(undefined),
   avatars: normalizeAvatarsConfig(undefined),
   economy: normalizeEconomyConfig(undefined),
+  giveaway: normalizeGiveawayConfig(undefined),
   fishing: { enabled: false, cooldownSec: 60, corner: 'bl', announce: 'epico', hint: true, scene: 'transparent', rankPos: 'lake', rankTop: 3 },
   onboarding: { obsOkAt: null, testOkAt: null, dismissed: false },
   loop: { enabled: false, mode: 'loop', intervalMin: 30, bossSkin: 'random', games: ['race', 'royale', 'kite', 'penalty', 'boss'], order: 'sequence', gapSec: 60, minChatters: 0, onlyLive: true, maxHours: 0, announce: true, teaser: true },
@@ -956,6 +1049,7 @@ export function mergeSettings(base: RoomSettings, patch: unknown): RoomSettings 
     fishing: normalizeFishingConfig({ ...(base.fishing ?? {}), ...((p.fishing ?? {}) as Partial<FishingConfig>) }),
     challenge: normalizeChallengeConfig({ ...(base.challenge ?? {}), ...((p.challenge ?? {}) as Partial<ChallengeConfig>) }),
     avatars: normalizeAvatarsConfig({ ...(base.avatars ?? {}), ...((p.avatars ?? {}) as Partial<AvatarsConfig>) }),
+    giveaway: normalizeGiveawayConfig({ ...(base.giveaway ?? {}), ...((p.giveaway ?? {}) as Partial<GiveawayConfig>) }),
     economy: normalizeEconomyConfig({ ...(base.economy ?? {}), ...((p.economy ?? {}) as Partial<EconomyConfig>) }, base.economy),
     termo: normalizeTermoConfig({ ...(base.termo ?? {}), ...((p.termo ?? {}) as Partial<TermoConfig>) }),
     defense: normalizeDefenseConfig({ ...(base.defense ?? {}), ...((p.defense ?? {}) as Partial<DefenseConfig>) }),
@@ -1011,6 +1105,7 @@ export type ServerMessage =
   /** Avatares do Chat: lista inteira (ao conectar) e cada fala/comando. */
   | { type: 'avatars'; list: AvatarInfo[] }
   | { type: 'avatar'; a: AvatarInfo; text?: string; action?: AvatarAction }
+  | { type: 'giveaway'; state: GiveawaySnapshot }
   /** "Testar no OBS": a fonte mostra um aviso e responde com obs-pong. */
   | { type: 'obs-test'; id: string }
   /** Clip da vitória criado (painel mostra o link). */
@@ -1091,7 +1186,7 @@ export interface SimulatorStatus {
 
 // ─── Catálogo da plataforma ─────────────────────────────────
 
-export type GameId = 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | 'fishing' | 'avatars' | 'shop' | 'quiz' | 'teams' | 'missions';
+export type GameId = 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | 'fishing' | 'avatars' | 'shop' | 'giveaway' | 'quiz' | 'teams' | 'missions';
 
 export interface GameInfo {
   id: GameId;
@@ -1183,6 +1278,14 @@ export const GAMES: GameInfo[] = [
     description: 'Quem fala no chat vira um personagem de pixel art que anda na base da tela, com o nome em cima e a fala num balão. Pula, dança e troca de visual por comando.',
     status: 'active',
     commands: ['!pular', '!dançar', '!avatar mago', '!trocar'],
+  },
+  {
+    id: 'giveaway',
+    name: 'Sorteio do Chat',
+    tagline: 'Sorteio justo, com roleta na tela',
+    description: 'Abra um sorteio, o chat entra com !participar e a roleta escolhe o ganhador na tela, com confete. Subs podem ter mais sorte, dá para sortear vários e o ganhador confirma no chat.',
+    status: 'active',
+    commands: ['!participar', '!sorteio'],
   },
   {
     id: 'shop',
