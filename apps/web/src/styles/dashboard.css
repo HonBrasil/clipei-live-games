@@ -3172,3 +3172,55 @@ select.input {
     grid-template-columns: 1fr;
   }
 }
+
+/* ─── Dois links do overlay ───────────────────────────────── */
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+}
+.seg button {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.seg button.on {
+  background: var(--accent);
+  color: #fff;
+}
+.links-two {
+  display: grid;
+  gap: 4px;
+}
+.links-two label small {
+  font-weight: 500;
+}
+.route-list {
+  display: grid;
+}
+.route-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.route-row:last-child {
+  border: 0;
+}
+.route-row > span {
+  font-weight: 700;
+}

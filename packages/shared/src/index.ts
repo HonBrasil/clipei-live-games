@@ -480,6 +480,40 @@ export interface LayoutSettings {
   display: 'overlay' | 'fullscreen';
   /** Nomes em cima dos personagens: de todo mundo do chat ou só dos destaques. */
   names: 'all' | 'top';
+  /**
+   * one: uma URL só (o modo acima vale para ela).
+   * two: duas URLs, uma de tela cheia e outra sobreposta, cada uma numa cena do OBS.
+   */
+  links: 'one' | 'two';
+  /** Com dois links: em qual deles cada minigame aparece. */
+  route: Record<RouteGameId, LinkRoute>;
+}
+
+export type LinkRoute = 'both' | 'overlay' | 'full';
+export const ROUTE_GAMES = [
+  { id: 'boss', name: 'Boss' },
+  { id: 'race', name: 'Corrida' },
+  { id: 'duel', name: 'Duelo' },
+  { id: 'royale', name: 'Battle Royale' },
+  { id: 'kite', name: 'Pipa Combate' },
+  { id: 'penalty', name: 'Pênaltis' },
+  { id: 'defense', name: 'Defesa da Base' },
+  { id: 'termo', name: 'Termo do Chat' },
+  { id: 'challenge', name: 'Desafios do Chat' },
+  { id: 'giveaway', name: 'Sorteio do Chat' },
+  { id: 'fishing', name: 'Pescaria' },
+  { id: 'avatars', name: 'Avatares do Chat' },
+] as const;
+export type RouteGameId = (typeof ROUTE_GAMES)[number]['id'];
+
+export function normalizeRoute(r: unknown): Record<RouteGameId, LinkRoute> {
+  const src = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+  const out = {} as Record<RouteGameId, LinkRoute>;
+  for (const g of ROUTE_GAMES) {
+    const v = src[g.id];
+    out[g.id] = v === 'overlay' || v === 'full' ? v : 'both';
+  }
+  return out;
 }
 
 export const ARENA_SIZE = { min: 40, max: 130, presets: [{ label: 'P', value: 55 }, { label: 'M', value: 75 }, { label: 'G', value: 100 }] };
@@ -947,7 +981,7 @@ export interface ObsTestResult {
 export const DEFAULT_SETTINGS: RoomSettings = {
   volume: 60,
   autoSpawn: { enabled: false, intervalMin: 60, skin: 'random', warn: true, minChatters: 3 },
-  layout: { position: 'right', size: 75, hpBar: 'boss', showRanking: true, showFloor: true, display: 'overlay', names: 'all' },
+  layout: { position: 'right', size: 75, hpBar: 'boss', showRanking: true, showFloor: true, display: 'overlay', names: 'all', links: 'one', route: normalizeRoute(undefined) },
   support: {
     bits: { enabled: true, damagePerBit: 3 },
     subs: { enabled: true, damagePerSub: 250 },
@@ -1028,6 +1062,8 @@ export function mergeSettings(base: RoomSettings, patch: unknown): RoomSettings 
       showFloor: l.showFloor !== false,
       display: l.display === 'fullscreen' ? 'fullscreen' : 'overlay',
       names: l.names === 'top' ? 'top' : 'all',
+      links: l.links === 'two' ? 'two' : 'one',
+      route: normalizeRoute({ ...(baseLayout.route ?? {}), ...((p.layout as Partial<LayoutSettings> | undefined)?.route ?? {}) }),
     },
     support: {
       bits: { enabled: Boolean(sup.bits.enabled), damagePerBit: num(sup.bits.damagePerBit, 3, 1, 50) },

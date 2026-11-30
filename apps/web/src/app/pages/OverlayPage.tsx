@@ -1,4 +1,5 @@
-import { ARENA_SIZE, type ArenaPosition } from '@clipei/shared';
+import { useState } from 'react';
+import { ARENA_SIZE, ROUTE_GAMES, type ArenaPosition, type LinkRoute } from '@clipei/shared';
 import { api } from '../api.ts';
 import { Card, Check, Options, OverlayPreview, Status } from '../components/ui.tsx';
 import { useApp } from '../state.tsx';
@@ -6,17 +7,21 @@ import { ObsTest } from '../components/ObsTest.tsx';
 
 export function OverlayPage() {
   const { me, status, saveSettings, toast, refresh } = useApp();
+  const [previewTela, setPreviewTela] = useState<'cheia' | 'sobreposta'>('sobreposta');
   if (!me) return null;
   const l = me.settings.layout;
   const url = `${location.origin}/overlay.html?key=${me.overlayKey}`;
+  const two = l.links === 'two';
+  const fullUrl = `${url}&tela=cheia`;
+  const overUrl = `${url}&tela=sobreposta`;
 
-  async function copy() {
+  async function copy(text = url, what = 'URL') {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(text);
     } catch {
       /* navegador sem permissão: o campo fica selecionável */
     }
-    toast('URL copiada! Cole no OBS.', 'ok');
+    toast(`${what} copiada! Cole no OBS.`, 'ok');
   }
 
   return (
@@ -26,29 +31,86 @@ export function OverlayPage() {
           <h1>
             Overlay <span>(OBS)</span>
           </h1>
-          <p>Uma URL só para todos os minigames. O que você muda aqui aparece na hora no OBS.</p>
+          <p>{two ? 'Dois links: um para a cena de tela cheia e outro por cima do seu jogo.' : 'Uma URL só para todos os minigames.'} O que você muda aqui aparece na hora no OBS.</p>
         </div>
         <Status tone={status?.overlays ? 'ok' : 'wait'}>{status?.overlays ? `OBS conectado (${status.overlays})` : 'OBS ainda não conectado'}</Status>
       </section>
 
       <div className="grid wide-left">
         <div className="col">
-          <Card title="Prévia" subtitle="O minigame aparece aqui quando começar">
-            <OverlayPreview overlayKey={me.overlayKey} />
+          <Card
+            title="Prévia"
+            subtitle="O minigame aparece aqui quando começar"
+            right={
+              two && (
+                <div className="seg" role="tablist" aria-label="Qual link mostrar">
+                  <button role="tab" aria-selected={previewTela === 'sobreposta'} className={previewTela === 'sobreposta' ? 'on' : ''} onClick={() => setPreviewTela('sobreposta')}>
+                    Sobreposição
+                  </button>
+                  <button role="tab" aria-selected={previewTela === 'cheia'} className={previewTela === 'cheia' ? 'on' : ''} onClick={() => setPreviewTela('cheia')}>
+                    Tela cheia
+                  </button>
+                </div>
+              )
+            }
+          >
+            <OverlayPreview overlayKey={me.overlayKey} tela={two ? previewTela : undefined} />
           </Card>
           <Card title="Conferir o OBS" subtitle="Veja se a fonte está no lugar certo, com o tamanho certo">
             <ObsTest />
           </Card>
           <Card title="Como adicionar no OBS">
             <div className="field">
-              <label htmlFor="ovl-url">URL da fonte de navegador</label>
-              <div className="copy-row">
-                <input className="input" id="ovl-url" readOnly value={url} onFocus={(e) => e.target.select()} />
-                <button className="btn" onClick={copy}>
-                  Copiar
-                </button>
-              </div>
+              <span className="field-label">Quantos links</span>
+              <Options
+                name="links"
+                value={l.links}
+                onChange={(v) => saveSettings({ layout: { links: v } })}
+                options={[
+                  { value: 'one' as const, label: 'Um link', hint: 'Uma fonte só, no modo escolhido ao lado' },
+                  { value: 'two' as const, label: 'Dois links', hint: 'Tela cheia numa cena e sobreposição em outra' },
+                ]}
+              />
             </div>
+            {two ? (
+              <div className="links-two">
+                <div className="field">
+                  <label htmlFor="ovl-full">
+                    🖥️ <b>Tela cheia</b> <small className="muted">· numa cena só para os minigames, com cenário completo</small>
+                  </label>
+                  <div className="copy-row">
+                    <input className="input" id="ovl-full" readOnly value={fullUrl} onFocus={(e) => e.target.select()} />
+                    <button className="btn" onClick={() => void copy(fullUrl, 'URL de tela cheia')}>
+                      Copiar
+                    </button>
+                  </div>
+                </div>
+                <div className="field">
+                  <label htmlFor="ovl-over">
+                    🎮 <b>Sobreposição</b> <small className="muted">· por cima do seu jogo, fundo transparente</small>
+                  </label>
+                  <div className="copy-row">
+                    <input className="input" id="ovl-over" readOnly value={overUrl} onFocus={(e) => e.target.select()} />
+                    <button className="btn" onClick={() => void copy(overUrl, 'URL de sobreposição')}>
+                      Copiar
+                    </button>
+                  </div>
+                </div>
+                <p className="muted foot-note">
+                  Crie uma fonte de navegador para cada link, cada uma na sua cena. A URL antiga (sem <code>&tela=</code>) continua funcionando como antes.
+                </p>
+              </div>
+            ) : (
+              <div className="field">
+                <label htmlFor="ovl-url">URL da fonte de navegador</label>
+                <div className="copy-row">
+                  <input className="input" id="ovl-url" readOnly value={url} onFocus={(e) => e.target.select()} />
+                  <button className="btn" onClick={() => void copy()}>
+                    Copiar
+                  </button>
+                </div>
+              </div>
+            )}
             <ol className="steps">
               <li>
                 <span>
@@ -86,6 +148,9 @@ export function OverlayPage() {
         </div>
         <div className="col">
           <Card title="Visual na live">
+            {two ? (
+              <p className="muted">Com dois links, cada fonte já tem o seu modo. Posição, tamanho e o resto abaixo valem para o link de <b>sobreposição</b>.</p>
+            ) : (
             <div className="field">
               <span className="field-label">Modo de exibição</span>
               <Options
@@ -98,12 +163,13 @@ export function OverlayPage() {
                 ]}
               />
             </div>
-            {l.display === 'fullscreen' && (
+            )}
+            {!two && l.display === 'fullscreen' && (
               <p className="muted" style={{ marginTop: -4 }}>
                 Em tela cheia o minigame ocupa a fonte inteira do OBS. Sem jogo rolando, aparece a tela "Aguardando o próximo jogo". Dica: use numa cena só para os minigames.
               </p>
             )}
-            <fieldset className="plain" disabled={l.display === 'fullscreen'}>
+            <fieldset className="plain" disabled={!two && l.display === 'fullscreen'}>
             <div className="field">
               <span className="field-label">Posição na tela</span>
               <Options<ArenaPosition>
@@ -196,6 +262,31 @@ export function OverlayPage() {
               <p className="muted">A prévia daqui fica muda para não tocar junto com o OBS.</p>
             </div>
           </Card>
+          {two && (
+            <Card title="Onde cada minigame aparece" subtitle="Com dois links, escolha a cena de cada um">
+              <div className="route-list">
+                {ROUTE_GAMES.map((g) => (
+                  <div key={g.id} className="route-row">
+                    <span>{g.name}</span>
+                    <div className="seg" role="radiogroup" aria-label={`Onde ${g.name} aparece`}>
+                      {(
+                        [
+                          ['both', 'Os dois'],
+                          ['overlay', 'Sobreposição'],
+                          ['full', 'Tela cheia'],
+                        ] as [LinkRoute, string][]
+                      ).map(([v, label]) => (
+                        <button key={v} role="radio" aria-checked={l.route[g.id] === v} className={l.route[g.id] === v ? 'on' : ''} onClick={() => saveSettings({ layout: { route: { ...l.route, [g.id]: v } } })}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="muted foot-note">Ex.: Battle Royale e Pipa só na tela cheia; Avatares e Pescaria só por cima do jogo. Ao mudar aqui, as fontes do OBS recarregam sozinhas.</p>
+            </Card>
+          )}
         </div>
       </div>
     </>

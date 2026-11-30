@@ -385,6 +385,15 @@ Quem fala no chat vira um personagem de pixel art andando na base da tela (estil
 - Painel: tamanho, altura do chão, velocidade, máximo na tela, some após X min quieto, nomes, balões, comandos no balão, coroa para subs, esconder durante minigames, classes no sorteio, quem aparece (todos / subs / !entrar) e lista de bloqueados (bots conhecidos já vêm nela; os bots da Clipei nunca aparecem).
 - Servidor: `AvatarRoster` (`packages/games/src/avatars.ts`) não consome a mensagem; escolhas salvas em `clipei_kv` com a chave `avatars:<canal>`. Mensagens `avatars` (lista ao conectar) e `avatar` (fala ou ação).
 
+## Dois links do overlay (opcional)
+
+**Overlay (OBS) → Quantos links → Dois links**. Para quem usa uma cena só para os minigames:
+
+- `overlay.html?key=…&tela=cheia`: tudo em tela cheia, com cenário (Battle Royale, Pipa, Pênaltis e Defesa também).
+- `overlay.html?key=…&tela=sobreposta`: tudo por cima do jogo, fundo transparente (posição e tamanho do painel valem para ela); nenhum jogo força tela cheia.
+- "Onde cada minigame aparece": para cada jogo, os dois links, só sobreposição ou só tela cheia. Ao mudar, as fontes recarregam sozinhas.
+- Com "Um link", o parâmetro `tela` é ignorado e tudo funciona como antes. A URL sem `tela` continua valendo nos dois modos.
+
 ## Sorteio do Chat
 
 **Minigames → Sorteio do Chat**. O streamer escreve o prêmio e abre; o chat entra com `!participar` (comando editável).

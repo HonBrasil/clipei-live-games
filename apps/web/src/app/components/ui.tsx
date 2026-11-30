@@ -119,10 +119,10 @@ export function BossThumb({ skin, width = 132, height = 108 }: { skin: BossSkinI
   return <canvas ref={ref} width={width} height={height} aria-hidden="true" className="boss-thumb" />;
 }
 
-export function OverlayPreview({ overlayKey }: { overlayKey: string }) {
+export function OverlayPreview({ overlayKey, tela }: { overlayKey: string; tela?: 'cheia' | 'sobreposta' }) {
   return (
     <div className="preview">
-      <iframe title="Prévia do overlay" src={`/overlay.html?key=${encodeURIComponent(overlayKey)}&preview=1`} />
+      <iframe key={tela ?? ''} title="Prévia do overlay" src={`/overlay.html?key=${encodeURIComponent(overlayKey)}&preview=1${tela ? `&tela=${tela}` : ''}`} />
     </div>
   );
 }
