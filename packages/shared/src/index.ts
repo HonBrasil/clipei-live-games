@@ -1519,6 +1519,8 @@ export interface AdminOverview {
   /** ADMIN_LOGINS não definido: qualquer conta vira admin (só em desenvolvimento). */
   openAdmin: boolean;
   platforms: { twitch: boolean; kick: boolean; youtube: boolean };
+  /** Uso estimado da cota diária do YouTube (zera à meia-noite do Pacífico). */
+  youtubeQuota: { day: string; units: number; limit: number; sends: number; sendLimit: number; checks: number; streams: number };
   bot: { connected: boolean; name: string | null; login: string | null; missingScopes: string[] };
   channels: {
     id: string;

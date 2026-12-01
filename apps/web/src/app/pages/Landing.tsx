@@ -64,7 +64,7 @@ const FAQ = [
   },
   { q: 'Preciso instalar alguma coisa?', a: 'Não. Tudo roda no navegador: você usa o painel da Clipei e adiciona uma fonte de navegador no OBS.' },
   { q: 'Funciona com qualquer jogo?', a: 'Sim. O minigame fica numa camada transparente por cima da sua cena, com posição e tamanho que você escolhe.' },
-  { q: 'Funciona na Kick e no YouTube?', a: 'Funciona na Twitch e na Kick. O YouTube está em preparação.' },
+  { q: 'Funciona na Kick e no YouTube?', a: 'Sim: Twitch, Kick e YouTube. Dá para conectar mais de uma ao mesmo tempo e o chat de todas joga junto no mesmo minigame.' },
   { q: 'Meu chat precisa se cadastrar?', a: 'Não. Quem está no chat só digita os comandos, como !atk.' },
   { q: 'Preciso de cartão para testar?', a: 'Não. O teste de 7 dias começa quando você conecta sua conta, com tudo liberado. Depois, assine por mês ou por ano.' },
   { q: 'Posso cancelar quando quiser?', a: 'Sim. Não tem fidelidade: você usa até o fim do período que já pagou.' },

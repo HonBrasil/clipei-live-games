@@ -204,7 +204,7 @@ function EarnTab() {
               Espectadores podem doar entre si (!doar @fulano 50)
             </Check>
           </div>
-          <p className="muted foot-note">"Assistindo" conta quem está no chat: na Twitch, até quem não fala (com a permissão de ver quem está no chat); na Kick, quem falou nos últimos minutos.</p>
+          <p className="muted foot-note">"Assistindo" conta quem está no chat: na Twitch, até quem não fala (com a permissão de ver quem está no chat); na Kick e no YouTube, quem falou nos últimos minutos.</p>
         </Card>
       </div>
     </div>

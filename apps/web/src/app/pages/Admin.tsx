@@ -179,6 +179,22 @@ export function Admin() {
                 <Status tone="">Em breve</Status>
               )}
             </div>
+            {data?.platforms.youtube && data.youtubeQuota && (
+              <div className="yt-quota">
+                <div className="yt-quota-head">
+                  <b>Cota do YouTube hoje</b>
+                  <span>
+                    {data.youtubeQuota.units.toLocaleString('pt-BR')} de {data.youtubeQuota.limit.toLocaleString('pt-BR')} unidades
+                  </span>
+                </div>
+                <div className="yt-quota-bar">
+                  <i style={{ width: `${Math.min(100, (data.youtubeQuota.units / data.youtubeQuota.limit) * 100)}%` }} className={data.youtubeQuota.units / data.youtubeQuota.limit > 0.8 ? 'hot' : ''} />
+                </div>
+                <small className="muted">
+                  {data.youtubeQuota.sends}/{data.youtubeQuota.sendLimit} mensagens do bot (20 cada) · {data.youtubeQuota.streams} chats abertos (5 cada) · {data.youtubeQuota.checks} buscas de live (1 cada). Zera às 4h–5h de Brasília. Estimativa desde o último deploy.
+                </small>
+              </div>
+            )}
           </div>
         </Card>
       </div>

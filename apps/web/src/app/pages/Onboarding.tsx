@@ -168,6 +168,16 @@ function PlatformStep() {
       ok: k.connected,
       href: '/api/auth/kick/login',
     },
+    {
+      key: 'yt',
+      logo: '▶',
+      name: 'YouTube',
+      show: me.youtube.configured,
+      connected: me.youtube.connected,
+      detail: me.youtube.connected ? (me.youtube.live ? 'Live encontrada, lendo o chat' : `Conectado${me.youtube.name ? ` como ${me.youtube.name}` : ''}: o chat liga sozinho quando você entrar ao vivo`) : 'Entre com o canal do YouTube',
+      ok: me.youtube.connected,
+      href: '/api/auth/youtube/login',
+    },
   ].filter((r) => r.show);
   if (!me.channel || !rows.length)
     return (
@@ -180,13 +190,18 @@ function PlatformStep() {
           <a className="btn kick lg" href="/api/auth/kick/login">
             Entrar com a Kick
           </a>
+          {me.youtube.configured && (
+            <a className="btn yt lg" href="/api/auth/youtube/login">
+              Entrar com o YouTube
+            </a>
+          )}
         </div>
         <p className="muted foot-note">A Clipei só lê o chat e fala pelo bot. Não publica nada no seu nome.</p>
       </>
     );
   return (
     <>
-      <p className="ob-lead">Conecte onde você faz live. Dá para usar Twitch e Kick ao mesmo tempo: o chat das duas joga junto.</p>
+      <p className="ob-lead">Conecte onde você faz live. Dá para usar mais de uma plataforma ao mesmo tempo: o chat de todas joga junto.</p>
       <div className="conn-list">
         {rows.map((r) => (
           <div className="conn" key={r.key}>

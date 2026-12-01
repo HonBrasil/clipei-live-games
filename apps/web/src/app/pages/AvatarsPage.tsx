@@ -249,7 +249,7 @@ function WhoTab() {
             Mostrar também quem está no chat <b>sem falar</b>
           </Check>
           <p className="muted foot-note">
-            Na Twitch, quem está conectado no chat aparece mesmo sem escrever nada (a lista atualiza a cada minuto). Quem fala tem prioridade quando a tela lota, e quem sai do chat sai da tela. Vale só para "Todo mundo que falar". Na Kick aparece só quem fala: a Kick não libera a lista de quem está no chat.
+            Na Twitch, quem está conectado no chat aparece mesmo sem escrever nada (a lista atualiza a cada minuto). Quem fala tem prioridade quando a tela lota, e quem sai do chat sai da tela. Vale só para "Todo mundo que falar". Na Kick e no YouTube aparece só quem fala: essas plataformas não liberam a lista de quem está no chat.
           </p>
           {cfg.lurkers && me!.channel && me!.missingScopes.includes('moderator:read:chatters') && (
             <div className="banner warn">

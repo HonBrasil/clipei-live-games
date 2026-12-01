@@ -299,7 +299,20 @@ const YT_CHECK_EVERY_MS = 120_000;
 /** Mensagens do bot custam 20 de cota cada: limite diário do projeto todo e intervalo por canal. */
 const YT_SEND_DAILY = 350;
 const YT_SEND_GAP_MS = 6000;
-let ytSent = { day: '', count: 0 };
+/** Cota diária padrão do projeto no Google (unidades). */
+const YT_QUOTA_LIMIT = 10_000;
+const ytQuotaDay = () => new Date(Date.now() - 8 * 3600_000).toISOString().slice(0, 10); // zera à meia-noite do Pacífico
+/** Estimativa do que já foi gasto hoje: procurar live = 1, abrir o chat = 5, mensagem do bot = 20. */
+let ytUsage = { day: '', checks: 0, streams: 0, sends: 0 };
+function ytUse(kind: 'checks' | 'streams' | 'sends') {
+  const day = ytQuotaDay();
+  if (ytUsage.day !== day) ytUsage = { day, checks: 0, streams: 0, sends: 0 };
+  ytUsage[kind]++;
+}
+const ytUnits = () => (ytUsage.day === ytQuotaDay() ? ytUsage.checks + ytUsage.streams * 5 + ytUsage.sends * 20 : 0);
+/** Fila curta por canal: com o intervalo entre mensagens, nada importante se perde. */
+const ytQueue = new Map<string, string[]>();
+const ytQueueTimer = new Map<string, ReturnType<typeof setTimeout>>();
 
 async function ytToken(channelId: string) {
   const ch = store.getChannel(channelId);
@@ -332,6 +345,7 @@ async function ytCheck(channelId: string, force = false) {
   w.checking = true;
   w.lastCheckAt = Date.now();
   try {
+    ytUse('checks');
     const b = await ytActiveBroadcast(await ytToken(channelId));
     w.live = Boolean(b);
     w.problem = null;
@@ -363,6 +377,7 @@ async function ytCheck(channelId: string, force = false) {
       },
     });
     w.stream = stream;
+    ytUse('streams');
     stream.start();
   } catch (err) {
     const e = err as Error;
@@ -375,23 +390,49 @@ async function ytCheck(channelId: string, force = false) {
   }
 }
 
-/** Mensagem do bot na live do YouTube (respeita a cota). */
+/**
+ * Mensagem do bot na live do YouTube. Cada uma custa 20 de cota: no máximo uma a
+ * cada 6 s por canal (as outras esperam numa fila de 3; as mais velhas saem) e um
+ * teto diário para o projeto todo. Ler o chat continua funcionando mesmo no teto.
+ */
 async function ytSay(channelId: string, text: string) {
   const w = ytWatch.get(channelId);
   if (!w?.liveChatId || !store.getYoutubeBot()) return;
-  const now = Date.now();
-  if (now - w.lastSentAt < YT_SEND_GAP_MS) return;
-  const day = new Date(now - 8 * 3600_000).toISOString().slice(0, 10); // a cota zera à meia-noite do Pacífico
-  if (ytSent.day !== day) ytSent = { day, count: 0 };
-  if (ytSent.count >= YT_SEND_DAILY) return;
-  w.lastSentAt = now;
-  ytSent.count++;
-  try {
-    await ytSendChat(await ytBotToken(), w.liveChatId, text);
-  } catch (err) {
-    if (err instanceof YoutubeApiError && err.reason === 'quotaExceeded') ytSent.count = YT_SEND_DAILY;
-    throw err;
-  }
+  const q = ytQueue.get(channelId) ?? [];
+  q.push(text.slice(0, 200));
+  while (q.length > 3) q.shift();
+  ytQueue.set(channelId, q);
+  ytFlush(channelId);
+}
+
+function ytFlush(channelId: string) {
+  if (ytQueueTimer.has(channelId)) return;
+  const w = ytWatch.get(channelId);
+  const q = ytQueue.get(channelId);
+  if (!w?.liveChatId || !q?.length) return;
+  const wait = Math.max(0, YT_SEND_GAP_MS - (Date.now() - w.lastSentAt));
+  ytQueueTimer.set(
+    channelId,
+    setTimeout(() => {
+      ytQueueTimer.delete(channelId);
+      const text = q.shift();
+      if (!text || !w.liveChatId) return;
+      if (ytUsage.day === ytQuotaDay() && ytUsage.sends >= YT_SEND_DAILY) {
+        q.length = 0;
+        return;
+      }
+      w.lastSentAt = Date.now();
+      ytUse('sends');
+      void ytBotToken()
+        .then((token) => ytSendChat(token, w.liveChatId!, text))
+        .catch((err) => {
+          if (err instanceof YoutubeApiError && err.reason === 'quotaExceeded') ytUsage.sends = YT_SEND_DAILY;
+          w.problem = `O bot não conseguiu falar no YouTube: ${(err as Error).message.slice(0, 160)}`;
+          app.log.warn({ channelId, err: (err as Error).message }, '[youtube] falha ao enviar');
+        })
+        .finally(() => ytFlush(channelId));
+    }, wait),
+  );
 }
 
 // procura a live só de quem está com o OBS aberto (ou com jogo rolando): economiza cota
@@ -1378,6 +1419,15 @@ app.get('/api/admin/overview', async (req, reply): Promise<AdminOverview | undef
   return {
     openAdmin: !config.twitch.botAdmins.length,
     platforms: { twitch: twitchConfigured(), kick: kickConfigured(), youtube: youtubeConfigured() },
+    youtubeQuota: {
+      day: ytQuotaDay(),
+      units: ytUnits(),
+      limit: YT_QUOTA_LIMIT,
+      sends: ytUsage.day === ytQuotaDay() ? ytUsage.sends : 0,
+      sendLimit: YT_SEND_DAILY,
+      checks: ytUsage.day === ytQuotaDay() ? ytUsage.checks : 0,
+      streams: ytUsage.day === ytQuotaDay() ? ytUsage.streams : 0,
+    },
     bot: {
       connected: Boolean(bot),
       name: bot?.displayName ?? null,

@@ -3224,3 +3224,36 @@ select.input {
 .route-row > span {
   font-weight: 700;
 }
+.yt-quota {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+}
+.yt-quota-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+.yt-quota-head span {
+  color: var(--text-3);
+  font-weight: 700;
+}
+.yt-quota-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.yt-quota-bar i {
+  display: block;
+  height: 100%;
+  background: var(--green, #22c55e);
+}
+.yt-quota-bar i.hot {
+  background: #ff4d5e;
+}
