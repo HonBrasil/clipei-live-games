@@ -61,6 +61,8 @@ import {
   kickConfigured,
   kickEnsureFresh,
   kickEnsureSubscriptions,
+  kickApi,
+  KICK_EVENTS,
   kickExchangeCode,
   kickIsLive,
   kickMe,
@@ -197,7 +199,10 @@ async function kickSay(channelId: string, broadcasterUserId: string, text: strin
 
 /** Kick: canal ao vivo (atualizado por evento e por consulta periódica), último evento e problemas. */
 const kickLive = new Map<string, boolean>();
+const SERVER_STARTED_AT = Date.now();
 const kickLastEvent = new Map<string, number>();
+/** Qualquer chamada da Kick no webhook (para o diagnóstico do Admin). */
+const kickWebhook = { lastAt: 0, ok: 0, badSignature: 0 };
 const kickProblem = new Map<string, string>();
 /** Mensagens enviadas pelo bot na Kick (o webhook devolve o próprio texto do bot; ignoramos). */
 const kickSent = new Set<string>();
@@ -882,9 +887,12 @@ await app.register(async (kickRoutes) => {
     const type = String(h['kick-event-type'] ?? '');
     const rawBody = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
 
+    kickWebhook.lastAt = Date.now();
     if (!messageId || !signature || !(await verifyKickSignature(messageId, timestamp, rawBody, signature))) {
+      kickWebhook.badSignature++;
       return reply.code(401).send({ error: 'assinatura inválida' });
     }
+    kickWebhook.ok++;
     // entrega "pelo menos uma vez": ignora repetidos
     if (seenKickMessages.has(messageId)) return { ok: true, duplicate: true };
     seenKickMessages.add(messageId);
@@ -1409,6 +1417,32 @@ app.post('/api/chat/test', async (req, reply) => {
 });
 
 // ─── Painel de administração ─────────────────────────────────
+
+/**
+ * Diagnóstico da Kick: se os webhooks estão chegando e quais eventos cada canal
+ * tem inscritos na Kick. `fix` recria as inscrições que faltarem.
+ */
+app.get<{ Querystring: { fix?: string } }>('/api/admin/kick', async (req, reply) => {
+  if (!isAdmin(currentChannel(req))) return reply.code(403).send({ error: 'Só administradores da Clipei' });
+  const fix = req.query.fix === '1';
+  const channels = [];
+  for (const ch of store.listChannels()) {
+    if (!ch.kick) continue;
+    const row = { name: ch.kick.name ?? ch.kick.slug, slug: ch.kick.slug, events: [] as string[], missing: [] as string[], lastEventAt: kickLastEvent.get(ch.kick.userId) ?? null, live: kickLive.get(ch.kick.userId) ?? null, error: null as string | null };
+    try {
+      if (fix) await syncKick(ch.id);
+      const token = await kickToken(ch.id);
+      const subs = await kickApi<{ data: { event: string }[] }>('/events/subscriptions', token);
+      row.events = [...new Set(subs.data.map((s) => s.event))];
+      row.missing = KICK_EVENTS.filter((e) => !row.events.includes(e));
+    } catch (err) {
+      row.error = (err as Error).message.slice(0, 200);
+    }
+    if (kickProblem.get(ch.kick.userId)) row.error = kickProblem.get(ch.kick.userId)!;
+    channels.push(row);
+  }
+  return { webhook: kickWebhook, serverStartedAt: SERVER_STARTED_AT, channels };
+});
 
 app.get('/api/admin/overview', async (req, reply): Promise<AdminOverview | undefined> => {
   if (!isAdmin(currentChannel(req))) {

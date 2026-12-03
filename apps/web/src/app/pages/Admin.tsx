@@ -197,6 +197,7 @@ export function Admin() {
             )}
           </div>
         </Card>
+        <KickDiag />
       </div>
 
       <div style={{ marginTop: 20 }}>
@@ -267,6 +268,81 @@ export function Admin() {
       </div>
       <p className="muted foot-note">Pagamentos pela InfinitePay entram sozinhos (💳 na coluna do plano). Use as ações só para pagamentos feitos por fora: o período soma ao que já existe e os 10 primeiros pagantes viram Fundadores automaticamente. Devolveu um pagamento no app da InfinitePay? Marque aqui "Último pagamento devolvido" para descontar o período.</p>
     </>
+  );
+}
+
+interface KickDiagData {
+  webhook: { lastAt: number; ok: number; badSignature: number };
+  serverStartedAt: number;
+  channels: { name: string; slug: string; events: string[]; missing: string[]; lastEventAt: number | null; live: boolean | null; error: string | null }[];
+}
+
+const ago = (t: number) => {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  return s < 60 ? `há ${s}s` : s < 3600 ? `há ${Math.round(s / 60)} min` : s < 86400 ? `há ${Math.round(s / 3600)} h` : `há ${Math.round(s / 86400)} dias`;
+};
+
+/** Diagnóstico da Kick: webhooks chegando? Eventos inscritos em cada canal? */
+function KickDiag() {
+  const { toast } = useApp();
+  const [d, setD] = useState<KickDiagData | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = async (fix = false) => {
+    setBusy(true);
+    try {
+      setD(await api<KickDiagData>(`/api/admin/kick${fix ? '?fix=1' : ''}`));
+      if (fix) toast('Inscrições da Kick conferidas e recriadas onde faltava.', 'ok');
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    void load();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const w = d?.webhook;
+  return (
+    <Card
+      title="Diagnóstico da Kick"
+      subtitle="A Kick manda o chat por webhook para o servidor"
+      right={
+        <button className="btn sm" disabled={busy} onClick={() => void load(true)}>
+          {busy ? 'Conferindo…' : 'Conferir e recriar inscrições'}
+        </button>
+      }
+    >
+      {d && (
+        <>
+          <div className={`kick-diag ${w && w.ok > 0 ? 'ok' : 'bad'}`}>
+            <b>{w && w.lastAt ? `Último webhook da Kick: ${ago(w.lastAt)}` : `Nenhum webhook da Kick desde que o servidor ligou (${ago(d.serverStartedAt)})`}</b>
+            <span>
+              {w ? `${w.ok} recebidos${w.badSignature ? ` · ${w.badSignature} com assinatura inválida` : ''}` : ''}
+            </span>
+          </div>
+          {!w?.lastAt && (
+            <p className="muted foot-note">
+              Se alguém já escreveu no chat de um canal conectado e nada chegou, confira no app da Kick (kick.com → Settings → Developer → seu app): <b>Enable Webhooks</b> ligado e a URL <code>https://servidor-do-jogo-production.up.railway.app/api/webhooks/kick</code>.
+            </p>
+          )}
+          <ul className="kick-diag-list">
+            {d.channels.map((c) => (
+              <li key={c.slug}>
+                <span>
+                  <b>{c.name}</b>
+                  <small>
+                    {c.live === true ? 'ao vivo · ' : ''}
+                    {c.lastEventAt ? `último evento ${ago(c.lastEventAt)}` : 'nenhum evento recebido'}
+                  </small>
+                </span>
+                <em className={c.error || c.missing.length ? 'bad' : 'ok'}>{c.error ? c.error : c.missing.length ? `faltam ${c.missing.length} de ${c.events.length + c.missing.length} eventos` : `${c.events.length} eventos inscritos`}</em>
+              </li>
+            ))}
+            {!d.channels.length && <li className="muted">Nenhum canal com Kick conectada.</li>}
+          </ul>
+        </>
+      )}
+    </Card>
   );
 }
 
