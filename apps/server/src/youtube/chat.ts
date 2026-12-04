@@ -59,6 +59,8 @@ export interface YtChatHandlers {
   onEnded: (reason: string) => void;
   onError: (message: string) => void;
   onConnected: () => void;
+  /** Cada abertura da conexão custa 5 de cota (o YouTube fecha e reabrimos de tempos em tempos). */
+  onCall?: () => void;
 }
 
 export class YoutubeChatStream {
@@ -66,6 +68,7 @@ export class YoutubeChatStream {
   private pageToken = '';
   private stopped = false;
   private retry = 0;
+  private connectedOnce = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   /** ignora o histórico que vem na primeira resposta (comandos antigos não podem disparar) */
   private readonly since = Date.now() - 5000;
@@ -101,12 +104,17 @@ export class YoutubeChatStream {
     const fn = (getClient() as unknown as Record<string, (r: unknown, m: grpc.Metadata) => grpc.ClientReadableStream<unknown>>).StreamList.bind(getClient());
     const call = fn(req, meta);
     this.call = call;
+    this.h.onCall?.();
     let first = true;
     call.on('data', (res: { nextPageToken?: string; offlineAt?: string; items?: YtChatItem[] }) => {
       if (first) {
         first = false;
         this.retry = 0;
-        this.h.onConnected();
+        // o YouTube encerra a conexão a cada poucos segundos e reabrimos: avisa só a primeira vez
+        if (!this.connectedOnce) {
+          this.connectedOnce = true;
+          this.h.onConnected();
+        }
       }
       if (res.nextPageToken) this.pageToken = res.nextPageToken;
       for (const item of res.items ?? []) {

@@ -164,7 +164,11 @@ const kickChatAs = new Map<string, KickChatAs>();
 let kickBotTypeBlockedUntil = 0;
 const isKickRefusal = (err: unknown) => [401, 403, 404].includes((err as { status?: number }).status ?? 0);
 
-async function kickSay(channelId: string, broadcasterUserId: string, text: string) {
+/** A Kick recusa mensagens de bot com link (NO_LINKS_ERROR): troca o link por um aviso. */
+const kickClean = (t: string) => t.replace(/https?:\/\/\S+/g, 'link na bio do canal').replace(/\s{2,}/g, ' ');
+
+async function kickSay(channelId: string, broadcasterUserId: string, rawText: string) {
+  const text = kickClean(rawText);
   const errors: string[] = [];
   if (store.getKickBot()) {
     try {
@@ -362,6 +366,7 @@ async function ytCheck(channelId: string, force = false) {
         w.problem = null;
         app.log.info({ channelId }, '[youtube] chat da live conectado');
       },
+      onCall: () => ytUse('streams'),
       onItem: (item) => {
         w.lastEventAt = Date.now();
         // a própria mensagem do bot volta pelo chat: ignora
@@ -382,7 +387,6 @@ async function ytCheck(channelId: string, force = false) {
       },
     });
     w.stream = stream;
-    ytUse('streams');
     stream.start();
   } catch (err) {
     const e = err as Error;
@@ -402,7 +406,15 @@ async function ytCheck(channelId: string, force = false) {
  */
 async function ytSay(channelId: string, text: string) {
   const w = ytWatch.get(channelId);
-  if (!w?.liveChatId || !store.getYoutubeBot()) return;
+  if (!w?.liveChatId) return;
+  if (!store.getYoutubeBot()) {
+    // sem a conta do bot não dá para escrever no chat: avisa no card do YouTube (uma vez)
+    if (!w.problem) {
+      w.problem = 'O bot do YouTube não está conectado: o jogo lê o chat, mas não responde. No Admin, conecte a conta do bot do YouTube.';
+      app.log.warn({ channelId }, '[youtube] bot não conectado: mensagens não enviadas');
+    }
+    return;
+  }
   const q = ytQueue.get(channelId) ?? [];
   q.push(text.slice(0, 200));
   while (q.length > 3) q.shift();
@@ -491,7 +503,7 @@ function roomFor(ch: StoredChannel): Room {
         throw new Error(`Kick: ${(err as Error).message}`);
       }
       if (r?.data?.message_id) kickSent.add(r.data.message_id);
-      kickSent.add(`text:${text}`);
+      kickSent.add(`text:${kickClean(text)}`);
       if (kickSent.size > 200) kickSent.delete(kickSent.values().next().value!);
     });
   }
