@@ -1,4 +1,5 @@
 import type { WebSocket } from 'ws';
+import { decodeValue, dumpState, encodeValue, loadState } from './live-state.ts';
 import {
   AutoSpawner,
   BossGame,
@@ -143,6 +144,35 @@ export interface RoomHooks {
   historySaved?: (history: FightRecord[]) => void;
 }
 export type HpMode = 'auto' | 'fixed';
+
+/** Jogos guardados na troca de servidor (cada um é recriado e recebe o estado salvo). */
+const LIVE_GAMES = ['game', 'race', 'duel', 'royale', 'kite', 'defense', 'termo', 'penalty'] as const;
+type LiveGameKey = (typeof LIVE_GAMES)[number];
+/** Campos da sala que acompanham os jogos (para não anunciar de novo o que já foi anunciado). */
+const LIVE_FIELDS = [
+  'lastConfig',
+  'hpMode',
+  'challengeStatus',
+  'raceStatus',
+  'duelStatus',
+  'royaleStatus',
+  'kiteStatus',
+  'defenseStatus',
+  'defenseDangerSaid',
+  'termoStatus',
+  'termoRound',
+  'penaltyStatus',
+  'giveawayNudges',
+] as const;
+export interface LiveRoomDump {
+  v: 1;
+  games: Partial<Record<LiveGameKey, Record<string, unknown>>>;
+  challenge: Record<string, unknown>;
+  giveaway: Record<string, unknown>;
+  loop: Record<string, unknown>;
+  activity: Record<string, unknown>;
+  fields: Record<string, unknown>;
+}
 
 const DEFAULT_CONFIG: BossConfig = { skin: 'glitchador', name: 'Glitchador', maxHp: 10_000, durationSec: 180, cooldownMs: 2000 };
 const BOT_MIN_INTERVAL_MS = 1500;
@@ -1898,6 +1928,66 @@ export class Room {
     return [...this.sockets].filter((ws) => !this.panels.has(ws) && ws.readyState === 1).length;
   }
 
+  // ─── Estado salvo (troca de servidor no deploy) ────────────
+
+  /** Tem algo rolando que vale guardar (jogo, desafio ou sorteio). Chat simulado não conta. */
+  persistable() {
+    if (this.demo || this.simulator.status.running) return false;
+    return Boolean(this.activeGame() || this.giveaway.isActive);
+  }
+
+  /** Foto do que está rolando na sala, em JSON, para outra instância do servidor continuar. */
+  dumpLive(): LiveRoomDump {
+    const games: LiveRoomDump['games'] = {};
+    for (const k of LIVE_GAMES) {
+      const g = this[k];
+      if (g) games[k] = dumpState(g);
+    }
+    const fields: Record<string, unknown> = {};
+    for (const k of LIVE_FIELDS) fields[k] = encodeValue(this[k], k);
+    return {
+      v: 1,
+      games,
+      challenge: dumpState(this.challenge),
+      giveaway: dumpState(this.giveaway),
+      loop: dumpState(this.loop),
+      activity: dumpState(this.activity),
+      fields,
+    };
+  }
+
+  /** Continua o que a outra instância estava fazendo. `shift` empurra os cronômetros pelo tempo da troca. */
+  restoreLive(d: LiveRoomDump, shift = 0) {
+    if (d?.v !== 1) return false;
+    const make: { [K in LiveGameKey]: () => NonNullable<Room[K]> } = {
+      game: () => new BossGame(this.lastConfig),
+      race: () => new RaceGame(this.settings.race),
+      duel: () => new DuelGame(this.settings.duel),
+      royale: () => new RoyaleGame(this.settings.royale),
+      kite: () => new KiteGame(this.settings.kite),
+      defense: () => new DefenseGame(this.settings.defense),
+      termo: () => new TermoGame(this.settings.termo, this.termoSave?.get() ?? null, (s) => this.termoSave?.set(s)),
+      penalty: () => new PenaltyGame(this.settings.penalty),
+    };
+    for (const k of LIVE_GAMES) {
+      const data = d.games[k];
+      (this as Record<LiveGameKey, unknown>)[k] = data ? loadState(make[k](), data, shift) : null;
+    }
+    loadState(this.challenge, d.challenge, shift);
+    loadState(this.giveaway, d.giveaway, shift);
+    loadState(this.loop, d.loop, shift);
+    loadState(this.activity, d.activity, shift);
+    for (const k of LIVE_FIELDS) if (k in d.fields) (this as Record<string, unknown>)[k] = decodeValue(d.fields[k], shift);
+    // tudo vai de novo para o OBS e o painel
+    this.lastSnapshot = null;
+    for (const g of [this.game, this.race, this.duel, this.royale, this.kite, this.defense, this.termo, this.penalty, this.challenge, this.giveaway, this.loop])
+      if (g && 'dirty' in g) (g as { dirty: boolean }).dirty = true;
+    if (this.game) this.broadcastSnapshot();
+    for (const ws of this.sockets) if (ws.readyState === 1) this.sendState(ws);
+    this.broadcastStatus();
+    return true;
+  }
+
   status(): RoomStatus {
     return {
       activeChatters: this.activity.count(),
@@ -1958,6 +2048,16 @@ export class Room {
     if (kind === 'panel') this.panels.add(ws);
     else setTimeout(() => this.broadcastStatus(), 50);
     this.send(ws, { type: 'hello', channel: { name: this.name, demo: this.demo } });
+    this.sendState(ws);
+    if (kind === 'overlay') ws.on('message', (raw) => this.onClientMessage(raw));
+    ws.on('close', () => {
+      this.sockets.delete(ws);
+      if (!this.panels.has(ws)) this.broadcastStatus();
+    });
+  }
+
+  /** Tudo o que a tela precisa para desenhar o momento atual. */
+  private sendState(ws: WebSocket) {
     this.send(ws, { type: 'settings', settings: this.settings });
     this.send(ws, { type: 'room', status: this.status() });
     const state = this.currentSnapshot();
@@ -1983,11 +2083,6 @@ export class Room {
     if (pen) this.send(ws, { type: 'penalty', state: pen });
     if (this.settings.fishing.enabled) this.send(ws, { type: 'fishing', state: this.fishing.snapshot(Date.now(), this.fishingPaused) });
     this.send(ws, { type: 'loop', state: this.loopSnapshot() });
-    if (kind === 'overlay') ws.on('message', (raw) => this.onClientMessage(raw));
-    ws.on('close', () => {
-      this.sockets.delete(ws);
-      if (!this.panels.has(ws)) this.broadcastStatus();
-    });
   }
 
   currentSnapshot(): BossSnapshot | null {

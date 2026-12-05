@@ -42,6 +42,14 @@ export class SupabaseKv {
     }
   }
 
+  /** Linhas cujas chaves começam com `prefix`. */
+  async byPrefix(prefix: string): Promise<KvRow[]> {
+    const like = encodeURIComponent(`${prefix.replace(/[%*_\\]/g, '')}*`);
+    const res = await fetch(`${this.base}?select=key,value&key=like.${like}&limit=1000`, { headers: this.headers() });
+    await this.check(res, 'ler');
+    return (await res.json()) as KvRow[];
+  }
+
   /** Grava várias linhas; `json` já vem serializado para não serializar duas vezes. */
   async upsert(rows: { key: string; json: string }[]) {
     if (!rows.length) return;

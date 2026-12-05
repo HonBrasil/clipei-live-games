@@ -6,6 +6,7 @@ import { FounderBadge } from './components/plans.tsx';
 import { Logo, Toasts } from './components/ui.tsx';
 import { useApp } from './state.tsx';
 import { useOnboarding } from './pages/Onboarding.tsx';
+import { ConnectionBanner } from './components/ConnectionStatus.tsx';
 
 const NAV = [
   { to: '/app', label: 'Início', icon: 'home', end: true },
@@ -170,6 +171,7 @@ export function AppShell() {
               </Link>
             </div>
           )}
+          <ConnectionBanner />
           <Outlet />
         </main>
       </div>

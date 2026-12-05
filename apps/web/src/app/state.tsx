@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ClipRecord, DuelSnapshot, RoyaleSnapshot, KiteSnapshot, PenaltySnapshot, FishingSnapshot, LoopSnapshot, DefenseSnapshot, TermoSnapshot, ChallengeSnapshot, GiveawaySnapshot, MeResponse, RaceSnapshot, RoomSettings, RoomStatus } from '@clipei/shared';
+import type { ClipRecord, DuelSnapshot, RoyaleSnapshot, KiteSnapshot, PenaltySnapshot, FishingSnapshot, LoopSnapshot, DefenseSnapshot, TermoSnapshot, ChallengeSnapshot, GiveawaySnapshot, ConnectionHealth, MeResponse, RaceSnapshot, RoomSettings, RoomStatus } from '@clipei/shared';
 import { connectRoom } from '../ws.ts';
 import { api, type BossInfo } from './api.ts';
 
@@ -32,6 +32,9 @@ interface AppState {
   challenge: ChallengeSnapshot | null;
   giveaway: GiveawaySnapshot | null;
   status: RoomStatus | null;
+  /** Status da conexão (Twitch, Kick, YouTube, OBS), conferido a cada 20 s. */
+  health: ConnectionHealth | null;
+  refreshHealth: () => Promise<void>;
   logs: LogItem[];
   online: boolean;
   loadError: boolean;
@@ -62,6 +65,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [challenge, setChallenge] = useState<ChallengeSnapshot | null>(null);
   const [giveaway, setGiveaway] = useState<GiveawaySnapshot | null>(null);
   const [status, setStatus] = useState<RoomStatus | null>(null);
+  const [health, setHealth] = useState<ConnectionHealth | null>(null);
+  const lastProblems = useRef<Map<string, string> | null>(null);
   const [logs, setLogs] = useState<LogItem[]>([]);
   const [online, setOnline] = useState(false);
   const [loadError, setLoadError] = useState(false);
@@ -92,6 +97,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // status da conexão: confere sozinho e avisa quando algo passa a dar erro
+  const refreshHealth = useCallback(async () => {
+    try {
+      const h = await api<ConnectionHealth>('/api/connection');
+      setHealth(h);
+      const now = new Map(h.checks.filter((c) => c.tone === 'error').map((c) => [c.id, c.title]));
+      const before = lastProblems.current;
+      if (before) for (const [id, title] of now) if (before.get(id) !== title) toast(`⚠️ ${h.checks.find((c) => c.id === id)?.label}: ${title}`, 'err');
+      lastProblems.current = now;
+    } catch {
+      /* sem login (demo) ou servidor reiniciando: tenta de novo depois */
+    }
+  }, [toast]);
+  const hasChannel = Boolean(me?.channel);
+  useEffect(() => {
+    if (!hasChannel) return;
+    void refreshHealth();
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshHealth();
+    }, 20_000);
+    const onVisible = () => document.visibilityState === 'visible' && void refreshHealth();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [hasChannel, refreshHealth]);
+  // OBS abriu/fechou ou a live começou: confere na hora
+  useEffect(() => {
+    if (hasChannel && status) void refreshHealth();
+  }, [hasChannel, status?.overlays, status?.live, refreshHealth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // tempo real: estado do boss, status da sala, mensagens do bot, clips
   useEffect(() => {
@@ -150,8 +187,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setBoss = useCallback((b: Partial<BossInfo>) => setBossState((cur) => (cur ? { ...cur, ...b } : cur)), []);
 
   const value = useMemo(
-    () => ({ me, boss, race, duel, royale, kite, penalty, fishing, loop, defense, termo, challenge, giveaway, status, logs, online, loadError, clockOffset, refresh, saveSettings, toast, toasts, setBoss }),
-    [me, boss, race, duel, royale, kite, penalty, fishing, loop, defense, termo, challenge, giveaway, status, logs, online, loadError, clockOffset, refresh, saveSettings, toast, toasts, setBoss],
+    () => ({ me, boss, race, duel, royale, kite, penalty, fishing, loop, defense, termo, challenge, giveaway, status, health, refreshHealth, logs, online, loadError, clockOffset, refresh, saveSettings, toast, toasts, setBoss }),
+    [me, boss, race, duel, royale, kite, penalty, fishing, loop, defense, termo, challenge, giveaway, status, health, refreshHealth, logs, online, loadError, clockOffset, refresh, saveSettings, toast, toasts, setBoss],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

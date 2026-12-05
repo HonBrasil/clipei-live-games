@@ -115,6 +115,8 @@ export async function initStore() {
   const rows = await remote.all();
   const next: StoreShape = { channels: {}, bot: null };
   for (const r of rows) {
+    // jogos em andamento: lidos e apagados por conta própria (liveStore), fora da sincronização geral
+    if (r.key.startsWith(LIVE_PREFIX)) continue;
     if (r.key === 'bot') next.bot = r.value as StoredBot;
     else if (r.key === 'ytbot') next.ytBot = r.value as StoredYoutubeBot;
     else if (r.key === 'kickbot') next.kickBot = r.value as StoredKickBot;
@@ -431,3 +433,61 @@ export const store = {
 function newOverlayKey() {
   return randomBytes(12).toString('base64url');
 }
+
+// ─── Jogos em andamento (troca de servidor no deploy) ────────
+// Cada canal com jogo/sorteio rolando tem uma linha "live:<id>". A instância que
+// está saindo grava a versão final; a que está entrando lê e continua de onde parou.
+
+const LIVE_PREFIX = 'live:';
+const LIVE_FILE = resolve(config.dataDir, 'live.json');
+
+export interface LiveSave {
+  /** quando foi gravado (ms) */
+  savedAt: number;
+  /** gravado no desligamento: pode continuar na hora */
+  final: boolean;
+  /** instância que gravou */
+  boot: string;
+  room: unknown;
+}
+
+function readLiveFile(): Record<string, LiveSave> {
+  try {
+    if (existsSync(LIVE_FILE)) return JSON.parse(readFileSync(LIVE_FILE, 'utf8'));
+  } catch {
+    /* arquivo ruim: ignora */
+  }
+  return {};
+}
+
+function writeLiveFile(all: Record<string, LiveSave>) {
+  mkdirSync(config.dataDir, { recursive: true });
+  const tmp = `${LIVE_FILE}.tmp`;
+  writeFileSync(tmp, JSON.stringify(all));
+  renameSync(tmp, LIVE_FILE);
+}
+
+export const liveStore = {
+  async load(): Promise<Record<string, LiveSave>> {
+    if (!remote) return readLiveFile();
+    const rows = await remote.byPrefix(LIVE_PREFIX);
+    return Object.fromEntries(rows.map((r) => [r.key.slice(LIVE_PREFIX.length), r.value as LiveSave]));
+  },
+  async put(channelId: string, save: LiveSave) {
+    if (!remote) {
+      const all = readLiveFile();
+      all[channelId] = save;
+      return writeLiveFile(all);
+    }
+    await remote.upsert([{ key: LIVE_PREFIX + channelId, json: JSON.stringify(save) }]);
+  },
+  async remove(channelId: string) {
+    if (!remote) {
+      const all = readLiveFile();
+      if (!(channelId in all)) return;
+      delete all[channelId];
+      return writeLiveFile(all);
+    }
+    await remote.remove([LIVE_PREFIX + channelId]);
+  },
+};

@@ -4,9 +4,10 @@ import { api, fmtCountdown, fmtDuration, nf } from '../api.ts';
 import { BossThumb, Card, Status } from '../components/ui.tsx';
 import { useApp, useTick } from '../state.tsx';
 import { useOnboarding } from './Onboarding.tsx';
+import { ConnectionStatus } from '../components/ConnectionStatus.tsx';
 
 export function Home() {
-  const { me, boss, status, loop, logs, clockOffset, toast, setBoss } = useApp();
+  const { me, boss, status, health, loop, logs, clockOffset, toast, setBoss } = useApp();
   useTick(1000);
   const onboarding = useOnboarding();
   if (!me || !onboarding) return null;
@@ -95,9 +96,23 @@ export function Home() {
 
       <div className="kpis">
         <div className="kpi">
-          <span>Chat da Twitch</span>
-          <b>{!ch ? 'Demo' : t.chatListening ? 'Conectado' : 'Conectando'}</b>
-          <Status tone={!ch ? '' : t.chatListening ? 'ok' : 'wait'}>{!ch ? 'use o simulador' : t.chatListening ? 'ouvindo o chat' : 'veja Conexões'}</Status>
+          <span>Conexões</span>
+          {!ch || !health ? (
+            <>
+              <b>{!ch ? 'Demo' : t.chatListening ? 'Conectado' : 'Conectando'}</b>
+              <Status tone={!ch ? '' : t.chatListening ? 'ok' : 'wait'}>{!ch ? 'use o simulador' : t.chatListening ? 'ouvindo o chat' : 'veja Conexões'}</Status>
+            </>
+          ) : (
+            <>
+              <b>{health.tone === 'ok' ? 'Tudo certo' : health.tone === 'error' ? 'Com problema' : health.tone === 'warn' ? 'Atenção' : 'Desligado'}</b>
+              <Status tone={health.tone === 'ok' ? 'ok' : health.tone === 'off' ? '' : 'wait'}>
+                {health.checks
+                  .filter((c) => c.id !== 'obs')
+                  .map((c) => c.label)
+                  .join(' · ') || 'nenhuma plataforma'}
+              </Status>
+            </>
+          )}
         </div>
         <div className="kpi">
           <span>OBS</span>
@@ -115,6 +130,8 @@ export function Home() {
           <Status tone={auto.enabled ? 'ok' : ''}>{nextAuto}</Status>
         </div>
       </div>
+
+      {ch && <ConnectionStatus health={health} />}
 
       <div className="grid">
         <div className="col">

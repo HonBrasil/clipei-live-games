@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.ts';
 import { Card, Status, Switch } from '../components/ui.tsx';
+import { ConnectionStatus } from '../components/ConnectionStatus.tsx';
 import { useApp } from '../state.tsx';
 
 export function Connections() {
-  const { me, refresh, toast } = useApp();
+  const { me, refresh, toast, health } = useApp();
 
   // enquanto o chat conecta, confere de novo a cada 4 s
   useEffect(() => {
@@ -28,6 +29,8 @@ export function Connections() {
           <p>Seu canal e o bot da Clipei, que lê e fala no seu chat.</p>
         </div>
       </section>
+
+      {me.channel && <ConnectionStatus health={health} />}
 
       {me.missingScopes.length > 0 && (
         <div className="banner warn">

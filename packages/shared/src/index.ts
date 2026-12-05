@@ -1149,6 +1149,29 @@ export type ServerMessage =
 
 // ─── API do painel ──────────────────────────────────────────
 
+/** Situação de cada conexão do canal (card "Status da conexão" no painel). */
+export type HealthTone = 'ok' | 'warn' | 'error' | 'off';
+export interface HealthCheck {
+  id: 'twitch' | 'kick' | 'youtube' | 'obs';
+  /** nome curto ("Twitch", "OBS") */
+  label: string;
+  tone: HealthTone;
+  /** o que está acontecendo, em poucas palavras */
+  title: string;
+  /** explicação e o que fazer */
+  detail: string | null;
+  action: { label: string; to: string } | null;
+  /** desde quando está assim (ms), quando dá para saber */
+  since: number | null;
+}
+export interface ConnectionHealth {
+  /** pior situação entre as conexões */
+  tone: HealthTone;
+  live: boolean;
+  checks: HealthCheck[];
+  checkedAt: number;
+}
+
 export interface MeResponse {
   demo: boolean;
   settings: RoomSettings;

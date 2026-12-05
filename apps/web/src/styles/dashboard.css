@@ -3308,3 +3308,212 @@ select.input {
 .kick-diag-list em.bad {
   color: #ff8a95;
 }
+
+/* ─── Status da conexão ─────────────────────────────────── */
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+}
+.btn.ghost:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+.card.health {
+  margin-bottom: 20px;
+  position: relative;
+  overflow: hidden;
+}
+.card.health::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--health-c, var(--border-strong));
+}
+.card.health.tone-ok {
+  --health-c: var(--green);
+}
+.card.health.tone-warn {
+  --health-c: var(--yellow);
+}
+.card.health.tone-error {
+  --health-c: var(--red);
+  border-color: rgba(255, 31, 45, 0.35);
+  box-shadow: 0 0 0 1px rgba(255, 31, 45, 0.15), 0 18px 50px -24px rgba(255, 31, 45, 0.6);
+}
+.health-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.health-head .grow {
+  flex: 1;
+  min-width: 0;
+}
+.health-head h2 {
+  margin: 0;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.health-head p {
+  margin: 3px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.health-badge {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  font-size: 20px;
+  color: #050505;
+  background: var(--text-3);
+}
+.health-badge.ok {
+  background: var(--green);
+  box-shadow: 0 0 0 6px rgba(47, 227, 138, 0.12);
+}
+.health-badge.warn {
+  background: var(--yellow);
+  box-shadow: 0 0 0 6px rgba(255, 200, 61, 0.12);
+}
+.health-badge.error {
+  background: var(--red);
+  color: #fff;
+  animation: health-pulse 1.6s ease-in-out infinite;
+}
+@keyframes health-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 31, 45, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 9px rgba(255, 31, 45, 0);
+  }
+}
+.health-pill {
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-2);
+}
+.health-pill.ok {
+  background: rgba(47, 227, 138, 0.14);
+  color: var(--green);
+}
+.health-pill.warn {
+  background: rgba(255, 200, 61, 0.14);
+  color: var(--yellow);
+}
+.health-pill.error {
+  background: rgba(255, 31, 45, 0.16);
+  color: #ff8a92;
+}
+.health-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 10px;
+}
+.health-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  transition: border-color 0.2s, background 0.2s;
+}
+.health-row.warn {
+  border-color: rgba(255, 200, 61, 0.3);
+  background: rgba(255, 200, 61, 0.05);
+}
+.health-row.error {
+  border-color: rgba(255, 31, 45, 0.4);
+  background: rgba(255, 31, 45, 0.07);
+}
+.health-row.off {
+  opacity: 0.75;
+}
+.health-info {
+  flex: 1;
+  min-width: 0;
+}
+.health-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.health-title span {
+  color: var(--text-2);
+}
+.health-info p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+.health-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-3);
+}
+.health-dot.ok {
+  background: var(--green);
+  box-shadow: 0 0 8px rgba(47, 227, 138, 0.8);
+}
+.health-dot.warn {
+  background: var(--yellow);
+}
+.health-dot.error {
+  background: var(--red);
+  box-shadow: 0 0 8px rgba(255, 31, 45, 0.9);
+}
+.health-action {
+  margin-top: 10px;
+}
+.health-foot {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.health-banner .btn.ghost {
+  margin-left: -6px;
+}
+@media (max-width: 640px) {
+  .health-head {
+    flex-wrap: wrap;
+  }
+  .health-head .btn {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin: -6px 0 0 56px;
+    padding: 4px 0;
+  }
+  .health-list {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .health-badge.error {
+    animation: none;
+  }
+}

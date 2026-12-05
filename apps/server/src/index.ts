@@ -23,15 +23,18 @@ import {
   type PenaltyConfig,
   type BossPresetKey,
   type MeResponse,
+  type ConnectionHealth,
+  type HealthCheck,
+  type HealthTone,
   type SimulatorStatus,
   type AdminOverview,
   type SupportKind,
 } from '@clipei/shared';
 import { config, twitchConfigured } from './config.ts';
-import { flushStore, initStore, store, type StoredChannel } from './store.ts';
+import { flushStore, initStore, liveStore, store, type LiveSave, type StoredChannel } from './store.ts';
 import * as billing from './billing.ts';
 import { ipConfigured } from './infinitepay.ts';
-import { RoomManager, type Room } from './rooms.ts';
+import { RoomManager, type LiveRoomDump, type Room } from './rooms.ts';
 import {
   BOT_SCOPES,
   STREAMER_SCOPES,
@@ -507,7 +510,16 @@ function roomFor(ch: StoredChannel): Room {
     const c = cur();
     const bot = store.getBot();
     const senders: ((t: string) => Promise<void>)[] = [];
-    if (bot && c.tokens && twitchConfigured()) senders.push((t) => sendChatMessage(c.id, bot.id, t, botToken));
+    if (bot && c.tokens && twitchConfigured())
+      senders.push(async (t) => {
+        try {
+          await sendChatMessage(c.id, bot.id, t, botToken);
+          twitchSendProblem.delete(c.id);
+        } catch (err) {
+          if (!twitchSendProblem.has(c.id)) twitchSendProblem.set(c.id, { at: Date.now(), message: (err as Error).message.slice(0, 200) });
+          throw err;
+        }
+      });
     if (c.kick && kickConfigured()) senders.push(kickSend);
     if (c.youtube && youtubeConfigured()) senders.push((t) => ytSay(c.id, t));
     const results = await Promise.allSettled(senders.map((send) => send(text)));
@@ -604,6 +616,96 @@ function roomFor(ch: StoredChannel): Room {
   return room;
 }
 
+/** Última falha do bot ao falar no chat da Twitch (some quando volta a funcionar). */
+const twitchSendProblem = new Map<string, { at: number; message: string }>();
+
+// ─── Status da conexão (painel) ──────────────────────────────
+
+const HEALTH_RANK: Record<HealthTone, number> = { off: 0, ok: 1, warn: 2, error: 3 };
+/** Kick ao vivo sem nenhum evento por esse tempo: provavelmente pararam de chegar. */
+const KICK_SILENCE_MS = 20 * 60_000;
+const YT_UNITS_DAY = 10_000;
+
+const minutesAgo = (at: number) => {
+  const m = Math.max(1, Math.round((Date.now() - at) / 60_000));
+  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
+};
+
+function connectionHealth(ch: StoredChannel, room: Room): ConnectionHealth {
+  const checks: HealthCheck[] = [];
+  // ao vivo de verdade em alguma plataforma (sem plataforma conectada não conta)
+  const live =
+    (ch.tokens && twitchConfigured() && liveState.get(ch.id) === true) ||
+    (ch.kick && kickConfigured() && kickLive.get(ch.kick.userId) === true) ||
+    (ch.youtube && youtubeConfigured() && ytWatch.get(ch.id)?.live === true) ||
+    false;
+  const conexoes = { label: 'Abrir Conexões', to: '/app/conexoes' };
+  const add = (c: Omit<HealthCheck, 'detail' | 'action' | 'since'> & Partial<Pick<HealthCheck, 'detail' | 'action' | 'since'>>) =>
+    checks.push({ detail: null, action: null, since: null, ...c });
+
+  if (ch.tokens && twitchConfigured()) {
+    const label = 'Twitch';
+    const missing = STREAMER_SCOPES.filter((sc) => !ch.tokens!.scopes.includes(sc));
+    const sendErr = twitchSendProblem.get(ch.id);
+    const twitchLive = liveState.get(ch.id) === true;
+    if (!store.getBot()) add({ id: 'twitch', label, tone: 'error', title: 'Bot da Twitch fora do ar', detail: 'O jogo não está lendo o chat da Twitch agora. A equipe da Clipei já foi avisada.' });
+    else if (!eventsub.isListening(ch.id))
+      add({ id: 'twitch', label, tone: eventsub.lastError(ch.id) ? 'error' : 'warn', title: 'Chat da Twitch desconectado', detail: friendlyChatError(eventsub.lastError(ch.id), eventsub.connected), action: conexoes });
+    else if (sendErr)
+      add({ id: 'twitch', label, tone: 'error', title: 'O bot não consegue falar no chat', detail: `A Twitch recusou a mensagem: ${sendErr.message}. O jogo continua lendo os comandos.`, since: sendErr.at, action: conexoes });
+    else if (missing.length)
+      add({ id: 'twitch', label, tone: 'warn', title: 'Falta liberar permissões novas', detail: 'Reconecte a Twitch para usar tudo (apoios, espectadores que só assistem e clips).', action: { label: 'Reconectar', to: '/app/conexoes' } });
+    else add({ id: 'twitch', label, tone: 'ok', title: 'Lendo e respondendo o chat', detail: twitchLive ? 'Você está ao vivo na Twitch.' : 'Pronto para a próxima live.' });
+  }
+
+  if (ch.kick && kickConfigured()) {
+    const label = 'Kick';
+    const kickId = ch.kick.userId;
+    const problem = kickProblem.get(kickId);
+    const kickIsLive = kickLive.get(kickId) === true;
+    const lastAt = kickLastEvent.get(kickId) ?? null;
+    const quietSince = Math.max(lastAt ?? 0, SERVER_STARTED_AT);
+    const missing = KICK_SCOPES.filter((sc) => !ch.kick!.tokens.scopes.includes(sc));
+    if (problem) add({ id: 'kick', label, tone: /não conseguiu falar|Não deu para falar/i.test(problem) ? 'error' : 'warn', title: 'A Kick está com problema', detail: problem, action: conexoes });
+    else if (kickIsLive && Date.now() - quietSince > KICK_SILENCE_MS)
+      add({
+        id: 'kick',
+        label,
+        tone: 'warn',
+        title: `Nenhuma mensagem da Kick há ${minutesAgo(quietSince)}`,
+        detail: 'Se o seu chat da Kick está movimentado, a Kick parou de entregar as mensagens. Em Conexões, desconecte e conecte a Kick de novo.',
+        since: quietSince,
+        action: conexoes,
+      });
+    else if (missing.length) add({ id: 'kick', label, tone: 'warn', title: 'Falta liberar permissões novas', detail: 'Reconecte a Kick para usar tudo.', action: { label: 'Reconectar', to: '/app/conexoes' } });
+    else if (kickChatAs.get(kickId) === 'streamer')
+      add({ id: 'kick', label, tone: 'warn', title: 'O bot está falando com a sua conta', detail: 'O bot da Clipei na Kick está fora agora, então as respostas saem com o seu nome. Funciona, e volta sozinho ao normal.' });
+    else add({ id: 'kick', label, tone: 'ok', title: 'Lendo e respondendo o chat', detail: kickIsLive ? `Você está ao vivo na Kick.${lastAt ? ` Última mensagem há ${minutesAgo(lastAt)}.` : ''}` : 'Pronto para a próxima live.' });
+  }
+
+  if (ch.youtube && youtubeConfigured()) {
+    const label = 'YouTube';
+    const w = ytWatch.get(ch.id);
+    const units = ytUnits();
+    if (w?.problem) add({ id: 'youtube', label, tone: 'error', title: 'O YouTube está com problema', detail: w.problem, action: conexoes });
+    else if (w?.live && !w.stream) add({ id: 'youtube', label, tone: 'warn', title: 'Conectando ao chat da live…', detail: 'Achamos a sua live; o chat conecta em alguns segundos.' });
+    else if (units > YT_UNITS_DAY * 0.9)
+      add({ id: 'youtube', label, tone: 'warn', title: 'Limite diário do YouTube quase no fim', detail: 'O bot pode parar de responder no YouTube até as 5h (horário de Brasília). Os comandos continuam funcionando.' });
+    else if (w?.live) add({ id: 'youtube', label, tone: 'ok', title: 'Lendo e respondendo o chat', detail: 'Você está ao vivo no YouTube.' });
+    else add({ id: 'youtube', label, tone: 'ok', title: 'Esperando a live', detail: 'Quando você entrar ao vivo, o chat conecta sozinho (pode levar até 1 minuto).' });
+  }
+
+  const overlays = room.status().overlays;
+  const obsAction = { label: 'Testar no OBS', to: '/app/overlay' };
+  if (overlays > 0) add({ id: 'obs', label: 'OBS', tone: 'ok', title: 'Overlay aberto no OBS', detail: overlays > 1 ? `${overlays} fontes conectadas.` : '1 fonte conectada.' });
+  else if (live)
+    add({ id: 'obs', label: 'OBS', tone: 'error', title: 'Overlay fechado durante a live', detail: 'Os jogos não aparecem para quem assiste. Confira se a fonte de navegador da Clipei está ativa na cena.', action: obsAction });
+  else add({ id: 'obs', label: 'OBS', tone: 'off', title: 'OBS fechado', detail: 'Abra o OBS com a fonte da Clipei antes de entrar ao vivo.', action: obsAction });
+
+  const tone = checks.reduce<HealthTone>((worst, c) => (HEALTH_RANK[c.tone] > HEALTH_RANK[worst] ? c.tone : worst), 'off');
+  return { tone: tone === 'off' && checks.some((c) => c.tone === 'ok') ? 'ok' : tone, live, checks, checkedAt: Date.now() };
+}
+
 /** Consulta quais canais com boss automático estão ao vivo (até 100 por chamada). */
 async function refreshLive() {
   if (!twitchConfigured()) return;
@@ -639,6 +741,111 @@ function activateChannel(ch: StoredChannel, reconnected = false) {
 
 for (const ch of store.listChannels()) activateChannel(ch);
 void refreshLive();
+
+// ─── Jogos em andamento sobrevivem ao deploy ─────────────────
+// A cada 5 s, cada sala com jogo, desafio ou sorteio rolando grava uma foto ("live:<canal>").
+// No desligamento a foto final é gravada; a instância nova lê e continua dali.
+// Enquanto a instância nova não decidiu o que fazer com a foto de um canal, ela não mexe nela.
+
+const BOOT_ID = randomBytes(6).toString('hex');
+/** Canais que esta instância já assumiu (restaurou, não tinha nada, ou começou algo novo). */
+const liveOwned = new Set<string>();
+/** Última foto gravada por canal (para só regravar quando mudou ou a cada 10 s). */
+const liveWritten = new Map<string, { json: string; at: number }>();
+let liveBusy = false;
+const LIVE_HEARTBEAT_MS = 10_000;
+/** Foto que não é atualizada há esse tempo: a instância antiga caiu. */
+const LIVE_STALE_MS = 25_000;
+/** Depois disso, a instância nova deixa de esperar fotos antigas. */
+const LIVE_ADOPT_WINDOW_MS = 3 * 60_000;
+
+function writeLive(room: Room, final = false) {
+  const dump = room.dumpLive();
+  const json = JSON.stringify(dump);
+  const prev = liveWritten.get(room.channelId);
+  const now = Date.now();
+  if (!final && prev && prev.json === json && now - prev.at < LIVE_HEARTBEAT_MS) return null;
+  liveWritten.set(room.channelId, { json, at: now });
+  const save: LiveSave = { savedAt: now, final, boot: BOOT_ID, room: dump };
+  return liveStore.put(room.channelId, save).catch((err) => app.log.warn({ err }, `falha ao guardar o jogo em andamento (${room.channelId})`));
+}
+
+async function adoptLive() {
+  const sinceBoot = Date.now() - SERVER_STARTED_AT;
+  const waiting = rooms.all().filter((r) => !r.demo && !liveOwned.has(r.channelId));
+  if (!waiting.length) return;
+  let saves: Record<string, LiveSave>;
+  try {
+    saves = await liveStore.load();
+  } catch (err) {
+    app.log.warn({ err }, 'falha ao ler jogos em andamento');
+    return;
+  }
+  for (const room of waiting) {
+    const id = room.channelId;
+    const s = saves[id];
+    const giveUp = sinceBoot > LIVE_ADOPT_WINDOW_MS;
+    // começou algo novo aqui (ou não há nada salvo há tempo): esta instância assume o canal
+    if (room.persistable() || !s || s.boot === BOOT_ID || giveUp) {
+      if (!s && sinceBoot < LIVE_STALE_MS && !room.persistable() && !giveUp) continue; // a antiga pode ainda gravar
+      liveOwned.add(id);
+      if (s && s.boot !== BOOT_ID) await liveStore.remove(id).catch(() => {});
+      continue;
+    }
+    const age = Date.now() - s.savedAt;
+    if (!s.final && age < LIVE_STALE_MS) continue; // a instância antiga ainda está rodando esse jogo
+    liveOwned.add(id);
+    if (age > 10 * 60_000) {
+      await liveStore.remove(id).catch(() => {});
+      continue;
+    }
+    try {
+      if (room.restoreLive(s.room as LiveRoomDump, age)) {
+        app.log.info({ channelId: id, final: s.final, ageMs: age, game: room.activeGame(), giveaway: room.giveaway.status }, 'jogo em andamento continuou depois da troca de servidor');
+        await writeLive(room);
+      }
+    } catch (err) {
+      app.log.error({ err, channelId: id }, 'não deu para continuar o jogo salvo');
+      await liveStore.remove(id).catch(() => {});
+    }
+  }
+}
+
+async function liveTick() {
+  if (liveBusy) return;
+  liveBusy = true;
+  try {
+    await adoptLive();
+    for (const room of rooms.all()) {
+      const id = room.channelId;
+      if (room.demo || !liveOwned.has(id)) continue;
+      if (room.persistable()) await writeLive(room);
+      else if (liveWritten.has(id)) {
+        liveWritten.delete(id);
+        await liveStore.remove(id).catch((err) => app.log.warn({ err }, 'falha ao apagar jogo encerrado'));
+      }
+    }
+  } finally {
+    liveBusy = false;
+  }
+}
+const liveTimer = setInterval(() => void liveTick(), 2000);
+void liveTick();
+
+/** Desligando: grava a foto final de tudo o que esta instância estava rodando. */
+async function saveLiveFinal() {
+  clearInterval(liveTimer);
+  const jobs: Promise<unknown>[] = [];
+  for (const room of rooms.all()) {
+    if (room.demo || !liveOwned.has(room.channelId)) continue;
+    room.saveWalletsNow();
+    if (room.persistable()) {
+      const job = writeLive(room, true);
+      if (job) jobs.push(job);
+    }
+  }
+  await Promise.race([Promise.allSettled(jobs), new Promise((r) => setTimeout(r, 5000))]);
+}
 
 // ─── Sessão ──────────────────────────────────────────────────
 
@@ -1028,6 +1235,12 @@ app.get('/api/me', async (req): Promise<MeResponse> => {
     founderSlotsLeft: billing.founderSlotsLeft(),
     checkout: { enabled: ipConfigured(), adminTest: ipConfigured() && !!ch && isAdmin(ch) },
   };
+});
+
+app.get('/api/connection', async (req, reply): Promise<ConnectionHealth | void> => {
+  const ch = currentChannel(req);
+  if (!ch) return reply.code(401).send({ error: 'Entre com a sua conta.' });
+  return connectionHealth(ch, roomFor(ch));
 });
 
 // ─── Planos ──────────────────────────────────────────────────
@@ -1568,9 +1781,13 @@ function clampInt(v: unknown, min: number, max: number) {
 
 // ─── Start ───────────────────────────────────────────────────
 
+let shuttingDown = false;
 const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  rooms.dispose(); // para os jogos aqui antes de fotografar
   eventsub.stop();
-  rooms.dispose();
+  await saveLiveFinal();
   await app.close();
   await flushStore();
   process.exit(0);
