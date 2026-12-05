@@ -486,34 +486,33 @@ function roomFor(ch: StoredChannel): Room {
   const cur = () => store.getChannel(ch.id) ?? ch;
   room.entitled = () => billing.entitled(ch.id);
 
-  // o bot fala em todas as plataformas conectadas
-  const bot = store.getBot();
-  const senders: ((text: string) => Promise<void>)[] = [];
-  if (bot && ch.tokens && twitchConfigured()) senders.push((text) => sendChatMessage(ch.id, bot.id, text, botToken));
-  if (ch.kick && kickConfigured()) {
-    senders.push(async (text) => {
-      const kickId = cur().kick?.userId ?? '';
-      let r: Awaited<ReturnType<typeof kickSendChat>>;
-      try {
-        r = await kickSay(ch.id, kickId, text);
-        if (kickProblem.get(kickId)?.startsWith('O bot não conseguiu')) kickProblem.delete(kickId);
-      } catch (err) {
-        // aparece no card da Kick em Conexões, com o motivo que a Kick deu
-        kickProblem.set(kickId, `O bot não conseguiu falar no chat da Kick: ${(err as Error).message.slice(0, 220)}`);
-        throw new Error(`Kick: ${(err as Error).message}`);
-      }
-      if (r?.data?.message_id) kickSent.add(r.data.message_id);
-      kickSent.add(`text:${kickClean(text)}`);
-      if (kickSent.size > 200) kickSent.delete(kickSent.values().next().value!);
-    });
-  }
-  if (ch.youtube && youtubeConfigured()) senders.push((text) => ytSay(ch.id, text));
-  room.sendChat = senders.length
-    ? async (text) => {
-        const results = await Promise.allSettled(senders.map((send) => send(text)));
-        for (const r of results) if (r.status === 'rejected') app.log.warn({ err: r.reason }, `falha ao enviar no chat: ${String((r.reason as Error)?.message ?? r.reason).slice(0, 300)}`);
-      }
-    : null;
+  // o bot fala em todas as plataformas conectadas. A lista é montada a cada mensagem:
+  // quem conecta o YouTube (ou a Kick) com a sala já aberta passa a receber na hora.
+  const kickSend = async (text: string) => {
+    const kickId = cur().kick?.userId ?? '';
+    let r: Awaited<ReturnType<typeof kickSendChat>>;
+    try {
+      r = await kickSay(ch.id, kickId, text);
+      if (kickProblem.get(kickId)?.startsWith('O bot não conseguiu')) kickProblem.delete(kickId);
+    } catch (err) {
+      // aparece no card da Kick em Conexões, com o motivo que a Kick deu
+      kickProblem.set(kickId, `O bot não conseguiu falar no chat da Kick: ${(err as Error).message.slice(0, 220)}`);
+      throw new Error(`Kick: ${(err as Error).message}`);
+    }
+    if (r?.data?.message_id) kickSent.add(r.data.message_id);
+    kickSent.add(`text:${kickClean(text)}`);
+    if (kickSent.size > 200) kickSent.delete(kickSent.values().next().value!);
+  };
+  room.sendChat = async (text) => {
+    const c = cur();
+    const bot = store.getBot();
+    const senders: ((t: string) => Promise<void>)[] = [];
+    if (bot && c.tokens && twitchConfigured()) senders.push((t) => sendChatMessage(c.id, bot.id, t, botToken));
+    if (c.kick && kickConfigured()) senders.push(kickSend);
+    if (c.youtube && youtubeConfigured()) senders.push((t) => ytSay(c.id, t));
+    const results = await Promise.allSettled(senders.map((send) => send(text)));
+    for (const r of results) if (r.status === 'rejected') app.log.warn({ err: r.reason }, `falha ao enviar no chat: ${String((r.reason as Error)?.message ?? r.reason).slice(0, 300)}`);
+  };
 
   // ao vivo em qualquer plataforma conectada
   room.isLive = () => {
@@ -1423,8 +1422,10 @@ app.post('/api/overlay/regenerate', async (req, reply) => {
 
 app.post('/api/chat/test', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.sendChat) return reply.code(400).send({ error: 'Conecte o canal e a conta do bot primeiro' });
-  await room.sendChat('👋 Clipei Live Games conectado! Em breve: boss coletivo aqui no chat.');
+  const ch = currentChannel(req);
+  const can = ch && ((store.getBot() && ch.tokens) || ch.kick || (ch.youtube && store.getYoutubeBot()));
+  if (!room.sendChat || !can) return reply.code(400).send({ error: 'Conecte o canal e a conta do bot primeiro' });
+  await room.sendChat('👋 Clipei Live Games conectado! Os minigames do chat estão prontos.');
   return { ok: true };
 });
 
