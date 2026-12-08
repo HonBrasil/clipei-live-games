@@ -21,6 +21,8 @@ import {
   Economy,
   Giveaway,
   giveawayOpenAnnouncement,
+  ExpeditionGame,
+  type ExpeditionSave,
   type WalletSave,
   type AvatarSave,
   ChallengeGame,
@@ -112,6 +114,8 @@ import {
   type ObsTestReply,
   type GiveawayConfig,
   type GiveawaySnapshot,
+  type ExpeditionSnapshot,
+  type ExpeditionOverview,
   type ObsTestResult,
   type ChallengeStatus,
   type ChallengeHistoryItem,
@@ -260,6 +264,15 @@ export class Room {
   );
   private lastAvatarPrune = 0;
   private lastAvatarReply = 0;
+  /** Expedição do Chat: progresso salvo do canal. */
+  expeditionSave: { get: () => ExpeditionSave | null; set: (s: ExpeditionSave) => void } | null = null;
+  private readonly expReal = new ExpeditionGame(DEFAULT_SETTINGS.expedition, () => this.expeditionSave?.get() ?? null);
+  /** Enquanto o chat simulado roda, uma expedição de teste (não mexe no progresso de verdade). */
+  private expSim: ExpeditionGame | null = null;
+  private lastExpBroadcast = 0;
+  private lastExpSave = 0;
+  private lastExpReply = new Map<string, number>();
+  private lastExpReplyAny = 0;
   penalty: PenaltyGame | null = null;
   /** Pescaria: roda junto, a live inteira (pausa quando outro jogo começa). O servidor troca pela versão com progresso salvo. */
   fishing = new FishingGame(null);
@@ -321,6 +334,7 @@ export class Room {
     settings: RoomSettings = DEFAULT_SETTINGS,
   ) {
     this.settings = migrateAutoSpawn(mergeSettings(DEFAULT_SETTINGS, settings), settings);
+    this.expReal.config = this.settings.expedition;
     this.spawner = new AutoSpawner(this.settings.autoSpawn);
     this.simulator = new ChatSimulator(channelId, (e) => this.handleChat(e));
     this.simulator.script = () => {
@@ -377,6 +391,11 @@ export class Room {
         if (this.settings.economy.enabled && Math.random() < 0.05) {
           const items = Economy.catalog(this.settings.economy);
           if (items.length) return `!comprar ${items[Math.floor(Math.random() * items.length)].id}`;
+        }
+        if (this.settings.expedition.enabled) {
+          const y = Math.random();
+          if (y < 0.03) return '!skill';
+          if (y < 0.04) return `!classe ${['guerreiro', 'mago', 'arqueiro', 'clerigo', 'ladino'][Math.floor(Math.random() * 5)]}`;
         }
         if (this.settings.avatars.enabled && this.settings.avatars.commands) {
           const y = Math.random();
@@ -603,7 +622,8 @@ export class Room {
   private pollChatters(now: number) {
     const cfg = this.settings.avatars;
     const forAvatars = cfg.enabled && cfg.lurkers && cfg.who === 'all';
-    if ((!forAvatars && !this.settings.economy.enabled) || !this.chattersFetch || this.chattersBusy) return;
+    const forExpedition = this.settings.expedition.enabled;
+    if ((!forAvatars && !this.settings.economy.enabled && !forExpedition) || !this.chattersFetch || this.chattersBusy) return;
     if (now - this.chattersAt < 60_000 || this.overlayCount === 0) return;
     this.chattersAt = now;
     this.chattersBusy = true;
@@ -614,6 +634,11 @@ export class Room {
         if (this.settings.economy.enabled) {
           const bots = new Set([...this.settings.avatars.blocked, ...this.avatarBots()]);
           for (const c of list) if (!bots.has(c.login.toLowerCase())) this.economy.present(`twitch:${c.id}`, c.name, false, now);
+        }
+        if (this.settings.expedition.enabled) {
+          const exp = this.expedition;
+          for (const c of list) if (!this.expBlocked(c.login)) exp.present(`twitch:${c.id}`, c.name, 'twitch', now);
+          exp.dirty = true;
         }
         if (forAvatars && this.avatars.syncChatters(list, 'twitch', this.settings.avatars, now, this.avatarBots()))
           this.broadcast({ type: 'avatars', list: this.avatarList() });
@@ -632,6 +657,101 @@ export class Room {
   private dress(a: AvatarInfo): AvatarInfo {
     const eq = this.settings.economy.enabled ? this.economy.equipped(a.key) : undefined;
     return eq ? { ...a, eq } : a.eq ? { ...a, eq: undefined } : a;
+  }
+
+  // ─── Expedição do Chat ─────────────────────────────────────
+
+  /** A expedição da vez: a de teste enquanto o chat simulado roda. */
+  get expedition(): ExpeditionGame {
+    if (this.simulator.status.running) {
+      if (!this.expSim) {
+        this.expSim = new ExpeditionGame(this.settings.expedition);
+        this.expSim.dirty = true;
+      }
+      return this.expSim;
+    }
+    if (this.expSim) {
+      this.expSim = null;
+      this.expReal.dirty = true;
+    }
+    return this.expReal;
+  }
+
+  private expBlocked(login: string) {
+    const l = login.toLowerCase();
+    return this.settings.avatars.blocked.includes(l) || this.avatarBots().includes(l);
+  }
+
+  private trackExpedition(event: ChatEvent) {
+    if (this.expBlocked(event.user.login)) return;
+    const exp = this.expedition;
+    const res = exp.handle(event, Date.now());
+    if (res.changed) exp.dirty = true;
+    if (!res.reply) return;
+    // respostas com intervalo: por pessoa e no geral
+    const now = Date.now();
+    const key = `${event.platform}:${event.user.id}`;
+    if (now - (this.lastExpReply.get(key) ?? 0) < 20_000 || now - this.lastExpReplyAny < 3000) return;
+    this.lastExpReply.set(key, now);
+    if (this.lastExpReply.size > 2000) this.lastExpReply.clear();
+    this.lastExpReplyAny = now;
+    this.say(res.reply);
+  }
+
+  /** Visual de cada herói: o mesmo dos Avatares do Chat (classe, !trocar e itens da loja). */
+  private expLook = (key: string) => {
+    const saved = this.avatarSave?.get()?.[key];
+    const eq = this.settings.economy.enabled ? this.economy.equipped(key) : undefined;
+    return { look: saved?.c ?? null, variant: saved?.v ?? 0, ...(eq ? { eq } : {}) };
+  };
+
+  expeditionSnapshot(): ExpeditionSnapshot {
+    return this.expedition.snapshot(Date.now(), this.expLook);
+  }
+
+  broadcastExpedition() {
+    this.lastExpBroadcast = Date.now();
+    this.expedition.dirty = false;
+    this.broadcast({ type: 'expedition', state: this.expeditionSnapshot() });
+  }
+
+  private tickExpedition(now: number) {
+    const cfg = this.settings.expedition;
+    const exp = this.expedition;
+    if (!cfg.enabled && !exp.dirty) return;
+    const simulating = exp === this.expSim;
+    const running = cfg.enabled && this.entitled() && (simulating || !cfg.onlyLive || this.isLive());
+    const res = exp.tick(now, running);
+    for (const t of res.say) this.say(t);
+    if (res.coins.length && this.earning()) for (const c of res.coins) this.economy.earn(c.key, c.name, c.amount, now);
+    if (exp.dirty && now - this.lastExpBroadcast >= 500) this.broadcastExpedition();
+    if (!simulating && this.expReal.saveDirty && now - this.lastExpSave > 30_000) this.saveExpeditionNow();
+  }
+
+  saveExpeditionNow() {
+    this.lastExpSave = Date.now();
+    if (!this.expReal.saveDirty) return;
+    this.expReal.saveDirty = false;
+    this.expeditionSave?.set(this.expReal.snapshotSave());
+  }
+
+  expeditionOverview(): ExpeditionOverview {
+    const exp = this.expedition;
+    return { state: this.expeditionSnapshot(), heroes: exp.heroRows(100), totalHeroes: exp.heroCount(), hall: exp.hall() };
+  }
+
+  setExpeditionPaused(paused: boolean) {
+    this.expedition.setPaused(paused);
+    this.say(paused ? '⏸️ Expedição pausada pelo streamer.' : '▶️ A expedição seguiu viagem!');
+    this.broadcastExpedition();
+  }
+
+  resetExpedition(scope: 'season' | 'all') {
+    const exp = this.expedition;
+    if (scope === 'season') for (const t of exp.resetSeason(Date.now())) this.say(t);
+    else exp.resetAll(Date.now());
+    if (exp === this.expReal) this.saveExpeditionNow();
+    this.broadcastExpedition();
   }
 
   // ─── Moedas e Loja ─────────────────────────────────────────
@@ -1410,6 +1530,7 @@ export class Room {
     if (this.settings.economy.enabled) this.trackEconomy(event);
     this.handleGiveawayChat(event);
     if (this.settings.avatars.enabled) this.trackAvatar(event);
+    if (this.settings.expedition.enabled) this.trackExpedition(event);
 
     const loopCmd = parseLoopChatCommand(event);
     if (loopCmd) {
@@ -1611,6 +1732,12 @@ export class Room {
 
   /** Bits, subs, presentes, pontos de canal e raids viram golpes especiais. */
   handleSupport(e: SupportEvent) {
+    // Expedição do Chat: apoio vira Fúria (convive com qualquer minigame)
+    if (this.settings.expedition.enabled) {
+      const sec = this.expedition.support(e, Date.now());
+      if (sec > 0 && !this.activeGame() && this.settings.expedition.announce !== 'off')
+        this.say(`🔥 ${e.user?.name ?? 'Alguém'} deu Fúria para a expedição: dano x2 por ${sec >= 60 ? `${Math.round(sec / 60)} min` : `${sec} s`}!`);
+    }
     // moedas de bônus para quem apoiou
     if (this.settings.economy.enabled && e.user) {
       const eco = this.settings.economy;
@@ -1820,6 +1947,7 @@ export class Room {
     this.pollChatters(now);
     this.tickEconomy(now);
     this.tickGiveaway(now);
+    this.tickExpedition(now);
     if (this.challenge.status !== 'idle') {
       this.challenge.update(now);
       if (this.challenge.status !== this.challengeStatus) this.afterChallengeUpdate();
@@ -1911,6 +2039,12 @@ export class Room {
       this.chattersAt = 0;
       if (!this.settings.avatars.lurkers || this.settings.avatars.who !== 'all') this.avatars.syncChatters([], 'twitch', this.settings.avatars, Date.now());
       this.broadcast({ type: 'avatars', list: this.avatarList() });
+    }
+    if (patch && typeof patch === 'object' && 'expedition' in patch) {
+      this.expReal.config = this.settings.expedition;
+      if (this.expSim) this.expSim.config = this.settings.expedition;
+      this.chattersAt = 0;
+      this.broadcastExpedition();
     }
     if (patch && typeof patch === 'object' && 'fishing' in patch) {
       // posição, fundo e ranking mudam na hora no OBS
@@ -2083,6 +2217,7 @@ export class Room {
     if (pen) this.send(ws, { type: 'penalty', state: pen });
     if (this.settings.fishing.enabled) this.send(ws, { type: 'fishing', state: this.fishing.snapshot(Date.now(), this.fishingPaused) });
     this.send(ws, { type: 'loop', state: this.loopSnapshot() });
+    if (this.settings.expedition.enabled) this.send(ws, { type: 'expedition', state: this.expeditionSnapshot() });
   }
 
   currentSnapshot(): BossSnapshot | null {

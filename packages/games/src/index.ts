@@ -18,3 +18,4 @@ export * from './challenge.ts';
 export * from './avatars.ts';
 export * from './economy.ts';
 export * from './giveaway.ts';
+export * from './expedition.ts';

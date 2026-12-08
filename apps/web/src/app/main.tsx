@@ -29,6 +29,7 @@ import { TermoPage } from './pages/TermoPage.tsx';
 import { ChallengePage } from './pages/ChallengePage.tsx';
 import { OnboardingPage } from './pages/Onboarding.tsx';
 import { AvatarsPage } from './pages/AvatarsPage.tsx';
+import { ExpeditionPage } from './pages/ExpeditionPage.tsx';
 import { ShopPage } from './pages/ShopPage.tsx';
 import { GiveawayPage } from './pages/GiveawayPage.tsx';
 import { PublicShopPage } from './pages/PublicShop.tsx';
@@ -72,6 +73,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="comecar" element={<OnboardingPage />} />
           <Route path="jogos/avatars" element={<AvatarsPage />} />
           <Route path="avatares" element={<AvatarsPage />} />
+          <Route path="jogos/expedition" element={<ExpeditionPage />} />
+          <Route path="jogos/expedicao" element={<ExpeditionPage />} />
+          <Route path="expedicao" element={<ExpeditionPage />} />
           <Route path="jogos/shop" element={<ShopPage />} />
           <Route path="jogos/giveaway" element={<GiveawayPage />} />
           <Route path="sorteio" element={<GiveawayPage />} />

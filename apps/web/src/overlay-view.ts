@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, DUEL_SCENES, RACE_TRACKS, ROYALE_FLAG, ROYALE_REGIONS, ROYALE_REGION_IDS, ROYALE_WEAPONS, type RoyaleSnapshot, type KiteSnapshot, type PenaltySnapshot, type FishingSnapshot, type LoopSnapshot, type DefenseSnapshot, type TermoSnapshot, type ChallengeSnapshot, type AvatarInfo, type AvatarAction, type GiveawaySnapshot, type DuelSnapshot, type BossSnapshot, type LayoutSettings, type LeaderboardEntry, type RaceSnapshot, type RoomSettings } from '@clipei/shared';
+import { DEFAULT_SETTINGS, DUEL_SCENES, RACE_TRACKS, ROYALE_FLAG, ROYALE_REGIONS, ROYALE_REGION_IDS, ROYALE_WEAPONS, type RoyaleSnapshot, type KiteSnapshot, type PenaltySnapshot, type FishingSnapshot, type LoopSnapshot, type DefenseSnapshot, type TermoSnapshot, type ChallengeSnapshot, type AvatarInfo, type AvatarAction, type GiveawaySnapshot, type ExpeditionSnapshot, type DuelSnapshot, type BossSnapshot, type LayoutSettings, type LeaderboardEntry, type RaceSnapshot, type RoomSettings } from '@clipei/shared';
 import { Arena } from './arena/arena.ts';
 import { Sfx } from './arena/sfx.ts';
 import { RaceArena } from './race/race-arena.ts';
@@ -12,6 +12,7 @@ import { DefenseView } from './defense/defense-view.ts';
 import { TermoView } from './termo/termo-view.ts';
 import { ChallengeView } from './challenge/challenge-view.ts';
 import { AvatarLayer } from './avatars/avatar-layer.ts';
+import { ExpeditionStrip } from './expedition/expedition-strip.ts';
 import { GiveawayView } from './giveaway/giveaway-view.ts';
 
 /**
@@ -41,6 +42,7 @@ export function mountOverlay(stage: HTMLElement, opts: OverlayOptions = {}) {
 
   stage.innerHTML = /* html */ `
     <canvas class="avatar-layer" id="avatar-layer" hidden></canvas>
+    <canvas class="expedition-strip" id="exp-strip" hidden></canvas>
     <section class="zone is-hidden" id="zone">
       <canvas class="arena-canvas" id="arena"></canvas>
       <ol class="rank" id="rank" aria-label="Top dano"></ol>
@@ -312,6 +314,8 @@ export function mountOverlay(stage: HTMLElement, opts: OverlayOptions = {}) {
   // Avatares do Chat: "tem minigame na tela" = alguma zona de jogo visível
   const giveawayView = new GiveawayView($('gw-corner'), $('gw-center'), sfx, () => confetti($('gw-confetti')));
   const avatarLayer = new AvatarLayer($('avatar-layer') as HTMLCanvasElement, () => !!stage.querySelector('.zone:not(.is-hidden), .bossbar:not(.is-hidden)'));
+  // Expedição do Chat: faixa idle (some enquanto um minigame estiver na tela, se o streamer quiser)
+  const expStrip = new ExpeditionStrip($('exp-strip') as HTMLCanvasElement, sfx, () => !!stage.querySelector('.zone:not(.is-hidden), .bossbar:not(.is-hidden)'));
   const loopTeaser = new LoopTeaser($('loop-next'));
   const defView = new DefenseView(els.defZone, sfx, {
     onShow: () => {
@@ -1252,6 +1256,7 @@ export function mountOverlay(stage: HTMLElement, opts: OverlayOptions = {}) {
     renderChallenge: (s: ChallengeSnapshot) => chView.setState(s),
     renderAvatars: (list: AvatarInfo[]) => avatarLayer.setList(list),
     renderGiveaway: (s: GiveawaySnapshot) => giveawayView.setState(s),
+    renderExpedition: (s: ExpeditionSnapshot) => expStrip.setState(s),
     avatar: (a: AvatarInfo, text?: string, action?: AvatarAction) => avatarLayer.onAvatar(a, text, action),
     setOnline(online: boolean) {
       els.conn.hidden = online || !state;
@@ -1259,6 +1264,11 @@ export function mountOverlay(stage: HTMLElement, opts: OverlayOptions = {}) {
     setSettings(settings: RoomSettings) {
       sfx.setVolume(settings.volume / 100);
       avatarLayer.setConfig(settings.avatars ?? DEFAULT_SETTINGS.avatars);
+      const exp = settings.expedition ?? DEFAULT_SETTINGS.expedition;
+      expStrip.setConfig(exp);
+      // Avatares e Expedição embaixo: os avatares andam em cima da faixa
+      const av = $('avatar-layer') as HTMLCanvasElement;
+      if (exp.enabled && exp.position === 'bottom') av.style.bottom = `${(settings.avatars?.bottom ?? 0) + exp.offset + expStrip.bandHeight}px`;
       applyLayout(settings.layout ?? DEFAULT_SETTINGS.layout);
     },
     incoming(at: number | null, serverNow = Date.now()) {

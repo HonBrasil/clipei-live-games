@@ -3517,3 +3517,134 @@ select.input {
     animation: none;
   }
 }
+
+/* ─── Expedição do Chat ─────────────────────────────────── */
+.exp-hero-scene {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 18px 18px 10px;
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, rgba(18, 40, 26, 0.2), rgba(18, 40, 26, 0.75));
+  border-bottom: 4px solid #3f7d3a;
+  image-rendering: pixelated;
+}
+.exp-hero-scene canvas {
+  image-rendering: pixelated;
+}
+.exp-vs {
+  align-self: center;
+  font-size: 20px;
+  opacity: 0.7;
+  margin: 0 4px;
+}
+.exp-monster {
+  image-rendering: pixelated;
+  animation: exp-bob 1.6s ease-in-out infinite;
+}
+@keyframes exp-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+.exp-kpis .kpi .btn {
+  margin-top: 6px;
+  align-self: flex-start;
+}
+.exp-note {
+  margin: -6px 0 16px;
+  font-size: 14px;
+}
+.exp-lv {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.exp-lv b {
+  min-width: 26px;
+}
+.exp-xp {
+  width: 70px;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.exp-xp i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffc83d, #ff9f1c);
+}
+.exp-table td {
+  vertical-align: middle;
+}
+.exp-hall {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.exp-hall li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: rgba(255, 200, 61, 0.06);
+  border: 1px solid rgba(255, 200, 61, 0.22);
+}
+.exp-hall li b {
+  text-transform: capitalize;
+}
+.exp-hall li span {
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.exp-classes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+.exp-class {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+}
+.exp-class span {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.exp-class small {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.exp-class kbd {
+  align-self: flex-start;
+  font-size: 12px;
+}
+.g-exp {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  .exp-hero-scene {
+    justify-content: center;
+  }
+  .exp-xp {
+    width: 44px;
+  }
+}
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.exp-below {
+  margin-top: 20px;
+}

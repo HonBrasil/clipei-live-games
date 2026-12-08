@@ -542,6 +542,7 @@ function roomFor(ch: StoredChannel): Room {
     room.termoSave = { get: () => store.getTermo(ch.id), set: (t) => store.saveTermo(ch.id, t) };
     room.avatarSave = { get: () => store.getAvatars(ch.id), set: (a) => store.saveAvatars(ch.id, a) };
     // espectadores do chat simulado não são salvos
+    room.expeditionSave = { get: () => store.getExpedition(ch.id), set: (e) => store.saveExpedition(ch.id, e) };
     room.walletSave = { get: () => store.getWallets(ch.id), set: (w) => store.saveWallets(ch.id, Object.fromEntries(Object.entries(w).filter(([k]) => !k.startsWith('simulator:')))) };
     room.shopUrl = `${config.webUrl}/loja/${encodeURIComponent((ch.login || ch.kick?.slug || '').toLowerCase())}`;
     room.avatarBots = () => [store.getBot()?.login, store.getKickBot()?.name].filter((n): n is string => !!n).map((n) => n.toLowerCase());
@@ -839,6 +840,7 @@ async function saveLiveFinal() {
   for (const room of rooms.all()) {
     if (room.demo || !liveOwned.has(room.channelId)) continue;
     room.saveWalletsNow();
+    room.saveExpeditionNow();
     if (room.persistable()) {
       const job = writeLive(room, true);
       if (job) jobs.push(job);
@@ -1560,6 +1562,22 @@ for (const [path, fn] of [
 }
 
 app.post<{ Body: { key?: string } }>('/api/giveaway/remove', async (req) => ({ ok: currentRoom(req).giveaway.remove(String(req.body?.key ?? '')) }));
+
+// ─── Expedição do Chat ─────────────────────────────────────
+
+app.get('/api/expedition', async (req) => currentRoom(req).expeditionOverview());
+
+app.post<{ Body: { paused?: boolean } }>('/api/expedition/pause', async (req) => {
+  const room = currentRoom(req);
+  room.setExpeditionPaused(req.body?.paused !== false);
+  return { ok: true };
+});
+
+app.post<{ Body: { scope?: string } }>('/api/expedition/reset', async (req) => {
+  const room = currentRoom(req);
+  room.resetExpedition(req.body?.scope === 'all' ? 'all' : 'season');
+  return { ok: true };
+});
 
 // ─── Moedas e Loja ─────────────────────────────────────────
 

@@ -42,6 +42,7 @@ const GAME_OF: Partial<Record<ServerMessage['type'], RouteGameId>> = {
   giveaway: 'giveaway',
   fishing: 'fishing',
   avatars: 'avatars',
+  expedition: 'expedition',
 };
 
 function allowed(type: ServerMessage['type']) {
@@ -89,6 +90,7 @@ const room = connectRoom(
     if (msg.type === 'challenge') view.renderChallenge(msg.state);
     if (msg.type === 'avatars') view.renderAvatars(msg.list);
     if (msg.type === 'giveaway') view.renderGiveaway(msg.state);
+    if (msg.type === 'expedition') view.renderExpedition(msg.state);
     if (msg.type === 'avatar') view.avatar(msg.a, msg.text, msg.action);
     if (msg.type === 'settings') onSettings(msg.settings);
     if (msg.type === 'incoming') view.incoming(msg.at, msg.serverNow);

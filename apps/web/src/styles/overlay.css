@@ -2435,6 +2435,16 @@ body.overlay-body {
   image-rendering: pixelated;
 }
 
+/* ─── Expedição do Chat ───────────────────────────────────── */
+.expedition-strip {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  width: 1920px;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
 /* ─── Sorteio do Chat ─────────────────────────────────────── */
 .gw-confetti {
   z-index: 21;

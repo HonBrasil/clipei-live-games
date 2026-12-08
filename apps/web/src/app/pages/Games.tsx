@@ -106,6 +106,13 @@ export function Games() {
                       <AvatarSprite key={k} seedKey={`catalog:${k}`} scale={3} frame={i % 2 ? 'walk1' : 'idle'} flip={i === 3} />
                     ))}
                   </span>
+                ) : g.id === 'expedition' ? (
+                  <span className="g-av g-exp" aria-hidden="true">
+                    <AvatarSprite seedKey="catalog:exp1" cls="cavaleiro" eq={{ hand: 'espada' }} scale={3} />
+                    <AvatarSprite seedKey="catalog:exp2" cls="mago" scale={3} frame="walk1" />
+                    <AvatarSprite seedKey="catalog:exp3" cls="ninja" scale={3} />
+                    <span className="g-duel">⚔️</span>
+                  </span>
                 ) : g.id === 'fishing' ? (
                   <span className="g-duel" aria-hidden="true">
                     🎣<i>·</i>🐟<i>·</i>🏆

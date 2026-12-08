@@ -503,6 +503,7 @@ export const ROUTE_GAMES = [
   { id: 'giveaway', name: 'Sorteio do Chat' },
   { id: 'fishing', name: 'Pescaria' },
   { id: 'avatars', name: 'Avatares do Chat' },
+  { id: 'expedition', name: 'Expedição do Chat' },
 ] as const;
 export type RouteGameId = (typeof ROUTE_GAMES)[number]['id'];
 
@@ -540,6 +541,8 @@ export interface RoomSettings {
   avatars: AvatarsConfig;
   /** Moedas do canal e loja de itens para os avatares. */
   economy: EconomyConfig;
+  /** Expedição do Chat: RPG idle numa faixa da tela, com progresso salvo entre lives. */
+  expedition: ExpeditionConfig;
   /** Sorteio do Chat: padrões do formulário e histórico. */
   giveaway: GiveawayConfig;
   fishing: FishingConfig;
@@ -645,6 +648,199 @@ export function normalizeAvatarsConfig(p: Partial<AvatarsConfig> | undefined): A
     classes: classes.length ? classes : (ids as AvatarClassId[]),
     blocked,
   };
+}
+
+// ─── Expedição do Chat (RPG idle) ──────────────────────────
+
+/** Classes da Expedição: cada uma ajuda o grupo de um jeito. */
+export const EXPEDITION_CLASSES = [
+  { id: 'guerreiro', name: 'Guerreiro', emoji: '🛡️', perk: '+40% de dano nos chefes', aliases: ['guerreira', 'cavaleiro', 'cavaleira', 'tank'] },
+  { id: 'mago', name: 'Mago', emoji: '🔮', perk: '25% de chance de crítico (dano x3)', aliases: ['maga', 'bruxo', 'bruxa', 'feiticeiro', 'feiticeira'] },
+  { id: 'arqueiro', name: 'Arqueiro', emoji: '🏹', perk: '+20% de dano sempre', aliases: ['arqueira', 'cacador', 'cacadora'] },
+  { id: 'clerigo', name: 'Clérigo', emoji: '✨', perk: '+5% de XP para o grupo todo (até 6 clérigos)', aliases: ['clériga', 'clerigo', 'cleriga', 'curandeiro', 'curandeira', 'healer'] },
+  { id: 'ladino', name: 'Ladino', emoji: '🗡️', perk: '+60% de moedas e baús', aliases: ['ladina', 'ladrao', 'ladra', 'ninja', 'assassino'] },
+] as const;
+export type ExpeditionClassId = (typeof EXPEDITION_CLASSES)[number]['id'];
+
+/** "!classe maga" → 'mago'. */
+export function findExpeditionClass(word: string): ExpeditionClassId | null {
+  const w = fold(word.trim()).replace(/s$/, '');
+  if (!w) return null;
+  for (const c of EXPEDITION_CLASSES)
+    if (fold(c.id) === w || fold(c.name) === w || (c.aliases as readonly string[]).some((a) => fold(a).replace(/s$/, '') === w)) return c.id;
+  return null;
+}
+
+/** Regiões: mudam a cada 10 andares (o visual fica no overlay). */
+export const EXPEDITION_BIOMES = [
+  { id: 'floresta', name: 'Floresta', suffix: 'do bosque' },
+  { id: 'caverna', name: 'Cavernas', suffix: 'das cavernas' },
+  { id: 'deserto', name: 'Deserto', suffix: 'do deserto' },
+  { id: 'gelo', name: 'Montanha gelada', suffix: 'de gelo' },
+  { id: 'vulcao', name: 'Vulcão', suffix: 'de lava' },
+  { id: 'castelo', name: 'Castelo sombrio', suffix: 'sombrio' },
+] as const;
+export type ExpeditionBiomeId = (typeof EXPEDITION_BIOMES)[number]['id'];
+
+/** Monstros comuns (o visual é pixel art original no overlay). */
+export const EXPEDITION_MONSTERS = [
+  { id: 'gosma', name: 'Gosminha' },
+  { id: 'morcego', name: 'Morcego' },
+  { id: 'cogumelo', name: 'Cogumelo bravo' },
+  { id: 'lobo', name: 'Lobo' },
+  { id: 'esqueleto', name: 'Esqueleto' },
+  { id: 'olho', name: 'Olho voador' },
+] as const;
+export type ExpeditionMonsterId = (typeof EXPEDITION_MONSTERS)[number]['id'];
+
+export const EXPEDITION_FLOORS_PER_BIOME = 10;
+export function expeditionBiome(floor: number) {
+  return EXPEDITION_BIOMES[Math.floor((Math.max(1, floor) - 1) / EXPEDITION_FLOORS_PER_BIOME) % EXPEDITION_BIOMES.length];
+}
+
+export interface ExpeditionConfig {
+  enabled: boolean;
+  /** Faixa em cima ou embaixo da tela. */
+  position: 'bottom' | 'top';
+  /** Altura da faixa. */
+  size: 'sm' | 'md' | 'lg';
+  /** Distância da borda (px em 1080p). */
+  offset: number;
+  /** Heróis desenhados ao mesmo tempo (os outros contam no grupo igual). */
+  maxHeroes: number;
+  /** Ritmo de XP. */
+  pace: 'slow' | 'normal' | 'fast';
+  /** Tempo assistindo que vale XP por pessoa a cada dia (anti-farm). */
+  dailyHours: number;
+  /** Só avança com a live no ar. */
+  onlyLive: boolean;
+  /** Ao voltar, o grupo conta o que conquistou enquanto a live estava fora (mais devagar). */
+  offline: boolean;
+  /** Moedas da loja por monstro derrotado, para cada herói presente (chefe vale 10x). 0 = sem moedas. */
+  coinsPerKill: number;
+  /** Fúria (dano x2): segundos a cada 100 bits/Kicks. */
+  furyPer100Bits: number;
+  /** Fúria: segundos por sub ou presente. */
+  furyPerSub: number;
+  /** O que o bot anuncia no chat. */
+  announce: 'all' | 'bosses' | 'off';
+  /** Esconde a faixa enquanto um minigame estiver na tela (a expedição continua). */
+  hideDuringGames: boolean;
+  /** Temporada nova todo mês: andar volta ao 1 e o ranking zera (níveis ficam). */
+  seasons: boolean;
+}
+
+export function normalizeExpeditionConfig(p: Partial<ExpeditionConfig> | undefined): ExpeditionConfig {
+  const n = (v: unknown, min: number, max: number, def: number) => {
+    const x = Math.round(Number(v));
+    return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : def;
+  };
+  return {
+    enabled: p?.enabled === true,
+    position: p?.position === 'top' ? 'top' : 'bottom',
+    size: p?.size === 'sm' || p?.size === 'lg' ? p.size : 'md',
+    offset: n(p?.offset, 0, 600, 0),
+    maxHeroes: n(p?.maxHeroes, 4, 30, 14),
+    pace: p?.pace === 'slow' || p?.pace === 'fast' ? p.pace : 'normal',
+    dailyHours: n(p?.dailyHours, 1, 24, 6),
+    onlyLive: p?.onlyLive !== false,
+    offline: p?.offline !== false,
+    coinsPerKill: n(p?.coinsPerKill, 0, 1000, 1),
+    furyPer100Bits: n(p?.furyPer100Bits, 0, 3600, 30),
+    furyPerSub: n(p?.furyPerSub, 0, 3600, 60),
+    announce: p?.announce === 'bosses' || p?.announce === 'off' ? p.announce : 'all',
+    hideDuringGames: p?.hideDuringGames !== false,
+    seasons: p?.seasons !== false,
+  };
+}
+
+/** Herói como aparece na faixa. */
+export interface ExpeditionHeroView {
+  key: string;
+  name: string;
+  platform: Platform;
+  lv: number;
+  cls: ExpeditionClassId | null;
+  /** falou no chat nos últimos minutos (bônus de dano) */
+  active: boolean;
+  sub: boolean;
+  /** visual dos Avatares do Chat (classe escolhida e variante do !trocar) */
+  look: AvatarClassId | null;
+  variant: number;
+  eq?: AvatarEquip;
+}
+
+export type ExpeditionEventKind = 'kill' | 'boss' | 'boss-win' | 'boss-fail' | 'levelup' | 'skill' | 'crit' | 'fury' | 'offline' | 'season' | 'record' | 'join';
+
+export interface ExpeditionEvent {
+  id: number;
+  kind: ExpeditionEventKind;
+  key?: string;
+  name?: string;
+  /** dano, nível, andares, segundos… */
+  value?: number;
+  text?: string;
+}
+
+export interface ExpeditionEnemy {
+  /** muda a cada monstro novo */
+  id: number;
+  name: string;
+  monster: ExpeditionMonsterId | null;
+  /** chefe usa o visual dos bosses */
+  skin: BossSkinId | null;
+  hp: number;
+  maxHp: number;
+  /** chefe: até quando dá para vencer (ms do servidor) */
+  endsAt: number | null;
+}
+
+export interface ExpeditionSnapshot {
+  enabled: boolean;
+  /** avançando agora (live no ar, não pausado) */
+  running: boolean;
+  /** pausado por um moderador/streamer */
+  paused: boolean;
+  floor: number;
+  /** monstro atual dentro do andar (1..waves) */
+  wave: number;
+  waves: number;
+  biome: ExpeditionBiomeId;
+  best: number;
+  season: string;
+  kills: number;
+  enemy: ExpeditionEnemy | null;
+  /** depois de perder para um chefe: quando tenta de novo */
+  retryAt: number | null;
+  heroes: ExpeditionHeroView[];
+  /** pessoas no grupo agora (inclusive as que não aparecem na faixa) */
+  party: number;
+  /** dano por segundo do grupo */
+  dps: number;
+  fury: { until: number; mult: number } | null;
+  events: ExpeditionEvent[];
+  top: { name: string; lv: number; cls: ExpeditionClassId | null; kills: number }[];
+  serverNow: number;
+}
+
+export interface ExpeditionHeroRow {
+  key: string;
+  name: string;
+  platform: string;
+  lv: number;
+  xp: number;
+  next: number;
+  cls: ExpeditionClassId | null;
+  kills: number;
+  seasonXp: number;
+  lastAt: number;
+}
+
+export interface ExpeditionOverview {
+  state: ExpeditionSnapshot;
+  heroes: ExpeditionHeroRow[];
+  totalHeroes: number;
+  hall: { season: string; best: number; kills: number; mvp: string | null }[];
 }
 
 // ─── Sorteio do Chat ───────────────────────────────────────
@@ -1010,6 +1206,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   challenge: normalizeChallengeConfig(undefined),
   avatars: normalizeAvatarsConfig(undefined),
   economy: normalizeEconomyConfig(undefined),
+  expedition: normalizeExpeditionConfig(undefined),
   giveaway: normalizeGiveawayConfig(undefined),
   fishing: { enabled: false, cooldownSec: 60, corner: 'bl', announce: 'epico', hint: true, scene: 'transparent', rankPos: 'lake', rankTop: 3 },
   onboarding: { obsOkAt: null, testOkAt: null, dismissed: false },
@@ -1087,6 +1284,7 @@ export function mergeSettings(base: RoomSettings, patch: unknown): RoomSettings 
     avatars: normalizeAvatarsConfig({ ...(base.avatars ?? {}), ...((p.avatars ?? {}) as Partial<AvatarsConfig>) }),
     giveaway: normalizeGiveawayConfig({ ...(base.giveaway ?? {}), ...((p.giveaway ?? {}) as Partial<GiveawayConfig>) }),
     economy: normalizeEconomyConfig({ ...(base.economy ?? {}), ...((p.economy ?? {}) as Partial<EconomyConfig>) }, base.economy),
+    expedition: normalizeExpeditionConfig({ ...(base.expedition ?? {}), ...((p.expedition ?? {}) as Partial<ExpeditionConfig>) }),
     termo: normalizeTermoConfig({ ...(base.termo ?? {}), ...((p.termo ?? {}) as Partial<TermoConfig>) }),
     defense: normalizeDefenseConfig({ ...(base.defense ?? {}), ...((p.defense ?? {}) as Partial<DefenseConfig>) }),
     loop: normalizeLoopConfig({ ...(base.loop ?? {}), ...((p.loop ?? {}) as Partial<LoopConfig>) }),
@@ -1142,6 +1340,7 @@ export type ServerMessage =
   | { type: 'avatars'; list: AvatarInfo[] }
   | { type: 'avatar'; a: AvatarInfo; text?: string; action?: AvatarAction }
   | { type: 'giveaway'; state: GiveawaySnapshot }
+  | { type: 'expedition'; state: ExpeditionSnapshot }
   /** "Testar no OBS": a fonte mostra um aviso e responde com obs-pong. */
   | { type: 'obs-test'; id: string }
   /** Clip da vitória criado (painel mostra o link). */
@@ -1245,7 +1444,7 @@ export interface SimulatorStatus {
 
 // ─── Catálogo da plataforma ─────────────────────────────────
 
-export type GameId = 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | 'fishing' | 'avatars' | 'shop' | 'giveaway' | 'quiz' | 'teams' | 'missions';
+export type GameId = 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | 'fishing' | 'avatars' | 'expedition' | 'shop' | 'giveaway' | 'quiz' | 'teams' | 'missions';
 
 export interface GameInfo {
   id: GameId;
@@ -1337,6 +1536,14 @@ export const GAMES: GameInfo[] = [
     description: 'Quem fala no chat vira um personagem de pixel art que anda na base da tela, com o nome em cima e a fala num balão. Pula, dança e troca de visual por comando.',
     status: 'active',
     commands: ['!pular', '!dançar', '!avatar mago', '!trocar'],
+  },
+  {
+    id: 'expedition',
+    name: 'Expedição do Chat',
+    tagline: 'RPG idle que roda a live inteira',
+    description: 'O chat vira uma guilda de heróis que atravessa andares numa faixa discreta da tela. Quem assiste sobe de nível sozinho, quem conversa bate mais forte e os apoios viram Fúria. O progresso fica salvo de uma live para outra.',
+    status: 'active',
+    commands: ['!classe mago', '!skill', '!heroi', '!expedicao'],
   },
   {
     id: 'giveaway',
