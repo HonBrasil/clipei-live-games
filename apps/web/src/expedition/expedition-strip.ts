@@ -43,11 +43,65 @@ interface HeroEnt {
   alpha: number;
   leaving: boolean;
   atkT: number;
-  lunge: number;
   hop: number;
   vy: number;
   frameT: number;
   glow: number;
+  /** investida do guerreiro até o monstro */
+  dash: { t: number; dur: number; hit: boolean; dmg: number } | null;
+  /** deslocamento extra de desenho (investida) */
+  ox: number;
+  oy: number;
+  /** empurrão (levou golpe) */
+  kb: number;
+  /** pisca vermelho quando apanha */
+  hurt: number;
+  /** pose de conjurar / disparar */
+  cast: number;
+  /** última onda de choque do chefe que já atingiu este herói */
+  wave: number;
+}
+
+type ProjKind = 'arrow' | 'orb' | 'dagger' | 'wave' | 'holy' | 'comet' | 'enemy';
+
+interface Proj {
+  kind: ProjKind;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  t: number;
+  dur: number;
+  /** altura do arco (negativo = sobe) */
+  arc: number;
+  dmg: number;
+  crit: boolean;
+  color: string;
+  /** projétil do monstro: herói que vai levar */
+  target?: string;
+}
+
+interface Ring {
+  x: number;
+  y: number;
+  r0: number;
+  r1: number;
+  t: number;
+  dur: number;
+  color: string;
+  /** elipse no chão (onda de choque) */
+  flat: boolean;
+  width: number;
+}
+
+interface Slash {
+  x: number;
+  y: number;
+  r: number;
+  t: number;
+  dur: number;
+  color: string;
+  big: boolean;
 }
 
 interface EnemyEnt {
@@ -64,6 +118,14 @@ interface EnemyEnt {
   flash: number;
   shake: number;
   t: number;
+  /** contra-ataque: espera, preparação e bote */
+  atkT: number;
+  wind: number;
+  lungeT: number;
+  /** recuo ao levar golpe */
+  kx: number;
+  /** alterna golpe no chão e bola de energia (chefe) */
+  combo: number;
 }
 
 interface Float {
@@ -121,6 +183,14 @@ export class ExpeditionStrip {
   private fade = 1;
   private hudCycle = 0;
   private lastLevelFloat = 0;
+  private projs: Proj[] = [];
+  private rings: Ring[] = [];
+  private slashes: Slash[] = [];
+  private shake = 0;
+  private waveId = 0;
+  private waveX: number | null = null;
+  private lastHitSfx = 0;
+  private tintCache = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
 
   // medidas (mudam com o tamanho)
   private px = 3;
@@ -228,7 +298,26 @@ export class ExpeditionStrip {
       let e = this.heroes.get(info.key);
       const key = this.spriteKey(info);
       if (!e) {
-        e = { info, sprite: this.makeSprite(info), spriteKey: key, x: first ? right : -40, alpha: first ? 1 : 0, leaving: false, atkT: rand(0.2, 1.4), lunge: 0, hop: 0, vy: 0, frameT: Math.random(), glow: 0 };
+        e = {
+          info,
+          sprite: this.makeSprite(info),
+          spriteKey: key,
+          x: first ? right : -40,
+          alpha: first ? 1 : 0,
+          leaving: false,
+          atkT: rand(0.2, 1.6),
+          hop: 0,
+          vy: 0,
+          frameT: Math.random(),
+          glow: 0,
+          dash: null,
+          ox: 0,
+          oy: 0,
+          kb: 0,
+          hurt: 0,
+          cast: 0,
+          wave: 0,
+        };
         this.heroes.set(info.key, e);
       } else {
         if (e.info.lv < info.lv) e.glow = 1;
@@ -263,8 +352,6 @@ export class ExpeditionStrip {
       return;
     }
     if (this.enemy && this.enemy.id === en.id) {
-      const dmg = this.enemy.hpTarget - en.hp;
-      if (dmg > 0 && !first) this.damageNumber(dmg, false);
       this.enemy.hpTarget = en.hp;
       this.enemy.endsAt = en.endsAt;
       return;
@@ -284,6 +371,11 @@ export class ExpeditionStrip {
       flash: 0,
       shake: 0,
       t: 0,
+      atkT: rand(1.8, 3),
+      wind: 0,
+      lungeT: 0,
+      kx: 0,
+      combo: 0,
     };
     if (!first) this.walkUntil = performance.now() + 900;
   }
@@ -315,15 +407,6 @@ export class ExpeditionStrip {
     return { cx: e.x, cy: this.groundY - (sp.height * sc) / 2 - (e.monster && FLYING.has(e.monster) ? 14 * this.k : 0), w: sp.width * sc, h: sp.height * sc };
   }
 
-  private damageNumber(dmg: number, big: boolean, color = '#ffffff') {
-    const e = this.enemy;
-    if (!e) return;
-    const { cx, cy, h } = this.enemyCenter(e);
-    this.floats.push({ x: cx + rand(-30, 30) * this.k, y: cy - h * 0.2, vy: 70 * this.k, text: compact(dmg), color, size: (big ? 34 : 18) * this.k, life: 0, max: big ? 1.4 : 0.8 });
-    e.flash = Math.max(e.flash, big ? 0.2 : 0.08);
-    if (big) e.shake = 0.35;
-  }
-
   // ─── eventos ────────────────────────────────────────────
 
   private banner(text: string, color: string, dur = 2.6, sub?: string) {
@@ -348,12 +431,11 @@ export class ExpeditionStrip {
       }
       case 'skill': {
         if (hero) {
-          hero.lunge = 1.4;
           hero.glow = 1;
+          hero.cast = 0.5;
+          hero.vy = -620;
         }
-        this.damageNumber(e.value ?? 0, true, '#ffb347');
-        this.slash(true);
-        this.sfx.play('crit');
+        this.skillComet(hero, e.value ?? 0);
         if (e.name) this.floats.push({ x: hero?.x ?? W / 2, y: this.groundY - SPRITE_H * this.px - 34 * this.k, vy: 30 * this.k, text: `${e.name.slice(0, 14)}: SKILL!`, color: '#ffb347', size: 14 * this.k, life: 0, max: 1.5 });
         return;
       }
@@ -389,19 +471,267 @@ export class ExpeditionStrip {
     }
   }
 
-  private slash(big = false) {
-    const e = this.enemy;
-    if (!e) return;
-    const { cx, cy, w, h } = this.enemyCenter(e);
-    const n = big ? 16 : 4;
-    for (let i = 0; i < n; i++)
-      this.parts.push({ x: cx - w * 0.3 + rand(-8, 8), y: cy + rand(-h / 3, h / 3), vx: rand(-60, 160) * this.k, vy: rand(-140, 140) * this.k, life: 0, max: rand(0.15, 0.35), color: big ? '#ffb347' : '#ffffff', size: this.px, grav: 0 });
-  }
-
   private confetti() {
     const cols = ['#ff1f2d', '#ffc83d', '#4cc9f0', '#7dff6a', '#c77dff', '#ffffff'];
     for (let i = 0; i < 90; i++)
       this.parts.push({ x: rand(300, W - 200), y: this.bandY + this.up * -20, vx: rand(-120, 120), vy: this.up * -rand(200, 520) * this.k, life: 0, max: rand(1.2, 2.2), color: cols[i % cols.length], size: this.px * (Math.random() < 0.5 ? 1 : 2), grav: this.up * -600 * this.k });
+  }
+
+  // ─── combate ────────────────────────────────────────────
+
+  /** Dano aproximado de um golpe do herói (mesma conta do servidor, para os números baterem com a barra). */
+  private hitDamage(h: HeroEnt) {
+    const s = this.state;
+    let m = h.info.cls === 'arqueiro' ? 1.2 : h.info.cls === 'guerreiro' && this.enemy?.skin ? 1.4 : 1;
+    if (h.info.active) m *= 1.5;
+    if (s?.fury) m *= s.fury.mult;
+    return 2 * Math.pow(1.12, h.info.lv - 1) * m * 1.45;
+  }
+
+  private hand(h: HeroEnt) {
+    return { x: h.x + h.ox + 7 * this.k, y: this.groundY - SPRITE_H * this.px * 0.55 - h.hop - h.oy };
+  }
+
+  private aim(e: EnemyEnt) {
+    const { cx, cy, w, h } = this.enemyCenter(e);
+    return { x: cx - w * 0.22 + rand(-6, 6) * this.k, y: cy + rand(-h * 0.22, h * 0.18) };
+  }
+
+  private heroAttack(h: HeroEnt) {
+    const e = this.enemy;
+    if (!e) return;
+    const k = this.k;
+    const cls = h.info.cls;
+    const crit = cls === 'mago' && Math.random() < 0.25;
+    const dmg = this.hitDamage(h) * (crit ? 3 : 1);
+    // guerreiro (e às vezes quem não tem classe) corre até o monstro e golpeia
+    const dashing = [...this.heroes.values()].filter((x) => x.dash).length;
+    if ((cls === 'guerreiro' || (!cls && Math.random() < 0.3)) && dashing < 3) {
+      h.dash = { t: 0, dur: 0.8, hit: false, dmg };
+      return;
+    }
+    const from = this.hand(h);
+    const to = this.aim(e);
+    h.ox = 9 * k; // passo à frente no disparo
+    const dist = Math.max(60, to.x - from.x);
+    const shoot = (kind: ProjKind, speed: number, arc: number, color: string, delay = 0, part = 1) =>
+      this.projs.push({ kind, x0: from.x, y0: from.y, x1: to.x + rand(-8, 8) * k, y1: to.y + rand(-6, 6) * k, t: -delay, dur: clamp(dist / (speed * k), 0.16, 1.1), arc, dmg: dmg * part, crit, color });
+    if (cls === 'arqueiro') {
+      shoot('arrow', 1500, -dist * 0.12, '#e8e2da');
+      h.kb = -5 * k;
+    } else if (cls === 'mago') {
+      shoot('orb', 900, 0, crit ? '#ffd23f' : '#c77dff');
+      h.cast = 0.3;
+      h.vy = -160;
+    } else if (cls === 'ladino') {
+      shoot('dagger', 1300, -dist * 0.05, '#dfe7f2', 0, 0.5);
+      shoot('dagger', 1300, -dist * 0.08, '#dfe7f2', 0.09, 0.5);
+      h.kb = 4 * k;
+    } else if (cls === 'clerigo') {
+      shoot('holy', 800, -Math.min(dist * 0.06, 70 * k), '#ffe28a');
+      h.cast = 0.35;
+    } else {
+      shoot('wave', 1000, 0, '#ffffff');
+      h.kb = 6 * k;
+    }
+    this.projs.length > 70 && this.projs.splice(0, this.projs.length - 70);
+  }
+
+  private updateDash(h: HeroEnt, dt: number) {
+    const d = h.dash!;
+    const e = this.enemy;
+    d.t += dt;
+    const p = d.t / d.dur;
+    if (!e || p >= 1) {
+      h.dash = null;
+      return;
+    }
+    const { cx, w } = this.enemyCenter(e);
+    const front = cx - w * 0.45 - 14 * this.k - h.x;
+    if (p < 0.35) {
+      const q = p / 0.35;
+      h.ox = front * ease(q);
+      h.oy = Math.sin(q * Math.PI) * 26 * this.k;
+    } else if (p < 0.55) {
+      h.ox = front;
+      h.oy = 0;
+      if (!d.hit && p >= 0.4) {
+        d.hit = true;
+        const at = this.aim(e);
+        this.slashes.push({ x: cx - w * 0.2, y: at.y, r: 34 * this.k, t: 0, dur: 0.22, color: '#ffffff', big: false });
+        this.impact(at.x, at.y, d.dmg, false, '#ffffff', 'slash');
+      }
+    } else {
+      const q = (p - 0.55) / 0.45;
+      h.ox = front * (1 - ease(q));
+      h.oy = Math.sin(q * Math.PI) * 22 * this.k;
+    }
+  }
+
+  /** O golpe chegou no monstro. */
+  private impact(x: number, y: number, dmg: number, crit: boolean, color: string, kind: ProjKind | 'slash', big = false) {
+    const e = this.enemy;
+    const k = this.k;
+    if (e) {
+      e.flash = Math.max(e.flash, big ? 0.3 : 0.09);
+      e.kx = Math.min(e.kx + (big ? 30 : crit ? 12 : 5) * k, 36 * k);
+      if (big) e.shake = 0.4;
+    }
+    const n = big ? 40 : crit ? 14 : 7;
+    for (let i = 0; i < n; i++) {
+      const a = rand(-Math.PI * 0.8, Math.PI * 0.8);
+      const sp = rand(120, big ? 520 : 300) * k;
+      this.parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, max: rand(0.18, big ? 0.7 : 0.4), color: i % 3 === 0 ? '#ffffff' : color, size: this.px * (big && i % 4 === 0 ? 2 : 1), grav: 300 * k });
+    }
+    this.rings.push({ x, y, r0: 4 * k, r1: (big ? 90 : crit ? 34 : 20) * k, t: 0, dur: big ? 0.45 : 0.22, color, flat: false, width: big ? 4 : 2 });
+    if (big) {
+      this.rings.push({ x, y: this.groundY, r0: 10 * k, r1: 220 * k, t: 0, dur: 0.6, color, flat: true, width: 3 });
+      this.shake = Math.max(this.shake, 0.35);
+    }
+    if (kind === 'holy') {
+      // luz do clérigo: um brilho de cura em dois heróis
+      const hs = [...this.heroes.values()].filter((h) => !h.leaving);
+      for (let i = 0; i < 2 && hs.length; i++) {
+        const h = hs[Math.floor(Math.random() * hs.length)];
+        for (let j = 0; j < 4; j++) this.parts.push({ x: h.x + rand(-12, 12) * k, y: this.groundY - rand(10, SPRITE_H * this.px), vx: 0, vy: -rand(40, 90) * k, life: 0, max: 0.8, color: j % 2 ? '#7dff6a' : '#ffe28a', size: this.px, grav: 0 });
+      }
+    }
+    // número do golpe
+    if (big || crit || Math.random() < 0.55) {
+      this.floats.push({
+        x: x + rand(-14, 14) * k,
+        y: y - 10 * k,
+        vy: (big ? 60 : 80) * k,
+        text: crit ? `${compact(dmg)}!` : compact(dmg),
+        color: big ? '#ffb347' : crit ? '#ffd23f' : '#ffffff',
+        size: (big ? 36 : crit ? 22 : 15) * k,
+        life: 0,
+        max: big ? 1.5 : crit ? 0.9 : 0.65,
+      });
+    }
+    const now = performance.now();
+    if (big || now - this.lastHitSfx > 140) {
+      this.lastHitSfx = now;
+      this.sfx.play(big ? 'explode' : crit ? 'crit' : 'hit');
+    }
+  }
+
+  /** !skill: o herói pula e lança um cometa. */
+  private skillComet(h: HeroEnt | undefined, dmg: number) {
+    const e = this.enemy;
+    if (!e) return;
+    const from = h ? this.hand(h) : { x: W / 2, y: this.groundY - 120 * this.k };
+    const to = this.aim(e);
+    this.projs.push({ kind: 'comet', x0: from.x, y0: from.y - 20 * this.k, x1: to.x, y1: to.y, t: -0.18, dur: 0.75, arc: -110 * this.k, dmg, crit: true, color: '#ff9f1c' });
+    this.sfx.play('ult');
+  }
+
+  /** Contra-ataque do monstro e tudo que está voando. */
+  private updateCombat(dt: number, fighting: boolean) {
+    const k = this.k;
+    const e = this.enemy;
+    if (e && fighting) {
+      if (e.wind <= 0 && e.lungeT <= 0) {
+        e.atkT -= dt;
+        if (e.atkT <= 0) e.wind = e.skin ? 0.7 : 0.45;
+      } else if (e.wind > 0) {
+        e.wind -= dt;
+        if (e.wind <= 0) {
+          e.lungeT = 0.32;
+          e.atkT = e.skin ? rand(3.2, 4.6) : rand(2.6, 4.2);
+          this.enemyStrike(e);
+        }
+      } else e.lungeT = Math.max(0, e.lungeT - dt);
+    }
+    // onda de choque andando para a esquerda
+    if (this.waveX !== null) {
+      this.waveX -= dt * 900 * k;
+      if (this.waveX < 0) this.waveX = null;
+    }
+    // projéteis
+    for (const p of this.projs) {
+      p.t += dt;
+      if (p.t < 0) continue;
+      const q = clamp(p.t / p.dur, 0, 1);
+      const pos = this.projPos(p, q);
+      if ((p.kind === 'arrow' || p.kind === 'dagger') && Math.random() < 0.6)
+        this.parts.push({ x: pos.x, y: pos.y, vx: 0, vy: 0, life: 0, max: 0.15, color: 'rgba(255,255,255,0.6)', size: this.px, grav: 0 });
+      if (p.kind === 'orb' || p.kind === 'holy' || p.kind === 'comet' || p.kind === 'enemy') {
+        const n = p.kind === 'comet' ? 3 : 1;
+        for (let i = 0; i < n; i++)
+          this.parts.push({ x: pos.x + rand(-3, 3) * k, y: pos.y + rand(-3, 3) * k, vx: rand(-30, 30), vy: rand(-30, 30), life: 0, max: p.kind === 'comet' ? 0.45 : 0.25, color: Math.random() < 0.3 ? '#ffffff' : p.color, size: this.px * (p.kind === 'comet' ? 2 : 1), grav: 0 });
+      }
+      if (q >= 1) {
+        if (p.kind === 'enemy') this.hitHero(p.target, p.color, pos.x, pos.y);
+        else this.impact(pos.x, pos.y, p.dmg, p.crit, p.color, p.kind, p.kind === 'comet');
+      }
+    }
+    this.projs = this.projs.filter((p) => p.t < p.dur);
+    for (const r of this.rings) r.t += dt;
+    this.rings = this.rings.filter((r) => r.t < r.dur);
+    for (const sl of this.slashes) sl.t += dt;
+    this.slashes = this.slashes.filter((sl) => sl.t < sl.dur);
+  }
+
+  private projPos(p: Proj, q: number) {
+    return { x: p.x0 + (p.x1 - p.x0) * q, y: p.y0 + (p.y1 - p.y0) * q + p.arc * 4 * q * (1 - q) };
+  }
+
+  private frontHero() {
+    let best: HeroEnt | null = null;
+    for (const h of this.heroes.values()) if (!h.leaving && !h.dash && (!best || h.x > best.x)) best = h;
+    return best;
+  }
+
+  private hitHero(key: string | undefined, color: string, x: number, y: number) {
+    const h = key ? this.heroes.get(key) : null;
+    if (h) {
+      h.hurt = 0.45;
+      h.kb = -16 * this.k;
+      h.vy = -220;
+    }
+    for (let i = 0; i < 10; i++) this.parts.push({ x, y, vx: rand(-260, 40) * this.k, vy: rand(-220, 120) * this.k, life: 0, max: rand(0.2, 0.45), color: i % 3 ? color : '#ffffff', size: this.px, grav: 400 * this.k });
+    this.rings.push({ x, y, r0: 4 * this.k, r1: 26 * this.k, t: 0, dur: 0.25, color, flat: false, width: 2 });
+  }
+
+  /** O monstro ataca a guilda: bote no herói da frente; chefe alterna onda de choque e bola de energia. */
+  private enemyStrike(e: EnemyEnt) {
+    const k = this.k;
+    const front = this.frontHero();
+    if (!front) return;
+    const { cx, cy, w } = this.enemyCenter(e);
+    if (e.skin) {
+      e.combo += 1;
+      if (e.combo % 2 === 1) {
+        // pisão: onda de choque pelo chão
+        this.waveId += 1;
+        this.waveX = cx - w * 0.4;
+        this.rings.push({ x: cx - w * 0.3, y: this.groundY, r0: 10 * k, r1: 160 * k, t: 0, dur: 0.5, color: '#ff4d4d', flat: true, width: 4 });
+        for (let i = 0; i < 24; i++) this.parts.push({ x: cx - w * 0.3 + rand(-40, 40) * k, y: this.groundY, vx: rand(-260, 60) * k, vy: -rand(120, 360) * k, life: 0, max: rand(0.4, 0.8), color: i % 2 ? '#8a7a6a' : '#ffffff', size: this.px * (i % 5 === 0 ? 2 : 1), grav: 900 * k });
+        this.shake = Math.max(this.shake, 0.45);
+        this.sfx.play('slam');
+      } else {
+        // bolas de energia em três heróis
+        const hs = [...this.heroes.values()].filter((h) => !h.leaving).sort((a, b) => b.x - a.x).slice(0, 6);
+        hs.sort(() => Math.random() - 0.5);
+        hs.slice(0, 3).forEach((h, i) => {
+          const tx = h.x + h.ox;
+          const ty = this.groundY - SPRITE_H * this.px * 0.5;
+          this.projs.push({ kind: 'enemy', x0: cx - w * 0.3, y0: cy - 10 * k, x1: tx, y1: ty, t: -i * 0.12, dur: 0.55, arc: -60 * k, dmg: 0, crit: false, color: '#ff4d4d', target: h.info.key });
+        });
+        this.sfx.play('thunder');
+      }
+      return;
+    }
+    // monstro comum: bote no herói da frente
+    const tx = front.x + front.ox;
+    const ty = this.groundY - SPRITE_H * this.px * 0.5;
+    const flying = !!(e.monster && FLYING.has(e.monster));
+    if (flying) this.projs.push({ kind: 'enemy', x0: cx - w * 0.3, y0: cy, x1: tx, y1: ty, t: 0, dur: 0.4, arc: -20 * k, dmg: 0, crit: false, color: e.monster === 'olho' ? '#ff4d4d' : '#9e8cff', target: front.info.key });
+    else {
+      this.slashes.push({ x: tx + 8 * k, y: ty, r: 26 * k, t: 0, dur: 0.2, color: '#ff4d4d', big: false });
+      this.hitHero(front.info.key, '#ff4d4d', tx, ty);
+    }
   }
 
   // ─── laço de desenho ───────────────────────────────────
@@ -451,7 +781,6 @@ export class ExpeditionStrip {
       }
       h.frameT += dt * (walking ? 8 : 2);
       h.glow = Math.max(0, h.glow - dt * 0.8);
-      h.lunge = Math.max(0, h.lunge - dt * 4);
       if (h.vy !== 0 || h.hop > 0) {
         h.vy += 1800 * dt;
         h.hop -= h.vy * dt;
@@ -460,18 +789,30 @@ export class ExpeditionStrip {
           h.vy = 0;
         }
       }
-      if (fighting && !h.leaving) {
+      h.kb += (0 - h.kb) * Math.min(1, dt * 9);
+      h.hurt = Math.max(0, h.hurt - dt * 2.5);
+      h.cast = Math.max(0, h.cast - dt);
+      if (h.dash) this.updateDash(h, dt);
+      else {
+        h.ox += (0 - h.ox) * Math.min(1, dt * 10);
+        h.oy += (0 - h.oy) * Math.min(1, dt * 10);
+      }
+      if (fighting && !h.leaving && !h.dash) {
         h.atkT -= dt * (h.info.active ? 1.5 : 1) * (s?.fury ? 1.8 : 1);
         if (h.atkT <= 0) {
-          h.atkT = rand(0.8, 1.6);
-          h.lunge = 1;
-          if (Math.random() < 0.5) this.slash();
-          this.sfx.play('hit');
-          if (h.info.cls === 'mago' && Math.random() < 0.25) this.parts.push({ x: h.x + 10, y: this.groundY - SPRITE_H * this.px * 0.6, vx: 900 * this.k, vy: 0, life: 0, max: 0.6, color: '#c77dff', size: this.px * 2, grav: 0 });
-          if (h.info.cls === 'arqueiro' && Math.random() < 0.4) this.parts.push({ x: h.x + 10, y: this.groundY - SPRITE_H * this.px * 0.55, vx: 1100 * this.k, vy: -30, life: 0, max: 0.5, color: '#e8e2da', size: this.px, grav: 60 });
+          h.atkT = rand(1.1, 1.9);
+          this.heroAttack(h);
         }
       }
+      // onda de choque do chefe passando pelos heróis
+      if (this.waveX !== null && h.wave !== this.waveId && !h.leaving && Math.abs(h.x - this.waveX) < 26 * this.k) {
+        h.wave = this.waveId;
+        h.vy = -330;
+        h.hurt = 0.4;
+        h.kb = -10 * this.k;
+      }
     }
+    this.updateCombat(dt, fighting);
 
     // inimigo
     const e = this.enemy;
@@ -483,7 +824,9 @@ export class ExpeditionStrip {
       e.hpShown += (e.hpTarget - e.hpShown) * Math.min(1, dt * 6);
       e.flash = Math.max(0, e.flash - dt);
       e.shake = Math.max(0, e.shake - dt);
+      e.kx += (0 - e.kx) * Math.min(1, dt * 8);
     }
+    this.shake = Math.max(0, this.shake - dt);
     for (const d of this.dying) d.t += dt;
     this.dying = this.dying.filter((d) => d.t < 0.5);
 
@@ -523,10 +866,15 @@ export class ExpeditionStrip {
     if (!s || this.fade <= 0) return;
     ctx.save();
     ctx.globalAlpha = this.fade;
+    if (this.shake > 0) ctx.translate(Math.round(rand(-1, 1) * this.shake * 14 * this.k), Math.round(rand(-1, 1) * this.shake * 8 * this.k));
     this.drawScene(s, t);
+    this.drawRings(true);
     this.drawEnemy(s, t);
     this.drawHeroes(s, t);
+    this.drawSlashes();
+    this.drawProjs(t);
     this.drawParts();
+    this.drawRings(false);
     this.drawHud(s);
     this.drawFloats();
     this.drawBanner();
@@ -587,9 +935,10 @@ export class ExpeditionStrip {
   }
 
   private frameOf(h: HeroEnt, walking: boolean): FrameId {
-    if (h.hop > 2) return 'jump';
+    if (h.hop > 2 || h.oy > 2) return 'jump';
+    if (h.dash) return (['walk0', 'walk1', 'walk2', 'walk3'] as const)[Math.floor(h.dash.t * 16) % 4];
+    if (h.cast > 0.1) return 'walk1';
     if (walking) return (['walk0', 'walk1', 'walk2', 'walk3'] as const)[Math.floor(h.frameT) % 4];
-    if (h.lunge > 0.5) return 'walk1';
     return Math.floor(h.frameT) % 9 === 0 ? 'blink' : 'idle';
   }
 
@@ -620,9 +969,8 @@ export class ExpeditionStrip {
       return { label, lw, total, row };
     });
     list.forEach((h, i) => {
-      const lunge = Math.sin(Math.min(1, h.lunge) * Math.PI) * 10 * this.k;
-      const x = Math.round(h.x - sw / 2 + lunge);
-      const y = Math.round(this.groundY - sh + this.px - h.hop);
+      const x = Math.round(h.x + h.ox + h.kb - sw / 2);
+      const y = Math.round(this.groundY - sh + this.px - h.hop - h.oy);
       ctx.globalAlpha = this.fade * h.alpha;
       // sombra
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -634,14 +982,30 @@ export class ExpeditionStrip {
         ctx.fillStyle = `rgba(255,210,63,${h.glow * 0.25})`;
         ctx.fillRect(x, this.groundY - this.px * 3, sw, this.px);
       }
-      ctx.drawImage(h.sprite.frames[this.frameOf(h, walking)], x, y, sw, sh);
+      const frame = h.sprite.frames[this.frameOf(h, walking)];
+      ctx.drawImage(frame, x, y, sw, sh);
+      if (h.hurt > 0) {
+        ctx.globalAlpha = this.fade * h.alpha * Math.min(1, h.hurt * 2.2);
+        ctx.drawImage(this.tint(frame, '#ff3344'), x, y, sw, sh);
+        ctx.globalAlpha = this.fade * h.alpha;
+      }
+      if (h.cast > 0 && (h.info.cls === 'mago' || h.info.cls === 'clerigo')) {
+        // brilho na mão de quem conjura
+        const c = h.info.cls === 'mago' ? '199,125,255' : '255,226,138';
+        ctx.fillStyle = `rgba(${c},${Math.min(1, h.cast * 3)})`;
+        const hx = x + sw * 0.78;
+        const hy = y + sh * 0.5;
+        ctx.fillRect(hx - this.px, hy - this.px, this.px * 3, this.px * 3);
+        ctx.fillStyle = `rgba(255,255,255,${Math.min(1, h.cast * 3)})`;
+        ctx.fillRect(hx, hy, this.px, this.px);
+      }
       // nome + nível
       const { label, lw, total, row } = labels[i];
-      const nameY = this.groundY - sh - 4 * this.k - row * 16 * this.k - h.hop;
+      const nameY = this.groundY - sh - 4 * this.k - row * 16 * this.k - h.hop - h.oy;
       const color = h.info.eq?.name ? (h.info.eq.name === 'nome-arco-iris' ? `hsl(${(t / 8) % 360},90%,65%)` : SHOP_ITEMS.find((it) => it.id === h.info.eq?.name)?.color ?? '#fff') : h.info.active ? '#ffffff' : 'rgba(255,255,255,0.78)';
       const lv = `${h.info.lv}`;
       ctx.font = lvFont;
-      const nx = h.x - total / 2;
+      const nx = h.x + h.ox + h.kb - total / 2;
       // pílula do nível na cor da classe
       ctx.fillStyle = h.info.cls ? CLASS_COLOR[h.info.cls] : '#4cc9f0';
       ctx.fillRect(Math.round(nx), Math.round(nameY - 11 * this.k - 1), Math.round(lw), Math.round(13 * this.k + 2));
@@ -722,12 +1086,145 @@ export class ExpeditionStrip {
     const fly = !!(e.monster && FLYING.has(e.monster));
     const bob = fly ? Math.sin(t / 260) * 6 * this.k - 14 * this.k : Math.abs(Math.sin(t / 380)) * -2 * this.k;
     const shake = e.shake > 0 ? rand(-4, 4) * this.k : 0;
-    const w = sp.width * sc;
-    const h = sp.height * sc;
+    // preparando o golpe: recua e encolhe; no bote, avança
+    const windP = e.wind > 0 ? 1 - e.wind / (e.skin ? 0.7 : 0.45) : 0;
+    const lungeP = e.lungeT > 0 ? Math.sin((1 - e.lungeT / 0.32) * Math.PI) : 0;
+    const dx = e.kx + windP * 10 * this.k - lungeP * (e.skin ? 46 : 34) * this.k;
+    const breathe = 1 + Math.sin(t / 320) * 0.025;
+    const sy = breathe * (1 - windP * 0.1) * (1 + lungeP * 0.06);
+    const sx = (1 / breathe) * (1 + windP * 0.06);
+    const w = sp.width * sc * sx;
+    const h = sp.height * sc * sy;
     ctx.globalAlpha = this.fade * alpha;
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fillRect(Math.round(e.x - w * 0.3), this.groundY - this.px, Math.round(w * 0.6), this.px * 2);
-    ctx.drawImage(sp, Math.round(e.x - w / 2 + shake), Math.round(this.groundY - h + bob), Math.round(w), Math.round(h));
+    ctx.fillRect(Math.round(e.x + dx - w * 0.3), this.groundY - this.px, Math.round(w * 0.6), this.px * 2);
+    ctx.drawImage(sp, Math.round(e.x + dx - w / 2 + shake), Math.round(this.groundY - h + bob), Math.round(w), Math.round(h));
+    if (windP > 0.4 && Math.floor(t / 70) % 2 === 0) {
+      // olho vermelho piscando antes do bote
+      ctx.globalAlpha = this.fade * alpha * 0.35;
+      ctx.drawImage(this.tint(sp, '#ff1f2d'), Math.round(e.x + dx - w / 2), Math.round(this.groundY - h + bob), Math.round(w), Math.round(h));
+    }
+    ctx.globalAlpha = this.fade;
+  }
+
+  /** Versão pintada de um sprite (piscar ao apanhar). */
+  private tint(src: HTMLCanvasElement, color: string) {
+    let m = this.tintCache.get(src);
+    if (!m) this.tintCache.set(src, (m = new Map()));
+    let c = m.get(color);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = src.width;
+      c.height = src.height;
+      const x = c.getContext('2d')!;
+      x.drawImage(src, 0, 0);
+      x.globalCompositeOperation = 'source-in';
+      x.fillStyle = color;
+      x.fillRect(0, 0, c.width, c.height);
+      m.set(color, c);
+    }
+    return c;
+  }
+
+  private drawProjs(t: number) {
+    const ctx = this.ctx;
+    const P = this.px;
+    for (const p of this.projs) {
+      if (p.t < 0) continue;
+      const q = clamp(p.t / p.dur, 0, 1);
+      const pos = this.projPos(p, q);
+      const next = this.projPos(p, Math.min(1, q + 0.02));
+      const ang = Math.atan2(next.y - pos.y, next.x - pos.x);
+      ctx.save();
+      ctx.translate(Math.round(pos.x), Math.round(pos.y));
+      if (p.kind === 'arrow') {
+        ctx.rotate(ang);
+        ctx.fillStyle = '#8a5a33';
+        ctx.fillRect(-P * 6, -P / 2, P * 8, P);
+        ctx.fillStyle = '#e8e2da';
+        ctx.fillRect(P * 2, -P, P * 2, P * 2);
+        ctx.fillRect(P * 4, -P / 2, P, P);
+        ctx.fillStyle = '#ff4d4d';
+        ctx.fillRect(-P * 7, -P * 1.5, P * 2, P);
+        ctx.fillRect(-P * 7, P * 0.5, P * 2, P);
+      } else if (p.kind === 'dagger') {
+        ctx.rotate(t / 40);
+        ctx.fillStyle = '#dfe7f2';
+        ctx.fillRect(-P * 2, -P / 2, P * 4, P);
+        ctx.fillStyle = '#5a3a20';
+        ctx.fillRect(-P * 3, -P, P, P * 2);
+      } else if (p.kind === 'wave') {
+        // lâmina de energia em meia-lua, com rastro
+        ctx.rotate(ang);
+        for (let g = 2; g >= 0; g--) {
+          ctx.globalAlpha = this.fade * (g === 0 ? 1 : 0.35 / g);
+          const off = -g * P * 5;
+          ctx.fillStyle = g === 0 ? '#ffffff' : '#9fd8ff';
+          for (let i = -6; i <= 6; i++) {
+            const xx = Math.round((1 - (i * i) / 42) * P * 6) + off;
+            ctx.fillRect(xx - P, i * P, P * 2, P);
+          }
+          if (g === 0) {
+            ctx.fillStyle = '#9fd8ff';
+            for (let i = -4; i <= 4; i++) ctx.fillRect(Math.round((1 - (i * i) / 20) * P * 4) - P * 2, i * P, P, P);
+          }
+        }
+        ctx.globalAlpha = this.fade;
+      } else {
+        // orbes: mago, clérigo, cometa e golpes do monstro
+        const r = p.kind === 'comet' ? 4 : p.kind === 'enemy' ? 3 : 2;
+        const pulse = Math.sin(t / 60) > 0 ? 1 : 0;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-P * (r + pulse), -P * r, P * (2 * r + 2 * pulse), P * 2 * r);
+        ctx.fillRect(-P * r, -P * (r + pulse), P * 2 * r, P * (2 * r + 2 * pulse));
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-P * (r - 1), -P * (r - 1), P * (2 * r - 2), P * (2 * r - 2));
+        if (p.kind === 'holy') {
+          ctx.fillStyle = '#ffe28a';
+          ctx.fillRect(-P / 2, -P * 4, P, P * 8);
+          ctx.fillRect(-P * 4, -P / 2, P * 8, P);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawRings(flat: boolean) {
+    const ctx = this.ctx;
+    for (const r of this.rings) {
+      if (r.flat !== flat) continue;
+      const q = ease(r.t / r.dur);
+      const rad = r.r0 + (r.r1 - r.r0) * q;
+      ctx.globalAlpha = this.fade * (1 - r.t / r.dur);
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = r.width * this.k + 1;
+      ctx.beginPath();
+      if (r.flat) ctx.ellipse(r.x, r.y, rad, rad * 0.12, 0, 0, Math.PI * 2);
+      else ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = this.fade;
+  }
+
+  /** Cortes em meia-lua, desenhados em blocos de pixel. */
+  private drawSlashes() {
+    const ctx = this.ctx;
+    const P = this.px;
+    for (const sl of this.slashes) {
+      const q = sl.t / sl.dur;
+      const sweep = ease(Math.min(1, q * 1.6));
+      ctx.globalAlpha = this.fade * (1 - q);
+      ctx.fillStyle = sl.color;
+      const a0 = -1.3;
+      const a1 = a0 + 2.6 * sweep;
+      for (let a = a0; a <= a1; a += 0.09) {
+        const th = Math.sin(((a - a0) / 2.6) * Math.PI) * 2 + 1;
+        for (let j = 0; j < th; j++) {
+          const rr = sl.r - j * P;
+          ctx.fillRect(Math.round(sl.x + Math.cos(a) * rr * 0.6), Math.round(sl.y + Math.sin(a) * rr), P, P);
+        }
+      }
+    }
     ctx.globalAlpha = this.fade;
   }
 

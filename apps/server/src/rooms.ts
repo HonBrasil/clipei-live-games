@@ -395,7 +395,7 @@ export class Room {
         if (this.settings.expedition.enabled) {
           const y = Math.random();
           if (y < 0.03) return '!skill';
-          if (y < 0.04) return `!classe ${['guerreiro', 'mago', 'arqueiro', 'clerigo', 'ladino'][Math.floor(Math.random() * 5)]}`;
+          if (y < 0.1) return `!classe ${['guerreiro', 'mago', 'arqueiro', 'clerigo', 'ladino'][Math.floor(Math.random() * 5)]}`;
         }
         if (this.settings.avatars.enabled && this.settings.avatars.commands) {
           const y = Math.random();
