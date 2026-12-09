@@ -28,7 +28,7 @@ export class ChatSimulator {
    * 'chatter' para uma conversa qualquer ou undefined para o padrão do boss.
    */
   script: (() => string | undefined) | null = null;
-  status: SimulatorStatus = { running: false, viewers: 60, messagesPerSecond: 25, subRatio: 0.2 };
+  status: SimulatorStatus = { running: false, viewers: 60, messagesPerSecond: 25, subRatio: 0.2, shop: false };
 
   constructor(
     private channelId: string,
@@ -42,6 +42,7 @@ export class ChatSimulator {
       viewers: clamp(Math.round(next.viewers ?? this.status.viewers), 1, 5000),
       messagesPerSecond: clamp(next.messagesPerSecond ?? this.status.messagesPerSecond, 0.5, 2000),
       subRatio: clamp(next.subRatio ?? this.status.subRatio, 0, 1),
+      shop: typeof next.shop === 'boolean' ? next.shop : this.status.shop,
     };
     this.buildViewers();
     if (this.status.running) this.start();

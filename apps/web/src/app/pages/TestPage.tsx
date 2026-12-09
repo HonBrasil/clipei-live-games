@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SimulatorStatus } from '@clipei/shared';
 import { api } from '../api.ts';
-import { Card, Switch } from '../components/ui.tsx';
+import { Card, Check, Switch } from '../components/ui.tsx';
 import { useApp } from '../state.tsx';
 
 const SUPPORT = [
@@ -71,6 +71,13 @@ export function TestPage() {
           {slider('viewers', 'Espectadores', 5, 1000, 5)}
           {slider('messagesPerSecond', 'Mensagens por segundo', 1, 500, 1)}
           {slider('subRatio', 'Assinantes (mais crítico)', 0, 100, 5, 100, '%')}
+          {me!.settings.economy.enabled && (
+            <div className="av-checks">
+              <Check checked={sim.shop} onChange={(v) => void update({ shop: v })}>
+                Espectadores de teste compram itens da loja (e trocam a roupa dos avatares)
+              </Check>
+            </div>
+          )}
           <p className="muted">Com 500 mensagens por segundo você vê como a arena aguenta o chat de um streamer grande.</p>
           <p className="muted foot-note">Desliga sozinho poucos segundos depois que o minigame termina, ou após 2 minutos ligado sem nenhum jogo na tela.</p>
         </Card>

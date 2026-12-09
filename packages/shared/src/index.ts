@@ -1440,6 +1440,8 @@ export interface SimulatorStatus {
   viewers: number;
   messagesPerSecond: number;
   subRatio: number;
+  /** Espectadores de teste compram itens da loja (desligado: ninguém compra nada). */
+  shop: boolean;
 }
 
 // ─── Catálogo da plataforma ─────────────────────────────────

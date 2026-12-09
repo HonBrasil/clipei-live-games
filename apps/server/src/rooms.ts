@@ -388,7 +388,8 @@ export class Room {
         if (this.game?.isRunning) return undefined; // boss: !atk e !ult
         // nenhum jogo na tela: só conversa (e pesca, se a pescaria estiver ligada)
         if (this.giveaway.status === 'open' && Math.random() < 0.3) return `!${this.giveaway.command}`;
-        if (this.settings.economy.enabled && Math.random() < 0.05) {
+        // compras na loja só quando o streamer pede (Testar → "compram na loja")
+        if (this.settings.economy.enabled && this.simulator.status.shop && Math.random() < 0.05) {
           const items = Economy.catalog(this.settings.economy);
           if (items.length) return `!comprar ${items[Math.floor(Math.random() * items.length)].id}`;
         }
@@ -764,7 +765,7 @@ export class Room {
     const login = event.user.login.toLowerCase();
     if (this.settings.avatars.blocked.includes(login) || this.avatarBots().includes(login)) return;
     // chat simulado: espectadores de teste ganham um troco para mostrar a loja funcionando
-    if (event.platform === 'simulator' && !this.economy.get(`simulator:${event.user.id}`)) this.economy.earn(`simulator:${event.user.id}`, event.user.displayName, 3000, Date.now());
+    if (event.platform === 'simulator' && this.simulator.status.shop && !this.economy.get(`simulator:${event.user.id}`)) this.economy.earn(`simulator:${event.user.id}`, event.user.displayName, 3000, Date.now());
     const res = this.economy.handle(event, this.settings.economy, Date.now(), this.earning(), this.shopUrl);
     if (res.reply && Date.now() - this.lastShopSay > 1500) {
       this.lastShopSay = Date.now();
