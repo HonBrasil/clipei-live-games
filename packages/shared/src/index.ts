@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────────────────────
 
 /** Plataformas de onde chegam mensagens de chat. */
-export type Platform = "twitch" | "kick" | "youtube" | "simulator";
+export type Platform = 'twitch' | 'kick' | 'youtube' | 'simulator';
 
 /** Quem mandou a mensagem, já normalizado para todas as plataformas. */
 export interface ChatUser {
@@ -37,53 +37,53 @@ export interface ParsedCommand {
 }
 
 /** Extrai `!comando arg1 arg2` de uma mensagem. Retorna null se não for comando. */
-export function parseCommand(text: string, prefix = "!"): ParsedCommand | null {
+export function parseCommand(text: string, prefix = '!'): ParsedCommand | null {
   const trimmed = text.trim();
   if (!trimmed.startsWith(prefix)) return null;
   const parts = trimmed.slice(prefix.length).split(/\s+/).filter(Boolean);
   const name = parts.shift()?.toLowerCase();
   if (!name) return null;
   // remove acentos para aceitar "!atáque", "!ataque" etc.
-  const normalized = name.normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const normalized = name.normalize('NFD').replace(/[̀-ͯ]/g, '');
   return { name: normalized, args: parts };
 }
 
 // ─── Boss coletivo ──────────────────────────────────────────
 
-export type BossStatus = "idle" | "running" | "victory" | "escaped";
+export type BossStatus = 'idle' | 'running' | 'victory' | 'escaped';
 export type BossPhase = 1 | 2 | 3;
 
 /** Catálogo de bosses que o streamer pode escolher (o visual fica no front). */
 export const BOSS_SKINS = {
   glitchador: {
-    name: "Glitchador",
-    title: "O Ciclope Glitch",
-    emoji: "👁️",
-    intro: "saiu de um bug no servidor",
+    name: 'Glitchador',
+    title: 'O Ciclope Glitch',
+    emoji: '👁️',
+    intro: 'saiu de um bug no servidor',
   },
   gosmao: {
-    name: "Gosmão",
-    title: "O Rei Slime",
-    emoji: "🟢",
-    intro: "escorregou para dentro da live",
+    name: 'Gosmão',
+    title: 'O Rei Slime',
+    emoji: '🟢',
+    intro: 'escorregou para dentro da live',
   },
   brasa: {
-    name: "Brasa",
-    title: "O Dragão Ancião",
-    emoji: "🐉",
-    intro: "desceu da montanha cuspindo fogo",
+    name: 'Brasa',
+    title: 'O Dragão Ancião',
+    emoji: '🐉',
+    intro: 'desceu da montanha cuspindo fogo',
   },
   ossudo: {
-    name: "Rei Ossudo",
-    title: "O Monarca Esqueleto",
-    emoji: "💀",
-    intro: "levantou da cripta",
+    name: 'Rei Ossudo',
+    title: 'O Monarca Esqueleto',
+    emoji: '💀',
+    intro: 'levantou da cripta',
   },
   mechaz: {
-    name: "Mecha-Z",
-    title: "O Robô de Guerra",
-    emoji: "🤖",
-    intro: "foi ativado em modo de combate",
+    name: 'Mecha-Z',
+    title: 'O Robô de Guerra',
+    emoji: '🤖',
+    intro: 'foi ativado em modo de combate',
   },
 } as const;
 
@@ -91,7 +91,7 @@ export type BossSkinId = keyof typeof BOSS_SKINS;
 export const BOSS_SKIN_IDS = Object.keys(BOSS_SKINS) as BossSkinId[];
 
 export function isBossSkin(v: unknown): v is BossSkinId {
-  return typeof v === "string" && v in BOSS_SKINS;
+  return typeof v === 'string' && v in BOSS_SKINS;
 }
 
 export interface BossConfig {
@@ -106,10 +106,10 @@ export interface BossConfig {
 }
 
 export const BOSS_PRESETS = {
-  facil: { label: "Fácil", maxHp: 2_000, hint: "até 30 pessoas no chat" },
-  medio: { label: "Médio", maxHp: 10_000, hint: "30 a 150 pessoas" },
-  epico: { label: "Épico", maxHp: 50_000, hint: "150 a 800 pessoas" },
-  lendario: { label: "Lendário", maxHp: 200_000, hint: "800+ pessoas" },
+  facil: { label: 'Fácil', maxHp: 2_000, hint: 'até 30 pessoas no chat' },
+  medio: { label: 'Médio', maxHp: 10_000, hint: '30 a 150 pessoas' },
+  epico: { label: 'Épico', maxHp: 50_000, hint: '150 a 800 pessoas' },
+  lendario: { label: 'Lendário', maxHp: 200_000, hint: '800+ pessoas' },
 } as const;
 
 export type BossPresetKey = keyof typeof BOSS_PRESETS;
@@ -133,7 +133,7 @@ export interface BossHit {
 
 // ─── Apoios (bits, subs, pontos de canal, raid) ─────────────
 
-export type SupportKind = "bits" | "sub" | "gift" | "points" | "raid";
+export type SupportKind = 'bits' | 'sub' | 'gift' | 'points' | 'raid';
 
 /** Evento de apoio já normalizado (Twitch hoje; Kick/YouTube depois). */
 export interface SupportEvent {
@@ -147,7 +147,7 @@ export interface SupportEvent {
   /** resgate de pontos: qual recompensa foi resgatada */
   rewardId?: string;
   /** moeda do apoio tipo "bits": Bits (Twitch) ou Kicks (Kick) */
-  unit?: "bits" | "kicks";
+  unit?: 'bits' | 'kicks';
   /** como mostrar o apoio no chat, ex.: "Super Chat de R$ 10,00" (YouTube) */
   label?: string;
 }
@@ -161,35 +161,11 @@ export interface SupportSettings {
 
 // ─── Apoios por minigame (tudo editável pelo streamer) ───────
 
-export type SupportGameId =
-  | "race"
-  | "duel"
-  | "royale"
-  | "kite"
-  | "penalty"
-  | "fishing"
-  | "defense"
-  | "termo"
-  | "challenge";
-export const SUPPORT_GAME_IDS: SupportGameId[] = [
-  "race",
-  "duel",
-  "royale",
-  "kite",
-  "penalty",
-  "fishing",
-  "defense",
-  "termo",
-  "challenge",
-];
+export type SupportGameId = 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'fishing' | 'defense' | 'termo' | 'challenge';
+export const SUPPORT_GAME_IDS: SupportGameId[] = ['race', 'duel', 'royale', 'kite', 'penalty', 'fishing', 'defense', 'termo', 'challenge'];
 /** Presentes (gift) seguem a regra de sub. */
-export type SupportRuleKind = "bits" | "sub" | "points" | "raid";
-export const SUPPORT_RULE_KINDS: SupportRuleKind[] = [
-  "bits",
-  "sub",
-  "points",
-  "raid",
-];
+export type SupportRuleKind = 'bits' | 'sub' | 'points' | 'raid';
+export const SUPPORT_RULE_KINDS: SupportRuleKind[] = ['bits', 'sub', 'points', 'raid'];
 
 export interface SupportParamDef {
   key: string;
@@ -213,45 +189,36 @@ export interface SupportKindDef {
 }
 
 /** Bits e raids podem ter mínimo (a partir de X bits / X pessoas). */
-export const SUPPORT_MIN: Partial<
-  Record<
-    SupportRuleKind,
-    { label: string; suffix: string; max: number; step: number }
-  >
-> = {
-  bits: { label: "A partir de", suffix: "bits", max: 100_000, step: 50 },
+export const SUPPORT_MIN: Partial<Record<SupportRuleKind, { label: string; suffix: string; max: number; step: number }>> = {
+  bits: { label: 'A partir de', suffix: 'bits', max: 100_000, step: 50 },
   raid: {
-    label: "A partir de",
-    suffix: "pessoas no raid",
+    label: 'A partir de',
+    suffix: 'pessoas no raid',
     max: 10_000,
     step: 1,
   },
 };
 
 /** O que cada apoio faz em cada jogo, e o que o streamer pode ajustar. Sem entrada = não tem efeito naquele jogo. */
-export const GAME_SUPPORT: Record<
-  SupportGameId,
-  Partial<Record<SupportRuleKind, SupportKindDef>>
-> = {
+export const GAME_SUPPORT: Record<SupportGameId, Partial<Record<SupportRuleKind, SupportKindDef>>> = {
   race: {
     bits: {
-      effect: "Foguete",
-      detail:
-        "Quem apoiou dispara na pista. Se não estiver correndo, joga uma casca de banana no líder.",
+      effect: 'Foguete',
+      detail: 'Quem apoiou dispara na pista. Se não estiver correndo, joga uma casca de banana no líder.',
       params: [
         {
-          key: "secPer100",
-          label: "Foguete de",
-          suffix: "s a cada 100 bits",
+          key: 'secPer100',
+          label: 'Foguete de',
+          suffix: 's a cada 100 bits',
           min: 0.25,
           max: 5,
           step: 0.25,
           def: 0.75,
         },
         {
-          key: "maxSec",
-          label: "No máximo",
-          suffix: "s de foguete",
+          key: 'maxSec',
+          label: 'No máximo',
+          suffix: 's de foguete',
           min: 1,
           max: 15,
           step: 0.5,
@@ -260,14 +227,13 @@ export const GAME_SUPPORT: Record<
       ],
     },
     sub: {
-      effect: "Foguete + escudo",
-      detail:
-        "Sub ou presente: foguete e escudo para quem apoiou (presentes somam tempo de foguete).",
+      effect: 'Foguete + escudo',
+      detail: 'Sub ou presente: foguete e escudo para quem apoiou (presentes somam tempo de foguete).',
       params: [
         {
-          key: "rocketSec",
-          label: "Foguete de",
-          suffix: "s",
+          key: 'rocketSec',
+          label: 'Foguete de',
+          suffix: 's',
           min: 1,
           max: 10,
           step: 0.5,
@@ -276,18 +242,18 @@ export const GAME_SUPPORT: Record<
       ],
     },
     points: {
-      effect: "Escudo",
-      detail: "Protege da próxima casca de banana ou óleo.",
+      effect: 'Escudo',
+      detail: 'Protege da próxima casca de banana ou óleo.',
       params: [],
     },
     raid: {
-      effect: "Vento a favor",
-      detail: "Todo mundo acelera junto.",
+      effect: 'Vento a favor',
+      detail: 'Todo mundo acelera junto.',
       params: [
         {
-          key: "sec",
-          label: "Vento de",
-          suffix: "s",
+          key: 'sec',
+          label: 'Vento de',
+          suffix: 's',
           min: 1,
           max: 10,
           step: 0.5,
@@ -298,23 +264,23 @@ export const GAME_SUPPORT: Record<
   },
   duel: {
     bits: {
-      effect: "Colete",
-      detail: "O duelista aguenta 1 tiro.",
+      effect: 'Colete',
+      detail: 'O duelista aguenta 1 tiro.',
       params: [],
     },
     sub: {
-      effect: "Revólver dourado",
-      detail: "O primeiro tiro do duelista não erra.",
+      effect: 'Revólver dourado',
+      detail: 'O primeiro tiro do duelista não erra.',
       params: [],
     },
     points: {
-      effect: "Mira",
-      detail: "Mais chance de acertar.",
+      effect: 'Mira',
+      detail: 'Mais chance de acertar.',
       params: [
         {
-          key: "aimPct",
-          label: "Mira de +",
-          suffix: "% de acerto",
+          key: 'aimPct',
+          label: 'Mira de +',
+          suffix: '% de acerto',
           min: 5,
           max: 40,
           step: 5,
@@ -325,13 +291,13 @@ export const GAME_SUPPORT: Record<
   },
   royale: {
     bits: {
-      effect: "Colete",
-      detail: "Escudo para quem apoiou.",
+      effect: 'Colete',
+      detail: 'Escudo para quem apoiou.',
       params: [
         {
-          key: "shield",
-          label: "Colete de",
-          suffix: "% de escudo",
+          key: 'shield',
+          label: 'Colete de',
+          suffix: '% de escudo',
           min: 25,
           max: 100,
           step: 25,
@@ -340,18 +306,18 @@ export const GAME_SUPPORT: Record<
       ],
     },
     sub: {
-      effect: "Caixa de suprimentos",
-      detail: "Cai do lado de quem apoiou: arma lendária, colete e curativo.",
+      effect: 'Caixa de suprimentos',
+      detail: 'Cai do lado de quem apoiou: arma lendária, colete e curativo.',
       params: [],
     },
     points: {
-      effect: "Curativo extra",
-      detail: "Usado com !curar.",
+      effect: 'Curativo extra',
+      detail: 'Usado com !curar.',
       params: [
         {
-          key: "maxBandages",
-          label: "Até",
-          suffix: "curativos por pessoa",
+          key: 'maxBandages',
+          label: 'Até',
+          suffix: 'curativos por pessoa',
           min: 1,
           max: 6,
           step: 1,
@@ -360,22 +326,22 @@ export const GAME_SUPPORT: Record<
       ],
     },
     raid: {
-      effect: "Bombardeio",
-      detail: "Explosões aleatórias dentro da zona.",
+      effect: 'Bombardeio',
+      detail: 'Explosões aleatórias dentro da zona.',
       params: [
         {
-          key: "bombs",
-          label: "",
-          suffix: "bombas",
+          key: 'bombs',
+          label: '',
+          suffix: 'bombas',
           min: 2,
           max: 20,
           step: 1,
           def: 8,
         },
         {
-          key: "damage",
-          label: "de",
-          suffix: "de dano cada",
+          key: 'damage',
+          label: 'de',
+          suffix: 'de dano cada',
           min: 10,
           max: 100,
           step: 5,
@@ -386,14 +352,13 @@ export const GAME_SUPPORT: Record<
   },
   fishing: {
     bits: {
-      effect: "Isca rara",
-      detail:
-        "Os próximos lançamentos de quem apoiou têm mais chance de peixe raro, épico e lendário.",
+      effect: 'Isca rara',
+      detail: 'Os próximos lançamentos de quem apoiou têm mais chance de peixe raro, épico e lendário.',
       params: [
         {
-          key: "casts",
-          label: "Vale para",
-          suffix: "lançamentos",
+          key: 'casts',
+          label: 'Vale para',
+          suffix: 'lançamentos',
           min: 1,
           max: 10,
           step: 1,
@@ -402,13 +367,13 @@ export const GAME_SUPPORT: Record<
       ],
     },
     sub: {
-      effect: "Vara de ouro",
-      detail: "Chance em dobro de peixe raro para quem apoiou, por um tempo.",
+      effect: 'Vara de ouro',
+      detail: 'Chance em dobro de peixe raro para quem apoiou, por um tempo.',
       params: [
         {
-          key: "minutes",
-          label: "Por",
-          suffix: "minutos",
+          key: 'minutes',
+          label: 'Por',
+          suffix: 'minutos',
           min: 5,
           max: 120,
           step: 5,
@@ -417,20 +382,18 @@ export const GAME_SUPPORT: Record<
       ],
     },
     points: {
-      effect: "Lançamento na hora",
-      detail:
-        "Pula a espera e lança a linha na mesma hora, com chance maior de peixe raro.",
+      effect: 'Lançamento na hora',
+      detail: 'Pula a espera e lança a linha na mesma hora, com chance maior de peixe raro.',
       params: [],
     },
     raid: {
-      effect: "Cardume",
-      detail:
-        "Todo mundo pesca com chance de peixe raro e pontos em dobro, e a espera cai pela metade.",
+      effect: 'Cardume',
+      detail: 'Todo mundo pesca com chance de peixe raro e pontos em dobro, e a espera cai pela metade.',
       params: [
         {
-          key: "seconds",
-          label: "Por",
-          suffix: "segundos",
+          key: 'seconds',
+          label: 'Por',
+          suffix: 'segundos',
           min: 30,
           max: 600,
           step: 30,
@@ -441,14 +404,13 @@ export const GAME_SUPPORT: Record<
   },
   penalty: {
     bits: {
-      effect: "Chute colocado",
-      detail:
-        "No próximo pênalti do time de quem apoiou, o goleiro tem menos chance de defender.",
+      effect: 'Chute colocado',
+      detail: 'No próximo pênalti do time de quem apoiou, o goleiro tem menos chance de defender.',
       params: [
         {
-          key: "reducePct",
-          label: "Defesa",
-          suffix: "% mais difícil",
+          key: 'reducePct',
+          label: 'Defesa',
+          suffix: '% mais difícil',
           min: 20,
           max: 100,
           step: 10,
@@ -457,14 +419,13 @@ export const GAME_SUPPORT: Record<
       ],
     },
     sub: {
-      effect: "Paredão",
-      detail:
-        "Na próxima defesa do time de quem apoiou, o goleiro também alcança o canto ao lado do pulo.",
+      effect: 'Paredão',
+      detail: 'Na próxima defesa do time de quem apoiou, o goleiro também alcança o canto ao lado do pulo.',
       params: [
         {
-          key: "reachPct",
-          label: "Chance de pegar o canto ao lado:",
-          suffix: "%",
+          key: 'reachPct',
+          label: 'Chance de pegar o canto ao lado:',
+          suffix: '%',
           min: 10,
           max: 80,
           step: 5,
@@ -473,13 +434,13 @@ export const GAME_SUPPORT: Record<
       ],
     },
     points: {
-      effect: "Voto de capitão",
-      detail: "O voto de quem resgatou vale mais na próxima decisão do time.",
+      effect: 'Voto de capitão',
+      detail: 'O voto de quem resgatou vale mais na próxima decisão do time.',
       params: [
         {
-          key: "weight",
-          label: "Vale",
-          suffix: "votos",
+          key: 'weight',
+          label: 'Vale',
+          suffix: 'votos',
           min: 2,
           max: 10,
           step: 1,
@@ -488,40 +449,39 @@ export const GAME_SUPPORT: Record<
       ],
     },
     raid: {
-      effect: "Pressão da torcida",
-      detail:
-        "O time que está perdendo (ou um dos dois, se estiver empatado) ganha um chute colocado.",
+      effect: 'Pressão da torcida',
+      detail: 'O time que está perdendo (ou um dos dois, se estiver empatado) ganha um chute colocado.',
       params: [],
     },
   },
   kite: {
     bits: {
-      effect: "Linha melhor",
-      detail: "Mais força no relo.",
+      effect: 'Linha melhor',
+      detail: 'Mais força no relo.',
       params: [
         {
-          key: "line",
-          label: "Vira",
+          key: 'line',
+          label: 'Vira',
           min: 1,
           max: 3,
           step: 1,
           def: 2,
           options: [
-            { value: 1, label: "Linha Neon" },
-            { value: 2, label: "Linha Diamante" },
-            { value: 3, label: "Linha Dourada" },
+            { value: 1, label: 'Linha Neon' },
+            { value: 2, label: 'Linha Diamante' },
+            { value: 3, label: 'Linha Dourada' },
           ],
         },
       ],
     },
     sub: {
-      effect: "Raia Dourada",
-      detail: "Pipa maior e brilhante com Linha Dourada.",
+      effect: 'Raia Dourada',
+      detail: 'Pipa maior e brilhante com Linha Dourada.',
       params: [
         {
-          key: "rabiolas",
-          label: "Mais",
-          suffix: "rabiola(s)",
+          key: 'rabiolas',
+          label: 'Mais',
+          suffix: 'rabiola(s)',
           min: 0,
           max: 3,
           step: 1,
@@ -530,13 +490,13 @@ export const GAME_SUPPORT: Record<
       ],
     },
     points: {
-      effect: "Rabiola extra",
-      detail: "Um escudo a mais contra corte.",
+      effect: 'Rabiola extra',
+      detail: 'Um escudo a mais contra corte.',
       params: [
         {
-          key: "maxRabiolas",
-          label: "Até",
-          suffix: "rabiolas por pipa",
+          key: 'maxRabiolas',
+          label: 'Até',
+          suffix: 'rabiolas por pipa',
           min: 1,
           max: 5,
           step: 1,
@@ -545,22 +505,22 @@ export const GAME_SUPPORT: Record<
       ],
     },
     raid: {
-      effect: "Ventania e chuva de pipas",
-      detail: "Embaralha o céu e solta pipas para o chat aparar.",
+      effect: 'Ventania e chuva de pipas',
+      detail: 'Embaralha o céu e solta pipas para o chat aparar.',
       params: [
         {
-          key: "kites",
-          label: "",
-          suffix: "pipas na chuva",
+          key: 'kites',
+          label: '',
+          suffix: 'pipas na chuva',
           min: 0,
           max: 15,
           step: 1,
           def: 6,
         },
         {
-          key: "gustSec",
-          label: "Ventania de",
-          suffix: "s",
+          key: 'gustSec',
+          label: 'Ventania de',
+          suffix: 's',
           min: 2,
           max: 15,
           step: 1,
@@ -571,13 +531,13 @@ export const GAME_SUPPORT: Record<
   },
   challenge: {
     bits: {
-      effect: "Voto turbinado",
-      detail: "Durante a votação, o voto de quem mandou bits vale mais.",
+      effect: 'Voto turbinado',
+      detail: 'Durante a votação, o voto de quem mandou bits vale mais.',
       params: [
         {
-          key: "votes",
-          label: "Vale",
-          suffix: "votos",
+          key: 'votes',
+          label: 'Vale',
+          suffix: 'votos',
           min: 2,
           max: 20,
           step: 1,
@@ -586,19 +546,18 @@ export const GAME_SUPPORT: Record<
       ],
     },
     sub: {
-      effect: "Pode sugerir desafio",
-      detail:
-        "Quem deu sub pode sugerir um desafio com !sugerir. Você aprova no painel antes de entrar na lista.",
+      effect: 'Pode sugerir desafio',
+      detail: 'Quem deu sub pode sugerir um desafio com !sugerir. Você aprova no painel antes de entrar na lista.',
       params: [],
     },
     points: {
-      effect: "Voto turbinado",
-      detail: "Durante a votação, o voto de quem resgatou vale mais.",
+      effect: 'Voto turbinado',
+      detail: 'Durante a votação, o voto de quem resgatou vale mais.',
       params: [
         {
-          key: "votes",
-          label: "Vale",
-          suffix: "votos",
+          key: 'votes',
+          label: 'Vale',
+          suffix: 'votos',
           min: 2,
           max: 20,
           step: 1,
@@ -607,13 +566,13 @@ export const GAME_SUPPORT: Record<
       ],
     },
     raid: {
-      effect: "Mais tempo no desafio",
-      detail: "O desafio que está valendo ganha mais minutos.",
+      effect: 'Mais tempo no desafio',
+      detail: 'O desafio que está valendo ganha mais minutos.',
       params: [
         {
-          key: "minutes",
-          label: "Mais",
-          suffix: "min",
+          key: 'minutes',
+          label: 'Mais',
+          suffix: 'min',
           min: 1,
           max: 30,
           step: 1,
@@ -624,19 +583,18 @@ export const GAME_SUPPORT: Record<
   },
   termo: {
     bits: {
-      effect: "Dica",
-      detail: "Revela uma letra da palavra, no lugar certo.",
+      effect: 'Dica',
+      detail: 'Revela uma letra da palavra, no lugar certo.',
       params: [],
     },
     sub: {
-      effect: "Chute sem espera",
-      detail:
-        "Quem deu sub chuta sem esperar entre um chute e outro, por um tempo.",
+      effect: 'Chute sem espera',
+      detail: 'Quem deu sub chuta sem esperar entre um chute e outro, por um tempo.',
       params: [
         {
-          key: "minutes",
-          label: "Por",
-          suffix: "min",
+          key: 'minutes',
+          label: 'Por',
+          suffix: 'min',
           min: 1,
           max: 60,
           step: 1,
@@ -645,18 +603,18 @@ export const GAME_SUPPORT: Record<
       ],
     },
     points: {
-      effect: "Dica",
-      detail: "Revela uma letra da palavra, no lugar certo.",
+      effect: 'Dica',
+      detail: 'Revela uma letra da palavra, no lugar certo.',
       params: [],
     },
     raid: {
-      effect: "Mais tempo e dica",
-      detail: "A rodada ganha mais tempo e uma letra é revelada.",
+      effect: 'Mais tempo e dica',
+      detail: 'A rodada ganha mais tempo e uma letra é revelada.',
       params: [
         {
-          key: "seconds",
-          label: "Mais",
-          suffix: "s",
+          key: 'seconds',
+          label: 'Mais',
+          suffix: 's',
           min: 15,
           max: 300,
           step: 15,
@@ -667,13 +625,13 @@ export const GAME_SUPPORT: Record<
   },
   defense: {
     bits: {
-      effect: "Meteoro",
-      detail: "Cai no meio do maior grupo de monstros.",
+      effect: 'Meteoro',
+      detail: 'Cai no meio do maior grupo de monstros.',
       params: [
         {
-          key: "power",
-          label: "Dano de",
-          suffix: "por bit",
+          key: 'power',
+          label: 'Dano de',
+          suffix: 'por bit',
           min: 1,
           max: 20,
           step: 1,
@@ -682,14 +640,13 @@ export const GAME_SUPPORT: Record<
       ],
     },
     sub: {
-      effect: "Herói na base",
-      detail:
-        "Um herói com o nome de quem deu sub defende a base, alcançando o mapa todo.",
+      effect: 'Herói na base',
+      detail: 'Um herói com o nome de quem deu sub defende a base, alcançando o mapa todo.',
       params: [
         {
-          key: "seconds",
-          label: "Por",
-          suffix: "s",
+          key: 'seconds',
+          label: 'Por',
+          suffix: 's',
           min: 10,
           max: 120,
           step: 5,
@@ -698,13 +655,12 @@ export const GAME_SUPPORT: Record<
       ],
     },
     points: {
-      effect: "Torre nível acima",
-      detail:
-        "A torre de quem resgatou sobe de nível (mais dano). Quem ainda não tem torre ganha uma.",
+      effect: 'Torre nível acima',
+      detail: 'A torre de quem resgatou sobe de nível (mais dano). Quem ainda não tem torre ganha uma.',
       params: [
         {
-          key: "maxLevel",
-          label: "Até o nível",
+          key: 'maxLevel',
+          label: 'Até o nível',
           min: 2,
           max: 5,
           step: 1,
@@ -713,13 +669,13 @@ export const GAME_SUPPORT: Record<
       ],
     },
     raid: {
-      effect: "Onda de aliados",
-      detail: "Soldados saem da base e atropelam os monstros pelo caminho.",
+      effect: 'Onda de aliados',
+      detail: 'Soldados saem da base e atropelam os monstros pelo caminho.',
       params: [
         {
-          key: "dmg",
-          label: "Cada aliado causa",
-          suffix: "de dano",
+          key: 'dmg',
+          label: 'Cada aliado causa',
+          suffix: 'de dano',
           min: 20,
           max: 500,
           step: 10,
@@ -752,15 +708,9 @@ export function defaultGameSupport(game: SupportGameId): GameSupportConfig {
 }
 
 /** Mescla e valida (limites de cada campo). */
-export function normalizeGameSupport(
-  game: SupportGameId,
-  base: Partial<GameSupportConfig> | undefined,
-  patch?: unknown,
-): GameSupportConfig {
+export function normalizeGameSupport(game: SupportGameId, base: Partial<GameSupportConfig> | undefined, patch?: unknown): GameSupportConfig {
   const out = defaultGameSupport(game);
-  const pt = (patch ?? {}) as Partial<
-    Record<SupportRuleKind, Partial<SupportRule>>
-  >;
+  const pt = (patch ?? {}) as Partial<Record<SupportRuleKind, Partial<SupportRule>>>;
   for (const kind of SUPPORT_RULE_KINDS) {
     const def = GAME_SUPPORT[game][kind];
     const b = base?.[kind];
@@ -770,36 +720,25 @@ export function normalizeGameSupport(
       continue;
     }
     const en = q?.enabled ?? b?.enabled;
-    if (typeof en === "boolean") out[kind].enabled = en;
+    if (typeof en === 'boolean') out[kind].enabled = en;
     const lim = SUPPORT_MIN[kind];
     const mn = Number(q?.min ?? b?.min ?? 1);
-    out[kind].min =
-      lim && Number.isFinite(mn)
-        ? Math.min(lim.max, Math.max(1, Math.round(mn)))
-        : 1;
+    out[kind].min = lim && Number.isFinite(mn) ? Math.min(lim.max, Math.max(1, Math.round(mn))) : 1;
     for (const d of def.params) {
       const v = Number(q?.p?.[d.key] ?? b?.p?.[d.key] ?? d.def);
-      const ok = Number.isFinite(v)
-        ? Math.min(d.max, Math.max(d.min, Math.round(v / d.step) * d.step))
-        : d.def;
-      out[kind].p[d.key] =
-        d.options && !d.options.some((o) => o.value === ok)
-          ? d.def
-          : Math.round(ok * 1000) / 1000;
+      const ok = Number.isFinite(v) ? Math.min(d.max, Math.max(d.min, Math.round(v / d.step) * d.step)) : d.def;
+      out[kind].p[d.key] = d.options && !d.options.some((o) => o.value === ok) ? d.def : Math.round(ok * 1000) / 1000;
     }
   }
   return out;
 }
 
 /** Regra do apoio no jogo (presente usa a de sub). null = desligado ou abaixo do mínimo. */
-export function supportRule(
-  cfg: GameSupportConfig,
-  e: { kind: SupportKind; amount: number },
-): SupportRule | null {
-  const kind: SupportRuleKind = e.kind === "gift" ? "sub" : e.kind;
+export function supportRule(cfg: GameSupportConfig, e: { kind: SupportKind; amount: number }): SupportRule | null {
+  const kind: SupportRuleKind = e.kind === 'gift' ? 'sub' : e.kind;
   const r = cfg[kind];
   if (!r?.enabled) return null;
-  if ((kind === "bits" || kind === "raid") && e.amount < r.min) return null;
+  if ((kind === 'bits' || kind === 'raid') && e.amount < r.min) return null;
   return r;
 }
 
@@ -850,14 +789,14 @@ export interface AutoSpawnSettings {
   enabled: boolean;
   /** Intervalo entre bosses, em minutos (5 a 720). */
   intervalMin: number;
-  skin: BossSkinId | "random";
+  skin: BossSkinId | 'random';
   /** Avisa no chat e no overlay 1 minuto antes. */
   warn: boolean;
   /** Só invoca se houver pelo menos este número de pessoas ativas no chat (últimos 10 min). */
   minChatters: number;
 }
 
-export type ArenaPosition = "left" | "center" | "right";
+export type ArenaPosition = 'left' | 'center' | 'right';
 
 /** Como o minigame aparece na tela da live (muda ao vivo no OBS). */
 export interface LayoutSettings {
@@ -865,7 +804,7 @@ export interface LayoutSettings {
   /** Tamanho da arena em % (100 = metade da largura da tela). */
   size: number;
   /** Barra de vida flutuando acima do boss ou no topo da tela. */
-  hpBar: "boss" | "top";
+  hpBar: 'boss' | 'top';
   showRanking: boolean;
   /** Círculo discreto no chão sob os personagens. */
   showFloor: boolean;
@@ -873,42 +812,42 @@ export interface LayoutSettings {
    * overlay: fundo transparente por cima do jogo (posição e tamanho ajustáveis).
    * fullscreen: o minigame vira a tela principal, com cenário completo.
    */
-  display: "overlay" | "fullscreen";
+  display: 'overlay' | 'fullscreen';
   /** Nomes em cima dos personagens: de todo mundo do chat ou só dos destaques. */
-  names: "all" | "top";
+  names: 'all' | 'top';
   /**
    * one: uma URL só (o modo acima vale para ela).
    * two: duas URLs, uma de tela cheia e outra sobreposta, cada uma numa cena do OBS.
    */
-  links: "one" | "two";
+  links: 'one' | 'two';
   /** Com dois links: em qual deles cada minigame aparece. */
   route: Record<RouteGameId, LinkRoute>;
 }
 
-export type LinkRoute = "both" | "overlay" | "full";
+export type LinkRoute = 'both' | 'overlay' | 'full';
 export const ROUTE_GAMES = [
-  { id: "boss", name: "Boss" },
-  { id: "race", name: "Corrida" },
-  { id: "duel", name: "Duelo" },
-  { id: "royale", name: "Battle Royale" },
-  { id: "kite", name: "Pipa Combate" },
-  { id: "penalty", name: "Pênaltis" },
-  { id: "defense", name: "Defesa da Base" },
-  { id: "termo", name: "Termo do Chat" },
-  { id: "challenge", name: "Desafios do Chat" },
-  { id: "giveaway", name: "Sorteio do Chat" },
-  { id: "fishing", name: "Pescaria" },
-  { id: "avatars", name: "Avatares do Chat" },
-  { id: "expedition", name: "Expedição do Chat" },
+  { id: 'boss', name: 'Boss' },
+  { id: 'race', name: 'Corrida' },
+  { id: 'duel', name: 'Duelo' },
+  { id: 'royale', name: 'Battle Royale' },
+  { id: 'kite', name: 'Pipa Combate' },
+  { id: 'penalty', name: 'Pênaltis' },
+  { id: 'defense', name: 'Defesa da Base' },
+  { id: 'termo', name: 'Termo do Chat' },
+  { id: 'challenge', name: 'Desafios do Chat' },
+  { id: 'giveaway', name: 'Sorteio do Chat' },
+  { id: 'fishing', name: 'Pescaria' },
+  { id: 'avatars', name: 'Avatares do Chat' },
+  { id: 'expedition', name: 'Expedição do Chat' },
 ] as const;
-export type RouteGameId = (typeof ROUTE_GAMES)[number]["id"];
+export type RouteGameId = (typeof ROUTE_GAMES)[number]['id'];
 
 export function normalizeRoute(r: unknown): Record<RouteGameId, LinkRoute> {
-  const src = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
+  const src = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
   const out = {} as Record<RouteGameId, LinkRoute>;
   for (const g of ROUTE_GAMES) {
     const v = src[g.id];
-    out[g.id] = v === "overlay" || v === "full" ? v : "both";
+    out[g.id] = v === 'overlay' || v === 'full' ? v : 'both';
   }
   return out;
 }
@@ -917,9 +856,9 @@ export const ARENA_SIZE = {
   min: 40,
   max: 130,
   presets: [
-    { label: "P", value: 55 },
-    { label: "M", value: 75 },
-    { label: "G", value: 100 },
+    { label: 'P', value: 55 },
+    { label: 'M', value: 75 },
+    { label: 'G', value: 100 },
   ],
 };
 
@@ -963,86 +902,68 @@ export interface RoomSettings {
 /** Classes de personagem (todos originais, em pixel art gerada pela Clipei). */
 export const AVATAR_CLASSES = [
   {
-    id: "aventureiro",
-    name: "Aventureiro",
-    emoji: "🧭",
-    aliases: ["aventureira", "heroi", "heroina"],
+    id: 'aventureiro',
+    name: 'Aventureiro',
+    emoji: '🧭',
+    aliases: ['aventureira', 'heroi', 'heroina'],
   },
   {
-    id: "cavaleiro",
-    name: "Cavaleiro",
-    emoji: "🛡️",
-    aliases: ["cavaleira", "guerreiro", "guerreira"],
+    id: 'cavaleiro',
+    name: 'Cavaleiro',
+    emoji: '🛡️',
+    aliases: ['cavaleira', 'guerreiro', 'guerreira'],
   },
   {
-    id: "mago",
-    name: "Mago",
-    emoji: "🧙",
-    aliases: ["maga", "bruxo", "bruxa"],
+    id: 'mago',
+    name: 'Mago',
+    emoji: '🧙',
+    aliases: ['maga', 'bruxo', 'bruxa'],
   },
-  { id: "ninja", name: "Ninja", emoji: "🥷", aliases: [] },
-  { id: "pirata", name: "Pirata", emoji: "🏴‍☠️", aliases: [] },
-  { id: "robo", name: "Robô", emoji: "🤖", aliases: ["robot"] },
-  { id: "alien", name: "Alien", emoji: "👽", aliases: ["et"] },
-  { id: "esqueleto", name: "Esqueleto", emoji: "💀", aliases: ["caveira"] },
-  { id: "vampiro", name: "Vampiro", emoji: "🧛", aliases: ["vampira"] },
+  { id: 'ninja', name: 'Ninja', emoji: '🥷', aliases: [] },
+  { id: 'pirata', name: 'Pirata', emoji: '🏴‍☠️', aliases: [] },
+  { id: 'robo', name: 'Robô', emoji: '🤖', aliases: ['robot'] },
+  { id: 'alien', name: 'Alien', emoji: '👽', aliases: ['et'] },
+  { id: 'esqueleto', name: 'Esqueleto', emoji: '💀', aliases: ['caveira'] },
+  { id: 'vampiro', name: 'Vampiro', emoji: '🧛', aliases: ['vampira'] },
   {
-    id: "demonio",
-    name: "Diabinho",
-    emoji: "😈",
-    aliases: ["diabinha", "demonio", "capeta"],
-  },
-  {
-    id: "gato",
-    name: "Gato",
-    emoji: "🐱",
-    aliases: ["gata", "gatinho", "gatinha"],
+    id: 'demonio',
+    name: 'Diabinho',
+    emoji: '😈',
+    aliases: ['diabinha', 'demonio', 'capeta'],
   },
   {
-    id: "coelho",
-    name: "Coelho",
-    emoji: "🐰",
-    aliases: ["coelha", "coelhinho"],
+    id: 'gato',
+    name: 'Gato',
+    emoji: '🐱',
+    aliases: ['gata', 'gatinho', 'gatinha'],
   },
-  { id: "cogumelo", name: "Cogumelo", emoji: "🍄", aliases: [] },
-  { id: "slime", name: "Slime", emoji: "🟢", aliases: ["gosma"] },
-  { id: "fantasma", name: "Fantasma", emoji: "👻", aliases: [] },
+  {
+    id: 'coelho',
+    name: 'Coelho',
+    emoji: '🐰',
+    aliases: ['coelha', 'coelhinho'],
+  },
+  { id: 'cogumelo', name: 'Cogumelo', emoji: '🍄', aliases: [] },
+  { id: 'slime', name: 'Slime', emoji: '🟢', aliases: ['gosma'] },
+  { id: 'fantasma', name: 'Fantasma', emoji: '👻', aliases: [] },
 ] as const;
-export type AvatarClassId = (typeof AVATAR_CLASSES)[number]["id"];
+export type AvatarClassId = (typeof AVATAR_CLASSES)[number]['id'];
 
 const fold = (t: string) =>
   t
     .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
 /** "!avatar mago" → 'mago' (aceita acento, plural e alguns apelidos). */
 export function findAvatarClass(word: string): AvatarClassId | null {
-  const w = fold(word.trim()).replace(/s$/, "");
+  const w = fold(word.trim()).replace(/s$/, '');
   if (!w) return null;
-  for (const c of AVATAR_CLASSES)
-    if (
-      fold(c.id) === w ||
-      fold(c.name) === w ||
-      (c.aliases as readonly string[]).some((a) => fold(a) === w)
-    )
-      return c.id;
+  for (const c of AVATAR_CLASSES) if (fold(c.id) === w || fold(c.name) === w || (c.aliases as readonly string[]).some((a) => fold(a) === w)) return c.id;
   return null;
 }
 
 /** Bots conhecidos: não viram avatar. */
-export const AVATAR_DEFAULT_BLOCKED = [
-  "nightbot",
-  "streamelements",
-  "streamlabs",
-  "moobot",
-  "fossabot",
-  "wizebot",
-  "botrixoficial",
-  "kicklet",
-  "sery_bot",
-  "soundalerts",
-  "clipeibot",
-];
+export const AVATAR_DEFAULT_BLOCKED = ['nightbot', 'streamelements', 'streamlabs', 'moobot', 'fossabot', 'wizebot', 'botrixoficial', 'kicklet', 'sery_bot', 'soundalerts', 'clipeibot'];
 
 export interface AvatarsConfig {
   enabled: boolean;
@@ -1053,7 +974,7 @@ export interface AvatarsConfig {
   /** Some depois de X minutos sem falar no chat. */
   idleMin: number;
   /** Quem aparece: todo mundo que falar, só subs ou só quem digitar !entrar. */
-  who: "all" | "subs" | "join";
+  who: 'all' | 'subs' | 'join';
   /** Também quem está no chat sem falar (Twitch; a Kick não libera essa lista). */
   lurkers: boolean;
   names: boolean;
@@ -1076,44 +997,32 @@ export interface AvatarsConfig {
   blocked: string[];
 }
 
-export function normalizeAvatarsConfig(
-  p: Partial<AvatarsConfig> | undefined,
-): AvatarsConfig {
+export function normalizeAvatarsConfig(p: Partial<AvatarsConfig> | undefined): AvatarsConfig {
   const n = (v: unknown, min: number, max: number, def: number) => {
     const x = Math.round(Number(v));
     return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : def;
   };
   const ids = AVATAR_CLASSES.map((c) => c.id) as string[];
-  const classes = Array.isArray(p?.classes)
-    ? (p!.classes.filter(
-        (c, i, a) => ids.includes(c) && a.indexOf(c) === i,
-      ) as AvatarClassId[])
-    : (ids as AvatarClassId[]);
+  const classes = Array.isArray(p?.classes) ? (p!.classes.filter((c, i, a) => ids.includes(c) && a.indexOf(c) === i) as AvatarClassId[]) : (ids as AvatarClassId[]);
   const blocked = Array.isArray(p?.blocked)
     ? p!.blocked
-        .map((b) =>
-          String(b).trim().toLowerCase().replace(/^@/, "").slice(0, 40),
-        )
+        .map((b) => String(b).trim().toLowerCase().replace(/^@/, '').slice(0, 40))
         .filter((b, i, a) => b && a.indexOf(b) === i)
         .slice(0, 100)
     : [...AVATAR_DEFAULT_BLOCKED];
   return {
     enabled: p?.enabled === true,
-    size: ([2, 3, 4] as const).includes(p?.size as 2)
-      ? (p!.size as 2 | 3 | 4)
-      : 3,
+    size: ([2, 3, 4] as const).includes(p?.size as 2) ? (p!.size as 2 | 3 | 4) : 3,
     max: n(p?.max, 5, 100, 40),
     idleMin: n(p?.idleMin, 1, 120, 15),
-    who: p?.who === "subs" || p?.who === "join" ? p.who : "all",
+    who: p?.who === 'subs' || p?.who === 'join' ? p.who : 'all',
     lurkers: p?.lurkers !== false,
     names: p?.names !== false,
     bubbles: p?.bubbles !== false,
     bubbleCommands: p?.bubbleCommands === true,
     crownSubs: p?.crownSubs !== false,
     bottom: n(p?.bottom, 0, 500, 0),
-    speed: ([1, 2, 3] as const).includes(p?.speed as 1)
-      ? (p!.speed as 1 | 2 | 3)
-      : 2,
+    speed: ([1, 2, 3] as const).includes(p?.speed as 1) ? (p!.speed as 1 | 2 | 3) : 2,
     hideDuringGames: p?.hideDuringGames === true,
     commands: p?.commands !== false,
     classes: classes.length ? classes : (ids as AvatarClassId[]),
@@ -1126,108 +1035,90 @@ export function normalizeAvatarsConfig(
 /** Classes da Expedição: cada uma ajuda o grupo de um jeito. */
 export const EXPEDITION_CLASSES = [
   {
-    id: "guerreiro",
-    name: "Guerreiro",
-    emoji: "🛡️",
-    perk: "+40% de dano nos chefes",
-    aliases: ["guerreira", "cavaleiro", "cavaleira", "tank"],
+    id: 'guerreiro',
+    name: 'Guerreiro',
+    emoji: '🛡️',
+    perk: '+40% de dano nos chefes',
+    aliases: ['guerreira', 'cavaleiro', 'cavaleira', 'tank'],
   },
   {
-    id: "mago",
-    name: "Mago",
-    emoji: "🔮",
-    perk: "25% de chance de crítico (dano x3)",
-    aliases: ["maga", "bruxo", "bruxa", "feiticeiro", "feiticeira"],
+    id: 'mago',
+    name: 'Mago',
+    emoji: '🔮',
+    perk: '25% de chance de crítico (dano x3)',
+    aliases: ['maga', 'bruxo', 'bruxa', 'feiticeiro', 'feiticeira'],
   },
   {
-    id: "arqueiro",
-    name: "Arqueiro",
-    emoji: "🏹",
-    perk: "+20% de dano sempre",
-    aliases: ["arqueira", "cacador", "cacadora"],
+    id: 'arqueiro',
+    name: 'Arqueiro',
+    emoji: '🏹',
+    perk: '+20% de dano sempre',
+    aliases: ['arqueira', 'cacador', 'cacadora'],
   },
   {
-    id: "clerigo",
-    name: "Clérigo",
-    emoji: "✨",
-    perk: "+5% de XP para o grupo todo (até 6 clérigos)",
-    aliases: [
-      "clériga",
-      "clerigo",
-      "cleriga",
-      "curandeiro",
-      "curandeira",
-      "healer",
-    ],
+    id: 'clerigo',
+    name: 'Clérigo',
+    emoji: '✨',
+    perk: '+5% de XP para o grupo todo (até 6 clérigos)',
+    aliases: ['clériga', 'clerigo', 'cleriga', 'curandeiro', 'curandeira', 'healer'],
   },
   {
-    id: "ladino",
-    name: "Ladino",
-    emoji: "🗡️",
-    perk: "+60% de moedas e baús",
-    aliases: ["ladina", "ladrao", "ladra", "ninja", "assassino"],
+    id: 'ladino',
+    name: 'Ladino',
+    emoji: '🗡️',
+    perk: '+60% de moedas e baús',
+    aliases: ['ladina', 'ladrao', 'ladra', 'ninja', 'assassino'],
   },
 ] as const;
-export type ExpeditionClassId = (typeof EXPEDITION_CLASSES)[number]["id"];
+export type ExpeditionClassId = (typeof EXPEDITION_CLASSES)[number]['id'];
 
 /** "!classe maga" → 'mago'. */
 export function findExpeditionClass(word: string): ExpeditionClassId | null {
-  const w = fold(word.trim()).replace(/s$/, "");
+  const w = fold(word.trim()).replace(/s$/, '');
   if (!w) return null;
-  for (const c of EXPEDITION_CLASSES)
-    if (
-      fold(c.id) === w ||
-      fold(c.name) === w ||
-      (c.aliases as readonly string[]).some(
-        (a) => fold(a).replace(/s$/, "") === w,
-      )
-    )
-      return c.id;
+  for (const c of EXPEDITION_CLASSES) if (fold(c.id) === w || fold(c.name) === w || (c.aliases as readonly string[]).some((a) => fold(a).replace(/s$/, '') === w)) return c.id;
   return null;
 }
 
 /** Regiões: mudam a cada 10 andares (o visual fica no overlay). */
 export const EXPEDITION_BIOMES = [
-  { id: "floresta", name: "Floresta", suffix: "do bosque" },
-  { id: "caverna", name: "Cavernas", suffix: "das cavernas" },
-  { id: "deserto", name: "Deserto", suffix: "do deserto" },
-  { id: "gelo", name: "Montanha gelada", suffix: "de gelo" },
-  { id: "vulcao", name: "Vulcão", suffix: "de lava" },
-  { id: "castelo", name: "Castelo sombrio", suffix: "sombrio" },
+  { id: 'floresta', name: 'Floresta', suffix: 'do bosque' },
+  { id: 'caverna', name: 'Cavernas', suffix: 'das cavernas' },
+  { id: 'deserto', name: 'Deserto', suffix: 'do deserto' },
+  { id: 'gelo', name: 'Montanha gelada', suffix: 'de gelo' },
+  { id: 'vulcao', name: 'Vulcão', suffix: 'de lava' },
+  { id: 'castelo', name: 'Castelo sombrio', suffix: 'sombrio' },
 ] as const;
-export type ExpeditionBiomeId = (typeof EXPEDITION_BIOMES)[number]["id"];
+export type ExpeditionBiomeId = (typeof EXPEDITION_BIOMES)[number]['id'];
 
 /** Monstros comuns (o visual é pixel art original no overlay). */
 export const EXPEDITION_MONSTERS = [
-  { id: "gosma", name: "Gosminha" },
-  { id: "morcego", name: "Morcego" },
-  { id: "cogumelo", name: "Cogumelo bravo" },
-  { id: "lobo", name: "Lobo" },
-  { id: "esqueleto", name: "Esqueleto" },
-  { id: "olho", name: "Olho voador" },
+  { id: 'gosma', name: 'Gosminha' },
+  { id: 'morcego', name: 'Morcego' },
+  { id: 'cogumelo', name: 'Cogumelo bravo' },
+  { id: 'lobo', name: 'Lobo' },
+  { id: 'esqueleto', name: 'Esqueleto' },
+  { id: 'olho', name: 'Olho voador' },
 ] as const;
-export type ExpeditionMonsterId = (typeof EXPEDITION_MONSTERS)[number]["id"];
+export type ExpeditionMonsterId = (typeof EXPEDITION_MONSTERS)[number]['id'];
 
 export const EXPEDITION_FLOORS_PER_BIOME = 10;
 export function expeditionBiome(floor: number) {
-  return EXPEDITION_BIOMES[
-    Math.floor((Math.max(1, floor) - 1) / EXPEDITION_FLOORS_PER_BIOME) %
-      EXPEDITION_BIOMES.length
-  ];
+  return EXPEDITION_BIOMES[Math.floor((Math.max(1, floor) - 1) / EXPEDITION_FLOORS_PER_BIOME) % EXPEDITION_BIOMES.length];
 }
 
 export interface ExpeditionConfig {
   enabled: boolean;
   /** Faixa em cima ou embaixo da tela. */
-  position: "bottom" | "top";
+  position: 'bottom' | 'top';
   /** Altura da faixa. */
-  size: "sm" | "md" | "lg";
+  size: 'sm' | 'md' | 'lg';
   /** Distância da borda (px em 1080p). */
   offset: number;
   /** Heróis desenhados ao mesmo tempo (os outros contam no grupo igual). */
   maxHeroes: number;
   /** Ritmo de XP. */
-  pace: "slow" | "normal" | "fast";
+  pace: 'slow' | 'normal' | 'fast';
   /** Tempo assistindo que vale XP por pessoa a cada dia (anti-farm). */
   dailyHours: number;
   /** Só avança com a live no ar. */
@@ -1241,35 +1132,32 @@ export interface ExpeditionConfig {
   /** Fúria: segundos por sub ou presente. */
   furyPerSub: number;
   /** O que o bot anuncia no chat. */
-  announce: "all" | "bosses" | "off";
+  announce: 'all' | 'bosses' | 'off';
   /** Esconde a faixa enquanto um minigame estiver na tela (a expedição continua). */
   hideDuringGames: boolean;
   /** Temporada nova todo mês: andar volta ao 1 e o ranking zera (níveis ficam). */
   seasons: boolean;
 }
 
-export function normalizeExpeditionConfig(
-  p: Partial<ExpeditionConfig> | undefined,
-): ExpeditionConfig {
+export function normalizeExpeditionConfig(p: Partial<ExpeditionConfig> | undefined): ExpeditionConfig {
   const n = (v: unknown, min: number, max: number, def: number) => {
     const x = Math.round(Number(v));
     return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : def;
   };
   return {
     enabled: p?.enabled === true,
-    position: p?.position === "top" ? "top" : "bottom",
-    size: p?.size === "sm" || p?.size === "lg" ? p.size : "md",
+    position: p?.position === 'top' ? 'top' : 'bottom',
+    size: p?.size === 'sm' || p?.size === 'lg' ? p.size : 'md',
     offset: n(p?.offset, 0, 600, 0),
     maxHeroes: n(p?.maxHeroes, 4, 30, 14),
-    pace: p?.pace === "slow" || p?.pace === "fast" ? p.pace : "normal",
+    pace: p?.pace === 'slow' || p?.pace === 'fast' ? p.pace : 'normal',
     dailyHours: n(p?.dailyHours, 1, 24, 6),
     onlyLive: p?.onlyLive !== false,
     offline: p?.offline !== false,
     coinsPerKill: n(p?.coinsPerKill, 0, 1000, 1),
     furyPer100Bits: n(p?.furyPer100Bits, 0, 3600, 30),
     furyPerSub: n(p?.furyPerSub, 0, 3600, 60),
-    announce:
-      p?.announce === "bosses" || p?.announce === "off" ? p.announce : "all",
+    announce: p?.announce === 'bosses' || p?.announce === 'off' ? p.announce : 'all',
     hideDuringGames: p?.hideDuringGames !== false,
     seasons: p?.seasons !== false,
   };
@@ -1291,19 +1179,7 @@ export interface ExpeditionHeroView {
   eq?: AvatarEquip;
 }
 
-export type ExpeditionEventKind =
-  | "kill"
-  | "boss"
-  | "boss-win"
-  | "boss-fail"
-  | "levelup"
-  | "skill"
-  | "crit"
-  | "fury"
-  | "offline"
-  | "season"
-  | "record"
-  | "join";
+export type ExpeditionEventKind = 'kill' | 'boss' | 'boss-win' | 'boss-fail' | 'levelup' | 'skill' | 'crit' | 'fury' | 'offline' | 'season' | 'record' | 'join';
 
 export interface ExpeditionEvent {
   id: number;
@@ -1383,9 +1259,8 @@ export interface ExpeditionOverview {
 
 // ─── Sorteio do Chat ───────────────────────────────────────
 
-export type GiveawayWho = "all" | "subs";
-export type GiveawayCorner =
-  "top-left" | "top-right" | "bottom-left" | "bottom-right";
+export type GiveawayWho = 'all' | 'subs';
+export type GiveawayCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export interface GiveawayHistoryItem {
   prize: string;
@@ -1417,38 +1292,31 @@ export interface GiveawayConfig {
   history: GiveawayHistoryItem[];
 }
 
-export function normalizeGiveawayConfig(
-  p: Partial<GiveawayConfig> | undefined,
-): GiveawayConfig {
+export function normalizeGiveawayConfig(p: Partial<GiveawayConfig> | undefined): GiveawayConfig {
   const n = (v: unknown, min: number, max: number, def: number) => {
     const x = Math.round(Number(v));
     return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : def;
   };
-  const cmd = fold(String(p?.command ?? "participar"))
-    .replace(/^!/, "")
-    .replace(/[^a-z0-9]/g, "")
+  const cmd = fold(String(p?.command ?? 'participar'))
+    .replace(/^!/, '')
+    .replace(/[^a-z0-9]/g, '')
     .slice(0, 20);
   return {
-    command: cmd || "participar",
+    command: cmd || 'participar',
     minutes: n(p?.minutes, 0, 120, 5),
     winners: n(p?.winners, 1, 20, 1),
-    who: p?.who === "subs" ? "subs" : "all",
+    who: p?.who === 'subs' ? 'subs' : 'all',
     subLuck: n(p?.subLuck, 1, 10, 2),
     coinTicket: n(p?.coinTicket, 0, 1_000_000, 0),
     maxTickets: n(p?.maxTickets, 1, 100, 5),
     claimSec: n(p?.claimSec, 0, 600, 60),
     modsEnter: p?.modsEnter !== false,
-    corner: (
-      ["top-left", "top-right", "bottom-left", "bottom-right"] as const
-    ).includes(p?.corner as GiveawayCorner)
-      ? (p!.corner as GiveawayCorner)
-      : "top-right",
+    corner: (['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).includes(p?.corner as GiveawayCorner) ? (p!.corner as GiveawayCorner) : 'top-right',
     history: Array.isArray(p?.history) ? p!.history.slice(0, 20) : [],
   };
 }
 
-export type GiveawayStatus =
-  "idle" | "open" | "closed" | "rolling" | "winner" | "done";
+export type GiveawayStatus = 'idle' | 'open' | 'closed' | 'rolling' | 'winner' | 'done';
 
 export interface GiveawayWinner {
   key: string;
@@ -1502,10 +1370,9 @@ export interface AvatarInfo {
 
 // ─── Moedas e Loja ─────────────────────────────────────────
 
-export type ShopSlot =
-  "hat" | "hand" | "cape" | "pet" | "fx" | "name" | "pesca";
+export type ShopSlot = 'hat' | 'hand' | 'cape' | 'pet' | 'fx' | 'name' | 'pesca';
 export type AvatarEquip = Partial<Record<ShopSlot, string>>;
-export type ShopRarity = "comum" | "raro" | "epico" | "lendario";
+export type ShopRarity = 'comum' | 'raro' | 'epico' | 'lendario';
 
 export const SHOP_SLOTS: {
   id: ShopSlot;
@@ -1514,30 +1381,30 @@ export const SHOP_SLOTS: {
   words: string[];
 }[] = [
   {
-    id: "hat",
-    name: "Chapéus",
-    emoji: "🎩",
-    words: ["chapeu", "chapéu", "cabeca", "cabeça"],
+    id: 'hat',
+    name: 'Chapéus',
+    emoji: '🎩',
+    words: ['chapeu', 'chapéu', 'cabeca', 'cabeça'],
   },
   {
-    id: "hand",
-    name: "Na mão",
-    emoji: "⚔️",
-    words: ["mao", "mão", "arma", "item"],
+    id: 'hand',
+    name: 'Na mão',
+    emoji: '⚔️',
+    words: ['mao', 'mão', 'arma', 'item'],
   },
-  { id: "cape", name: "Capas", emoji: "🦸", words: ["capa"] },
-  { id: "pet", name: "Pets", emoji: "🐾", words: ["pet", "bicho", "mascote"] },
+  { id: 'cape', name: 'Capas', emoji: '🦸', words: ['capa'] },
+  { id: 'pet', name: 'Pets', emoji: '🐾', words: ['pet', 'bicho', 'mascote'] },
   {
-    id: "fx",
-    name: "Efeitos",
-    emoji: "✨",
-    words: ["efeito", "efeitos", "aura"],
+    id: 'fx',
+    name: 'Efeitos',
+    emoji: '✨',
+    words: ['efeito', 'efeitos', 'aura'],
   },
-  { id: "name", name: "Cor do nome", emoji: "🌈", words: ["nome", "cor"] },
-  { id: "pesca", name: "Pescaria", emoji: "🎣", words: ["pesca", "pescaria"] },
+  { id: 'name', name: 'Cor do nome', emoji: '🌈', words: ['nome', 'cor'] },
+  { id: 'pesca', name: 'Pescaria', emoji: '🎣', words: ['pesca', 'pescaria'] },
 ];
 /** Partes do avatar (o que dá para vestir e tirar). */
-export const AVATAR_SLOTS = SHOP_SLOTS.filter((s) => s.id !== "pesca");
+export const AVATAR_SLOTS = SHOP_SLOTS.filter((s) => s.id !== 'pesca');
 
 export interface ShopItem {
   id: string;
@@ -1550,7 +1417,7 @@ export interface ShopItem {
   /** Usado na hora da compra (não fica na mochila). */
   consumable?: boolean;
   /** Só aparece com esse minigame (ou recurso) ligado. */
-  needs?: "fishing" | "curses";
+  needs?: 'fishing' | 'curses';
   /** O que faz (itens de usar na hora). */
   desc?: string;
   /** Desenho do item (itens de usar na hora). */
@@ -1559,346 +1426,336 @@ export interface ShopItem {
 
 /** Tudo original, em pixel art da Clipei. */
 export const SHOP_ITEMS: ShopItem[] = [
-  { id: "bone", slot: "hat", name: "Boné", price: 150, rarity: "comum" },
-  { id: "gorro", slot: "hat", name: "Gorro", price: 150, rarity: "comum" },
+  { id: 'bone', slot: 'hat', name: 'Boné', price: 150, rarity: 'comum' },
+  { id: 'gorro', slot: 'hat', name: 'Gorro', price: 150, rarity: 'comum' },
   {
-    id: "fones",
-    slot: "hat",
-    name: "Fone gamer",
+    id: 'fones',
+    slot: 'hat',
+    name: 'Fone gamer',
     price: 250,
-    rarity: "comum",
-    color: "#2d2d38",
+    rarity: 'comum',
+    color: '#2d2d38',
   },
   {
-    id: "cowboy",
-    slot: "hat",
-    name: "Chapéu de caubói",
+    id: 'cowboy',
+    slot: 'hat',
+    name: 'Chapéu de caubói',
     price: 400,
-    rarity: "raro",
-    color: "#8a5a33",
+    rarity: 'raro',
+    color: '#8a5a33',
   },
   {
-    id: "cartola",
-    slot: "hat",
-    name: "Cartola",
+    id: 'cartola',
+    slot: 'hat',
+    name: 'Cartola',
     price: 500,
-    rarity: "raro",
-    color: "#1f1f2b",
+    rarity: 'raro',
+    color: '#1f1f2b',
   },
   {
-    id: "chapeu-pirata",
-    slot: "hat",
-    name: "Chapéu de pirata",
+    id: 'chapeu-pirata',
+    slot: 'hat',
+    name: 'Chapéu de pirata',
     price: 500,
-    rarity: "raro",
-    color: "#2a1d18",
+    rarity: 'raro',
+    color: '#2a1d18',
   },
   {
-    id: "gorro-natal",
-    slot: "hat",
-    name: "Gorro de Natal",
+    id: 'gorro-natal',
+    slot: 'hat',
+    name: 'Gorro de Natal',
     price: 400,
-    rarity: "raro",
-    color: "#d62828",
+    rarity: 'raro',
+    color: '#d62828',
   },
-  { id: "chifres", slot: "hat", name: "Chifres", price: 600, rarity: "raro" },
+  { id: 'chifres', slot: 'hat', name: 'Chifres', price: 600, rarity: 'raro' },
   {
-    id: "chapeu-mago",
-    slot: "hat",
-    name: "Chapéu de mago",
+    id: 'chapeu-mago',
+    slot: 'hat',
+    name: 'Chapéu de mago',
     price: 800,
-    rarity: "epico",
-    color: "#5a189a",
+    rarity: 'epico',
+    color: '#5a189a',
   },
   {
-    id: "viking",
-    slot: "hat",
-    name: "Capacete viking",
+    id: 'viking',
+    slot: 'hat',
+    name: 'Capacete viking',
     price: 900,
-    rarity: "epico",
-    color: "#9aa5b8",
+    rarity: 'epico',
+    color: '#9aa5b8',
   },
-  { id: "tiara", slot: "hat", name: "Tiara", price: 1200, rarity: "epico" },
+  { id: 'tiara', slot: 'hat', name: 'Tiara', price: 1200, rarity: 'epico' },
   {
-    id: "aureola",
-    slot: "hat",
-    name: "Auréola",
+    id: 'aureola',
+    slot: 'hat',
+    name: 'Auréola',
     price: 2500,
-    rarity: "lendario",
+    rarity: 'lendario',
   },
   {
-    id: "lanterna",
-    slot: "hand",
-    name: "Lanterna",
+    id: 'lanterna',
+    slot: 'hand',
+    name: 'Lanterna',
     price: 150,
-    rarity: "comum",
+    rarity: 'comum',
   },
   {
-    id: "microfone",
-    slot: "hand",
-    name: "Microfone",
+    id: 'microfone',
+    slot: 'hand',
+    name: 'Microfone',
     price: 250,
-    rarity: "comum",
+    rarity: 'comum',
   },
   {
-    id: "bandeira",
-    slot: "hand",
-    name: "Bandeirinha",
+    id: 'bandeira',
+    slot: 'hand',
+    name: 'Bandeirinha',
     price: 300,
-    rarity: "comum",
-    color: "#2fbf71",
+    rarity: 'comum',
+    color: '#2fbf71',
   },
   {
-    id: "varinha",
-    slot: "hand",
-    name: "Varinha mágica",
+    id: 'varinha',
+    slot: 'hand',
+    name: 'Varinha mágica',
     price: 400,
-    rarity: "raro",
+    rarity: 'raro',
   },
-  { id: "espada", slot: "hand", name: "Espada", price: 500, rarity: "raro" },
-  { id: "escudo", slot: "hand", name: "Escudo", price: 500, rarity: "raro" },
+  { id: 'espada', slot: 'hand', name: 'Espada', price: 500, rarity: 'raro' },
+  { id: 'escudo', slot: 'hand', name: 'Escudo', price: 500, rarity: 'raro' },
   {
-    id: "martelo",
-    slot: "hand",
-    name: "Martelo de guerra",
+    id: 'martelo',
+    slot: 'hand',
+    name: 'Martelo de guerra',
     price: 900,
-    rarity: "epico",
+    rarity: 'epico',
   },
   {
-    id: "cajado",
-    slot: "hand",
-    name: "Cajado de cristal",
+    id: 'cajado',
+    slot: 'hand',
+    name: 'Cajado de cristal',
     price: 1200,
-    rarity: "epico",
+    rarity: 'epico',
   },
   {
-    id: "capa-vermelha",
-    slot: "cape",
-    name: "Capa vermelha",
+    id: 'capa-vermelha',
+    slot: 'cape',
+    name: 'Capa vermelha',
     price: 300,
-    rarity: "comum",
-    color: "#d62828",
+    rarity: 'comum',
+    color: '#d62828',
   },
   {
-    id: "capa-preta",
-    slot: "cape",
-    name: "Capa preta",
+    id: 'capa-preta',
+    slot: 'cape',
+    name: 'Capa preta',
     price: 300,
-    rarity: "comum",
-    color: "#1f1f2b",
+    rarity: 'comum',
+    color: '#1f1f2b',
   },
   {
-    id: "capa-roxa",
-    slot: "cape",
-    name: "Capa roxa",
+    id: 'capa-roxa',
+    slot: 'cape',
+    name: 'Capa roxa',
     price: 600,
-    rarity: "raro",
-    color: "#7b2cbf",
+    rarity: 'raro',
+    color: '#7b2cbf',
   },
   {
-    id: "capa-dourada",
-    slot: "cape",
-    name: "Capa dourada",
+    id: 'capa-dourada',
+    slot: 'cape',
+    name: 'Capa dourada',
     price: 1500,
-    rarity: "epico",
-    color: "#ffc233",
+    rarity: 'epico',
+    color: '#ffc233',
   },
   {
-    id: "gato",
-    slot: "pet",
-    name: "Gatinho",
+    id: 'gato',
+    slot: 'pet',
+    name: 'Gatinho',
     price: 800,
-    rarity: "raro",
-    color: "#f4a261",
+    rarity: 'raro',
+    color: '#f4a261',
   },
   {
-    id: "cachorro",
-    slot: "pet",
-    name: "Cachorrinho",
+    id: 'cachorro',
+    slot: 'pet',
+    name: 'Cachorrinho',
     price: 800,
-    rarity: "raro",
-    color: "#c68642",
+    rarity: 'raro',
+    color: '#c68642',
   },
   {
-    id: "passarinho",
-    slot: "pet",
-    name: "Passarinho",
+    id: 'passarinho',
+    slot: 'pet',
+    name: 'Passarinho',
     price: 900,
-    rarity: "raro",
-    color: "#4cc9f0",
+    rarity: 'raro',
+    color: '#4cc9f0',
   },
   {
-    id: "mini-slime",
-    slot: "pet",
-    name: "Mini slime",
+    id: 'mini-slime',
+    slot: 'pet',
+    name: 'Mini slime',
     price: 1000,
-    rarity: "epico",
-    color: "#5ee06a",
+    rarity: 'epico',
+    color: '#5ee06a',
   },
   {
-    id: "fantasminha",
-    slot: "pet",
-    name: "Fantasminha",
+    id: 'fantasminha',
+    slot: 'pet',
+    name: 'Fantasminha',
     price: 1500,
-    rarity: "epico",
-    color: "#efeaff",
+    rarity: 'epico',
+    color: '#efeaff',
   },
   {
-    id: "dragaozinho",
-    slot: "pet",
-    name: "Dragãozinho",
+    id: 'dragaozinho',
+    slot: 'pet',
+    name: 'Dragãozinho',
     price: 3000,
-    rarity: "lendario",
-    color: "#e63946",
+    rarity: 'lendario',
+    color: '#e63946',
   },
-  { id: "brilho", slot: "fx", name: "Brilhos", price: 600, rarity: "raro" },
-  { id: "coracoes", slot: "fx", name: "Corações", price: 600, rarity: "raro" },
+  { id: 'brilho', slot: 'fx', name: 'Brilhos', price: 600, rarity: 'raro' },
+  { id: 'coracoes', slot: 'fx', name: 'Corações', price: 600, rarity: 'raro' },
   {
-    id: "neve",
-    slot: "fx",
-    name: "Floquinhos de neve",
+    id: 'neve',
+    slot: 'fx',
+    name: 'Floquinhos de neve',
     price: 700,
-    rarity: "raro",
+    rarity: 'raro',
   },
-  { id: "fogo", slot: "fx", name: "Pés de fogo", price: 1500, rarity: "epico" },
+  { id: 'fogo', slot: 'fx', name: 'Pés de fogo', price: 1500, rarity: 'epico' },
   {
-    id: "arco-iris",
-    slot: "fx",
-    name: "Rastro de arco-íris",
+    id: 'arco-iris',
+    slot: 'fx',
+    name: 'Rastro de arco-íris',
     price: 3000,
-    rarity: "lendario",
+    rarity: 'lendario',
   },
   {
-    id: "nome-ciano",
-    slot: "name",
-    name: "Nome ciano",
+    id: 'nome-ciano',
+    slot: 'name',
+    name: 'Nome ciano',
     price: 200,
-    rarity: "comum",
-    color: "#4cc9f0",
+    rarity: 'comum',
+    color: '#4cc9f0',
   },
   {
-    id: "nome-verde",
-    slot: "name",
-    name: "Nome verde",
+    id: 'nome-verde',
+    slot: 'name',
+    name: 'Nome verde',
     price: 200,
-    rarity: "comum",
-    color: "#7dff6a",
+    rarity: 'comum',
+    color: '#7dff6a',
   },
   {
-    id: "nome-rosa",
-    slot: "name",
-    name: "Nome rosa",
+    id: 'nome-rosa',
+    slot: 'name',
+    name: 'Nome rosa',
     price: 200,
-    rarity: "comum",
-    color: "#ff70a6",
+    rarity: 'comum',
+    color: '#ff70a6',
   },
   {
-    id: "nome-laranja",
-    slot: "name",
-    name: "Nome laranja",
+    id: 'nome-laranja',
+    slot: 'name',
+    name: 'Nome laranja',
     price: 200,
-    rarity: "comum",
-    color: "#ff9f1c",
+    rarity: 'comum',
+    color: '#ff9f1c',
   },
   {
-    id: "nome-roxo",
-    slot: "name",
-    name: "Nome roxo",
+    id: 'nome-roxo',
+    slot: 'name',
+    name: 'Nome roxo',
     price: 300,
-    rarity: "raro",
-    color: "#c77dff",
+    rarity: 'raro',
+    color: '#c77dff',
   },
   {
-    id: "nome-arco-iris",
-    slot: "name",
-    name: "Nome arco-íris",
+    id: 'nome-arco-iris',
+    slot: 'name',
+    name: 'Nome arco-íris',
     price: 2000,
-    rarity: "lendario",
+    rarity: 'lendario',
   },
   {
-    id: "linha-turbo",
-    slot: "pesca",
-    name: "Linha turbo",
+    id: 'linha-turbo',
+    slot: 'pesca',
+    name: 'Linha turbo',
     price: 60,
-    rarity: "comum",
+    rarity: 'comum',
     consumable: true,
-    needs: "fishing",
-    icon: "⚡",
-    desc: "Lança a linha agora, sem esperar.",
+    needs: 'fishing',
+    icon: '⚡',
+    desc: 'Lança a linha agora, sem esperar.',
   },
   {
-    id: "isca-rara",
-    slot: "pesca",
-    name: "Isca rara",
+    id: 'isca-rara',
+    slot: 'pesca',
+    name: 'Isca rara',
     price: 150,
-    rarity: "raro",
+    rarity: 'raro',
     consumable: true,
-    needs: "fishing",
-    icon: "🪱",
-    desc: "Os próximos 3 lançamentos com 2,5× mais chance de peixe raro.",
+    needs: 'fishing',
+    icon: '🪱',
+    desc: 'Os próximos 3 lançamentos com 2,5× mais chance de peixe raro.',
   },
   {
-    id: "vara-de-ouro",
-    slot: "pesca",
-    name: "Vara de ouro",
+    id: 'vara-de-ouro',
+    slot: 'pesca',
+    name: 'Vara de ouro',
     price: 700,
-    rarity: "epico",
+    rarity: 'epico',
     consumable: true,
-    needs: "fishing",
-    icon: "🎣",
-    desc: "30 minutos com o dobro de chance de peixe raro.",
+    needs: 'fishing',
+    icon: '🎣',
+    desc: '30 minutos com o dobro de chance de peixe raro.',
   },
   {
-    id: "amuleto",
-    slot: "pesca",
-    name: "Amuleto",
+    id: 'amuleto',
+    slot: 'pesca',
+    name: 'Amuleto',
     price: 300,
-    rarity: "raro",
+    rarity: 'raro',
     consumable: true,
-    needs: "curses",
-    icon: "🧿",
-    desc: "30 minutos protegido das maldições do lago.",
+    needs: 'curses',
+    icon: '🧿',
+    desc: '30 minutos protegido das maldições do lago.',
   },
   {
-    id: "cardume",
-    slot: "pesca",
-    name: "Chamar cardume",
+    id: 'cardume',
+    slot: 'pesca',
+    name: 'Chamar cardume',
     price: 2500,
-    rarity: "lendario",
+    rarity: 'lendario',
     consumable: true,
-    needs: "fishing",
-    icon: "🐟",
-    desc: "Cardume no lago para todo mundo por 2 min: sorte e pontos em dobro.",
+    needs: 'fishing',
+    icon: '🐟',
+    desc: 'Cardume no lago para todo mundo por 2 min: sorte e pontos em dobro.',
   },
 ];
-export const SHOP_RARITY: Record<ShopRarity, { name: string; color: string }> =
-  {
-    comum: { name: "Comum", color: "#9aa5b8" },
-    raro: { name: "Raro", color: "#4cc9f0" },
-    epico: { name: "Épico", color: "#c77dff" },
-    lendario: { name: "Lendário", color: "#ffc233" },
-  };
+export const SHOP_RARITY: Record<ShopRarity, { name: string; color: string }> = {
+  comum: { name: 'Comum', color: '#9aa5b8' },
+  raro: { name: 'Raro', color: '#4cc9f0' },
+  epico: { name: 'Épico', color: '#c77dff' },
+  lendario: { name: 'Lendário', color: '#ffc233' },
+};
 
-const looseKey = (t: string) => fold(t).replace(/[^a-z0-9]/g, "");
+const looseKey = (t: string) => fold(t).replace(/[^a-z0-9]/g, '');
 /** "!comprar gorro de natal" → item (aceita nome, id, sem acento e sem espaço). */
 export function findShopItem(text: string): ShopItem | null {
   const k = looseKey(text);
   if (!k) return null;
-  return (
-    SHOP_ITEMS.find((i) => looseKey(i.id) === k || looseKey(i.name) === k) ??
-    SHOP_ITEMS.find((i) => looseKey(i.name).startsWith(k) && k.length >= 4) ??
-    null
-  );
+  return SHOP_ITEMS.find((i) => looseKey(i.id) === k || looseKey(i.name) === k) ?? SHOP_ITEMS.find((i) => looseKey(i.name).startsWith(k) && k.length >= 4) ?? null;
 }
-export function findShopSlot(text: string): ShopSlot | "all" | null {
+export function findShopSlot(text: string): ShopSlot | 'all' | null {
   const k = looseKey(text);
-  if (["tudo", "todos", "all"].includes(k)) return "all";
-  return (
-    SHOP_SLOTS.find(
-      (sl) =>
-        sl.words.some((w) => looseKey(w) === k) || looseKey(sl.name) === k,
-    )?.id ?? null
-  );
+  if (['tudo', 'todos', 'all'].includes(k)) return 'all';
+  return SHOP_SLOTS.find((sl) => sl.words.some((w) => looseKey(w) === k) || looseKey(sl.name) === k)?.id ?? null;
 }
 
 export interface EconomyConfig {
@@ -1928,25 +1785,18 @@ export interface EconomyConfig {
   fishPct: number;
 }
 
-export function normalizeEconomyConfig(
-  p: Partial<EconomyConfig> | undefined,
-  base?: EconomyConfig,
-): EconomyConfig {
+export function normalizeEconomyConfig(p: Partial<EconomyConfig> | undefined, base?: EconomyConfig): EconomyConfig {
   const n = (v: unknown, min: number, max: number, def: number) => {
     const x = Math.round(Number(v));
     return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : def;
   };
-  const items: EconomyConfig["items"] = {};
-  const src: EconomyConfig["items"] = { ...(base?.items ?? {}) };
-  for (const [id, o] of Object.entries(
-    (p?.items ?? {}) as EconomyConfig["items"],
-  ))
-    src[id] = { ...(src[id] ?? {}), ...o };
+  const items: EconomyConfig['items'] = {};
+  const src: EconomyConfig['items'] = { ...(base?.items ?? {}) };
+  for (const [id, o] of Object.entries((p?.items ?? {}) as EconomyConfig['items'])) src[id] = { ...(src[id] ?? {}), ...o };
   for (const it of SHOP_ITEMS) {
     const o = src[it.id];
     if (!o) continue;
-    const price =
-      o.price === undefined ? undefined : n(o.price, 0, 1_000_000, it.price);
+    const price = o.price === undefined ? undefined : n(o.price, 0, 1_000_000, it.price);
     const off = o.off === true;
     if (price !== undefined && price !== it.price) items[it.id] = { price };
     if (off) items[it.id] = { ...(items[it.id] ?? {}), off };
@@ -1954,13 +1804,13 @@ export function normalizeEconomyConfig(
   return {
     enabled: p?.enabled === true,
     currency:
-      String(p?.currency ?? "moedas")
+      String(p?.currency ?? 'moedas')
         .trim()
-        .slice(0, 20) || "moedas",
+        .slice(0, 20) || 'moedas',
     emoji:
-      String(p?.emoji ?? "🪙")
+      String(p?.emoji ?? '🪙')
         .trim()
-        .slice(0, 8) || "🪙",
+        .slice(0, 8) || '🪙',
     watchMin: n(p?.watchMin, 1, 60, 5),
     perWatch: n(p?.perWatch, 0, 10_000, 10),
     perMessage: n(p?.perMessage, 0, 1_000, 1),
@@ -2023,7 +1873,7 @@ export interface PublicShop {
   expedition: { on: boolean; perKill: number };
 }
 
-export type AvatarAction = "jump" | "dance" | "wave" | "leave";
+export type AvatarAction = 'jump' | 'dance' | 'wave' | 'leave';
 
 export interface OnboardingState {
   /** Quando o streamer confirmou que o teste apareceu no OBS. */
@@ -2034,11 +1884,8 @@ export interface OnboardingState {
   dismissed: boolean;
 }
 
-export function normalizeOnboarding(
-  o: Partial<OnboardingState> | undefined,
-): OnboardingState {
-  const t = (v: unknown) =>
-    typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
+export function normalizeOnboarding(o: Partial<OnboardingState> | undefined): OnboardingState {
+  const t = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
   return {
     obsOkAt: t(o?.obsOkAt),
     testOkAt: t(o?.testOkAt),
@@ -2067,19 +1914,19 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   autoSpawn: {
     enabled: false,
     intervalMin: 60,
-    skin: "random",
+    skin: 'random',
     warn: true,
     minChatters: 3,
   },
   layout: {
-    position: "right",
+    position: 'right',
     size: 75,
-    hpBar: "boss",
+    hpBar: 'boss',
     showRanking: true,
     showFloor: true,
-    display: "overlay",
-    names: "all",
-    links: "one",
+    display: 'overlay',
+    names: 'all',
+    links: 'one',
     route: normalizeRoute(undefined),
   },
   support: {
@@ -2090,8 +1937,8 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   },
   clip: { enabled: false, postInChat: true },
   bot: { speak: true },
-  race: { track: "neon", joinSec: 45, laps: 2, maxRunners: 60, fillBots: true },
-  duel: { bestOf: 1, scene: "saloon", joinSec: 60, cheer: true, cheerSec: 15 },
+  race: { track: 'neon', joinSec: 45, laps: 2, maxRunners: 60, fillBots: true },
+  duel: { bestOf: 1, scene: 'saloon', joinSec: 60, cheer: true, cheerSec: 15 },
   royale: { joinSec: 60, maxPlayers: 100, fillBots: true, fullscreen: true },
   kite: {
     joinSec: 60,
@@ -2101,15 +1948,15 @@ export const DEFAULT_SETTINGS: RoomSettings = {
     fullscreen: true,
   },
   gameSupport: {
-    race: defaultGameSupport("race"),
-    duel: defaultGameSupport("duel"),
-    royale: defaultGameSupport("royale"),
-    kite: defaultGameSupport("kite"),
-    penalty: defaultGameSupport("penalty"),
-    fishing: defaultGameSupport("fishing"),
-    defense: defaultGameSupport("defense"),
-    termo: defaultGameSupport("termo"),
-    challenge: defaultGameSupport("challenge"),
+    race: defaultGameSupport('race'),
+    duel: defaultGameSupport('duel'),
+    royale: defaultGameSupport('royale'),
+    kite: defaultGameSupport('kite'),
+    penalty: defaultGameSupport('penalty'),
+    fishing: defaultGameSupport('fishing'),
+    defense: defaultGameSupport('defense'),
+    termo: defaultGameSupport('termo'),
+    challenge: defaultGameSupport('challenge'),
   },
   defense: {
     joinSec: 60,
@@ -2117,7 +1964,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
     voteSec: 15,
     maxPlayers: 60,
     fillBots: true,
-    difficulty: "normal",
+    difficulty: 'normal',
     fullscreen: true,
   },
   termo: { rounds: 3, roundSec: 180, cooldownSec: 5, hints: true },
@@ -2128,26 +1975,26 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   giveaway: normalizeGiveawayConfig(undefined),
   fishing: {
     enabled: false,
-    mode: "screen",
+    mode: 'screen',
     defaultFish: true,
     customFish: [],
     curses: { enabled: false, chance: 3, list: [] },
     cooldownSec: 60,
-    corner: "bl",
-    announce: "epico",
+    corner: 'bl',
+    announce: 'epico',
     hint: true,
-    scene: "transparent",
-    rankPos: "lake",
+    scene: 'transparent',
+    rankPos: 'lake',
     rankTop: 3,
   },
   onboarding: { obsOkAt: null, testOkAt: null, dismissed: false },
   loop: {
     enabled: false,
-    mode: "loop",
+    mode: 'loop',
     intervalMin: 30,
-    bossSkin: "random",
-    games: ["race", "royale", "kite", "penalty", "boss"],
-    order: "sequence",
+    bossSkin: 'random',
+    games: ['race', 'royale', 'kite', 'penalty', 'boss'],
+    order: 'sequence',
     gapSec: 60,
     minChatters: 0,
     onlyLive: true,
@@ -2159,18 +2006,15 @@ export const DEFAULT_SETTINGS: RoomSettings = {
     joinSec: 45,
     voteSec: 12,
     kicks: 5,
-    teamA: { name: "Vermelho", color: "#ff2d3a" },
-    teamB: { name: "Azul", color: "#2f7dff" },
+    teamA: { name: 'Vermelho', color: '#ff2d3a' },
+    teamB: { name: 'Azul', color: '#2f7dff' },
     fillBots: true,
     fullscreen: true,
   },
 };
 
 /** Mescla configurações parciais com validação dos limites. */
-export function mergeSettings(
-  base: RoomSettings,
-  patch: unknown,
-): RoomSettings {
+export function mergeSettings(base: RoomSettings, patch: unknown): RoomSettings {
   type Deep<T> = { [K in keyof T]?: T[K] extends object ? Deep<T[K]> : T[K] };
   const p = (patch ?? {}) as Deep<RoomSettings>;
   const baseLayout = base.layout ?? DEFAULT_SETTINGS.layout;
@@ -2194,20 +2038,19 @@ export function mergeSettings(
     autoSpawn: {
       enabled: Boolean(a.enabled),
       intervalMin: num(a.intervalMin, 60, 5, 720),
-      skin: a.skin === "random" || isBossSkin(a.skin) ? a.skin : "random",
+      skin: a.skin === 'random' || isBossSkin(a.skin) ? a.skin : 'random',
       warn: Boolean(a.warn),
       minChatters: num(a.minChatters, 3, 0, 1000),
     },
     layout: {
-      position:
-        l.position === "left" || l.position === "center" ? l.position : "right",
+      position: l.position === 'left' || l.position === 'center' ? l.position : 'right',
       size: num(l.size, 75, ARENA_SIZE.min, ARENA_SIZE.max),
-      hpBar: l.hpBar === "top" ? "top" : "boss",
+      hpBar: l.hpBar === 'top' ? 'top' : 'boss',
       showRanking: l.showRanking !== false,
       showFloor: l.showFloor !== false,
-      display: l.display === "fullscreen" ? "fullscreen" : "overlay",
-      names: l.names === "top" ? "top" : "all",
-      links: l.links === "two" ? "two" : "one",
+      display: l.display === 'fullscreen' ? 'fullscreen' : 'overlay',
+      names: l.names === 'top' ? 'top' : 'all',
+      links: l.links === 'two' ? 'two' : 'one',
       route: normalizeRoute({
         ...(baseLayout.route ?? {}),
         ...((p.layout as Partial<LayoutSettings> | undefined)?.route ?? {}),
@@ -2253,16 +2096,11 @@ export function mergeSettings(
       ...(base.kite ?? {}),
       ...((p.kite ?? {}) as Partial<KiteConfig>),
     }),
-    penalty: normalizePenaltyConfig(
-      base.penalty,
-      p.penalty as Partial<PenaltyConfig> | undefined,
-    ),
+    penalty: normalizePenaltyConfig(base.penalty, p.penalty as Partial<PenaltyConfig> | undefined),
     fishing: (() => {
       const pf = (p.fishing ?? {}) as Partial<FishingConfig>;
       // maldições: um patch parcial (ex.: só a chance) não apaga o resto
-      const curses = pf.curses
-        ? { ...(base.fishing?.curses ?? {}), ...pf.curses }
-        : base.fishing?.curses;
+      const curses = pf.curses ? { ...(base.fishing?.curses ?? {}), ...pf.curses } : base.fishing?.curses;
       return normalizeFishingConfig({
         ...(base.fishing ?? {}),
         ...pf,
@@ -2308,16 +2146,10 @@ export function mergeSettings(
       ...(base.onboarding ?? {}),
       ...((p.onboarding ?? {}) as Partial<OnboardingState>),
     }),
-    gameSupport: Object.fromEntries(
-      SUPPORT_GAME_IDS.map((g) => [
-        g,
-        normalizeGameSupport(
-          g,
-          base.gameSupport?.[g],
-          (p.gameSupport as Record<string, unknown> | undefined)?.[g],
-        ),
-      ]),
-    ) as Record<SupportGameId, GameSupportConfig>,
+    gameSupport: Object.fromEntries(SUPPORT_GAME_IDS.map((g) => [g, normalizeGameSupport(g, base.gameSupport?.[g], (p.gameSupport as Record<string, unknown> | undefined)?.[g])])) as Record<
+      SupportGameId,
+      GameSupportConfig
+    >,
   };
 }
 
@@ -2333,17 +2165,7 @@ export interface RoomStatus {
   /** Fontes do OBS conectadas agora (o painel não conta). */
   overlays: number;
   /** Minigame rolando agora na tela (só um por vez). */
-  game:
-    | "boss"
-    | "race"
-    | "duel"
-    | "royale"
-    | "kite"
-    | "penalty"
-    | "defense"
-    | "termo"
-    | "challenge"
-    | null;
+  game: 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | null;
   /** Chat simulado ligado (aba Testar). */
   simulating: boolean;
   serverNow: number;
@@ -2352,42 +2174,42 @@ export interface RoomStatus {
 // ─── Protocolo WebSocket (servidor → overlay/painel) ────────
 
 export type ServerMessage =
-  | { type: "hello"; channel: { name: string; demo: boolean } }
-  | { type: "boss"; state: BossSnapshot }
-  | { type: "race"; state: RaceSnapshot }
-  | { type: "duel"; state: DuelSnapshot }
-  | { type: "royale"; state: RoyaleSnapshot }
-  | { type: "kite"; state: KiteSnapshot }
-  | { type: "penalty"; state: PenaltySnapshot }
-  | { type: "fishing"; state: FishingSnapshot }
-  | { type: "loop"; state: LoopSnapshot }
+  | { type: 'hello'; channel: { name: string; demo: boolean } }
+  | { type: 'boss'; state: BossSnapshot }
+  | { type: 'race'; state: RaceSnapshot }
+  | { type: 'duel'; state: DuelSnapshot }
+  | { type: 'royale'; state: RoyaleSnapshot }
+  | { type: 'kite'; state: KiteSnapshot }
+  | { type: 'penalty'; state: PenaltySnapshot }
+  | { type: 'fishing'; state: FishingSnapshot }
+  | { type: 'loop'; state: LoopSnapshot }
   /** A assinatura mudou (pagamento aprovado): o painel recarrega a conta. */
-  | { type: "billing" }
-  | { type: "defense"; state: DefenseSnapshot }
-  | { type: "termo"; state: TermoSnapshot }
-  | { type: "challenge"; state: ChallengeSnapshot }
-  | { type: "toast"; text: string; tone?: "info" | "success" | "warning" }
-  | { type: "settings"; settings: RoomSettings }
-  | { type: "room"; status: RoomStatus }
+  | { type: 'billing' }
+  | { type: 'defense'; state: DefenseSnapshot }
+  | { type: 'termo'; state: TermoSnapshot }
+  | { type: 'challenge'; state: ChallengeSnapshot }
+  | { type: 'toast'; text: string; tone?: 'info' | 'success' | 'warning' }
+  | { type: 'settings'; settings: RoomSettings }
+  | { type: 'room'; status: RoomStatus }
   /** Boss automático chegando: overlay mostra contagem regressiva. at = null cancela. */
-  | { type: "incoming"; at: number | null; serverNow: number }
-  | { type: "sfx-test" }
+  | { type: 'incoming'; at: number | null; serverNow: number }
+  | { type: 'sfx-test' }
   /** Avatares do Chat: lista inteira (ao conectar) e cada fala/comando. */
-  | { type: "avatars"; list: AvatarInfo[] }
-  | { type: "avatar"; a: AvatarInfo; text?: string; action?: AvatarAction }
-  | { type: "giveaway"; state: GiveawaySnapshot }
-  | { type: "expedition"; state: ExpeditionSnapshot }
+  | { type: 'avatars'; list: AvatarInfo[] }
+  | { type: 'avatar'; a: AvatarInfo; text?: string; action?: AvatarAction }
+  | { type: 'giveaway'; state: GiveawaySnapshot }
+  | { type: 'expedition'; state: ExpeditionSnapshot }
   /** "Testar no OBS": a fonte mostra um aviso e responde com obs-pong. */
-  | { type: "obs-test"; id: string }
+  | { type: 'obs-test'; id: string }
   /** Clip da vitória criado (painel mostra o link). */
-  | { type: "clip"; clip: ClipRecord };
+  | { type: 'clip'; clip: ClipRecord };
 
 // ─── API do painel ──────────────────────────────────────────
 
 /** Situação de cada conexão do canal (card "Status da conexão" no painel). */
-export type HealthTone = "ok" | "warn" | "error" | "off";
+export type HealthTone = 'ok' | 'warn' | 'error' | 'off';
 export interface HealthCheck {
-  id: "twitch" | "kick" | "youtube" | "obs";
+  id: 'twitch' | 'kick' | 'youtube' | 'obs';
   /** nome curto ("Twitch", "OBS") */
   label: string;
   tone: HealthTone;
@@ -2429,7 +2251,7 @@ export interface MeResponse {
     problem: string | null;
     missingScopes: string[];
     /** Por qual conta o bot falou na última mensagem (null = ainda não falou desde que o servidor ligou). */
-    chatAs: "clipeibot" | "bot" | "streamer" | null;
+    chatAs: 'clipeibot' | 'bot' | 'streamer' | null;
     /** Conta de bot da Clipei na Kick conectada pelo admin. */
     botConnected: boolean;
     botName: string | null;
@@ -2488,201 +2310,162 @@ export interface SimulatorStatus {
 // ─── Catálogo da plataforma ─────────────────────────────────
 
 export type GameId =
-  | "boss"
-  | "race"
-  | "duel"
-  | "royale"
-  | "kite"
-  | "penalty"
-  | "defense"
-  | "termo"
-  | "challenge"
-  | "fishing"
-  | "avatars"
-  | "expedition"
-  | "shop"
-  | "giveaway"
-  | "quiz"
-  | "teams"
-  | "missions";
+  'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | 'fishing' | 'avatars' | 'expedition' | 'shop' | 'giveaway' | 'quiz' | 'teams' | 'missions';
 
 export interface GameInfo {
   id: GameId;
   name: string;
   tagline: string;
   description: string;
-  status: "active" | "soon";
+  status: 'active' | 'soon';
   commands: string[];
 }
 
 /** Minigames da Clipei. Os "soon" aparecem no catálogo como em breve. */
 export const GAMES: GameInfo[] = [
   {
-    id: "boss",
-    name: "Boss coletivo",
-    tagline: "O chat inteiro contra um chefe",
-    description:
-      "Cada pessoa vira um mini-herói na arena. Bits, subs e pontos viram golpes especiais.",
-    status: "active",
-    commands: ["!atk", "!ult"],
+    id: 'boss',
+    name: 'Boss coletivo',
+    tagline: 'O chat inteiro contra um chefe',
+    description: 'Cada pessoa vira um mini-herói na arena. Bits, subs e pontos viram golpes especiais.',
+    status: 'active',
+    commands: ['!atk', '!ult'],
   },
   {
-    id: "race",
-    name: "Corrida",
-    tagline: "O chat inteiro na pista",
-    description:
-      "Cada pessoa vira um piloto num circuito visto de cima. Obstáculos na pista, janelas de turbo e apoios que viram foguetes e cascas de banana.",
-    status: "active",
-    commands: ["!correr", "!turbo"],
+    id: 'race',
+    name: 'Corrida',
+    tagline: 'O chat inteiro na pista',
+    description: 'Cada pessoa vira um piloto num circuito visto de cima. Obstáculos na pista, janelas de turbo e apoios que viram foguetes e cascas de banana.',
+    status: 'active',
+    commands: ['!correr', '!turbo'],
   },
   {
-    id: "duel",
-    name: "Duelo",
-    tagline: "X1 no velho oeste",
-    description:
-      "Os dois primeiros que digitarem !duelo se encaram na rua do saloon. No FOGO!, quem sacar primeiro atira, mas pode errar. A torcida e os apoios ajudam.",
-    status: "active",
-    commands: ["!duelo", "!bang", "!1", "!2"],
+    id: 'duel',
+    name: 'Duelo',
+    tagline: 'X1 no velho oeste',
+    description: 'Os dois primeiros que digitarem !duelo se encaram na rua do saloon. No FOGO!, quem sacar primeiro atira, mas pode errar. A torcida e os apoios ajudam.',
+    status: 'active',
+    commands: ['!duelo', '!bang', '!1', '!2'],
   },
   {
-    id: "royale",
-    name: "Battle Royale",
-    tagline: "Último de pé vence",
-    description:
-      "O chat salta de paraquedas num mapa visto de cima, pega armas e luta até sobrar um. A tempestade fecha e quem morreu vota onde cai a caixa.",
-    status: "active",
-    commands: ["!entrar", "!cair", "!curar", "!caixa"],
+    id: 'royale',
+    name: 'Battle Royale',
+    tagline: 'Último de pé vence',
+    description: 'O chat salta de paraquedas num mapa visto de cima, pega armas e luta até sobrar um. A tempestade fecha e quem morreu vota onde cai a caixa.',
+    status: 'active',
+    commands: ['!entrar', '!cair', '!curar', '!caixa'],
   },
   {
-    id: "kite",
-    name: "Pipa Combate",
-    tagline: "Último no céu vence",
-    description:
-      "Cada pessoa solta uma pipa sobre o morro. Quando as linhas cruzam, é relo: puxe, dibique ou descarregue para cortar. Pipa voada, o chat apara.",
-    status: "active",
-    commands: ["!pipa", "!dibicar", "!puxar", "!descarregar", "!aparar"],
+    id: 'kite',
+    name: 'Pipa Combate',
+    tagline: 'Último no céu vence',
+    description: 'Cada pessoa solta uma pipa sobre o morro. Quando as linhas cruzam, é relo: puxe, dibique ou descarregue para cortar. Pipa voada, o chat apara.',
+    status: 'active',
+    commands: ['!pipa', '!dibicar', '!puxar', '!descarregar', '!aparar'],
   },
   {
-    id: "penalty",
-    name: "Disputa de Pênaltis",
-    tagline: "Time contra time",
-    description:
-      "O chat se divide em dois times. Quem bate vota o canto, quem defende vota o pulo do goleiro. Cinco cobranças cada e morte súbita.",
-    status: "active",
-    commands: ["!a", "!b", "!esq", "!meio", "!dir"],
+    id: 'penalty',
+    name: 'Disputa de Pênaltis',
+    tagline: 'Time contra time',
+    description: 'O chat se divide em dois times. Quem bate vota o canto, quem defende vota o pulo do goleiro. Cinco cobranças cada e morte súbita.',
+    status: 'active',
+    commands: ['!a', '!b', '!esq', '!meio', '!dir'],
   },
   {
-    id: "defense",
-    name: "Defesa da Base",
-    tagline: "O chat inteiro contra as ondas",
-    description:
-      "Monstros chegam em ondas e cada pessoa vira uma torre: arqueiro, mago ou canhão. Entre as ondas o chat vota a melhoria. Se a base cair, acabou.",
-    status: "active",
-    commands: [
-      "!arqueiro",
-      "!mago",
-      "!canhao",
-      "!atk",
-      "!muralha",
-      "!gelo",
-      "!fogo",
-    ],
+    id: 'defense',
+    name: 'Defesa da Base',
+    tagline: 'O chat inteiro contra as ondas',
+    description: 'Monstros chegam em ondas e cada pessoa vira uma torre: arqueiro, mago ou canhão. Entre as ondas o chat vota a melhoria. Se a base cair, acabou.',
+    status: 'active',
+    commands: ['!arqueiro', '!mago', '!canhao', '!atk', '!muralha', '!gelo', '!fogo'],
   },
   {
-    id: "termo",
-    name: "Termo do Chat",
-    tagline: "Adivinhe a palavra de 5 letras",
-    description:
-      "A palavra secreta no estilo Termo: o chat chuta com !t, as letras ficam verdes no lugar certo e amarelas fora do lugar. Quem acerta primeiro leva os pontos.",
-    status: "active",
-    commands: ["!t palavra", "!termo"],
+    id: 'termo',
+    name: 'Termo do Chat',
+    tagline: 'Adivinhe a palavra de 5 letras',
+    description: 'A palavra secreta no estilo Termo: o chat chuta com !t, as letras ficam verdes no lugar certo e amarelas fora do lugar. Quem acerta primeiro leva os pontos.',
+    status: 'active',
+    commands: ['!t palavra', '!termo'],
   },
   {
-    id: "fishing",
-    name: "Pescaria da Live",
-    tagline: "Roda a live inteira",
-    description:
-      "Um lago discreto no canto da tela: o chat pesca quando quiser, monta a coleção de peixes e disputa o ranking da semana. Saiu lendário, o chat inteiro fica sabendo.",
-    status: "active",
-    commands: ["!pescar", "!peixes", "!ranking"],
+    id: 'fishing',
+    name: 'Pescaria da Live',
+    tagline: 'Roda a live inteira',
+    description: 'Um lago discreto no canto da tela: o chat pesca quando quiser, monta a coleção de peixes e disputa o ranking da semana. Saiu lendário, o chat inteiro fica sabendo.',
+    status: 'active',
+    commands: ['!pescar', '!peixes', '!ranking'],
   },
   {
-    id: "avatars",
-    name: "Avatares do Chat",
-    tagline: "O chat andando pela tela",
-    description:
-      "Quem fala no chat vira um personagem de pixel art que anda na base da tela, com o nome em cima e a fala num balão. Pula, dança e troca de visual por comando.",
-    status: "active",
-    commands: ["!pular", "!dançar", "!avatar mago", "!trocar"],
+    id: 'avatars',
+    name: 'Avatares do Chat',
+    tagline: 'O chat andando pela tela',
+    description: 'Quem fala no chat vira um personagem de pixel art que anda na base da tela, com o nome em cima e a fala num balão. Pula, dança e troca de visual por comando.',
+    status: 'active',
+    commands: ['!pular', '!dançar', '!avatar mago', '!trocar'],
   },
   {
-    id: "expedition",
-    name: "Expedição do Chat",
-    tagline: "RPG idle que roda a live inteira",
+    id: 'expedition',
+    name: 'Expedição do Chat',
+    tagline: 'RPG idle que roda a live inteira',
     description:
-      "O chat vira uma guilda de heróis que atravessa andares numa faixa discreta da tela. Quem assiste sobe de nível sozinho, quem conversa bate mais forte e os apoios viram Fúria. O progresso fica salvo de uma live para outra.",
-    status: "active",
-    commands: ["!classe mago", "!skill", "!heroi", "!expedicao"],
+      'O chat vira uma guilda de heróis que atravessa andares numa faixa discreta da tela. Quem assiste sobe de nível sozinho, quem conversa bate mais forte e os apoios viram Fúria. O progresso fica salvo de uma live para outra.',
+    status: 'active',
+    commands: ['!classe mago', '!skill', '!heroi', '!expedicao'],
   },
   {
-    id: "giveaway",
-    name: "Sorteio do Chat",
-    tagline: "Sorteio justo, com roleta na tela",
-    description:
-      "Abra um sorteio, o chat entra com !participar e a roleta escolhe o ganhador na tela, com confete. Subs podem ter mais sorte, dá para sortear vários e o ganhador confirma no chat.",
-    status: "active",
-    commands: ["!participar", "!sorteio"],
+    id: 'giveaway',
+    name: 'Sorteio do Chat',
+    tagline: 'Sorteio justo, com roleta na tela',
+    description: 'Abra um sorteio, o chat entra com !participar e a roleta escolhe o ganhador na tela, com confete. Subs podem ter mais sorte, dá para sortear vários e o ganhador confirma no chat.',
+    status: 'active',
+    commands: ['!participar', '!sorteio'],
   },
   {
-    id: "shop",
-    name: "Moedas e Loja",
-    tagline: "O chat junta moedas e veste o avatar",
+    id: 'shop',
+    name: 'Moedas e Loja',
+    tagline: 'O chat junta moedas e veste o avatar',
     description:
-      "Quem assiste e conversa ganha moedas do canal e compra chapéus, pets, capas e efeitos para o próprio avatar, tudo pelo chat. Você escolhe o nome da moeda, quanto rende e o preço de cada item.",
-    status: "active",
-    commands: ["!moedas", "!loja", "!comprar cartola", "!usar espada"],
+      'Quem assiste e conversa ganha moedas do canal e compra chapéus, pets, capas e efeitos para o próprio avatar, tudo pelo chat. Você escolhe o nome da moeda, quanto rende e o preço de cada item.',
+    status: 'active',
+    commands: ['!moedas', '!loja', '!comprar cartola', '!usar espada'],
   },
   {
-    id: "quiz",
-    name: "Quiz gamer",
-    tagline: "Perguntas de games, o mais rápido leva",
-    description:
-      "Perguntas por tema (FPS, MOBA, retrô). O chat responde com !a !b !c !d.",
-    status: "soon",
-    commands: ["!a", "!b", "!c", "!d"],
+    id: 'quiz',
+    name: 'Quiz gamer',
+    tagline: 'Perguntas de games, o mais rápido leva',
+    description: 'Perguntas por tema (FPS, MOBA, retrô). O chat responde com !a !b !c !d.',
+    status: 'soon',
+    commands: ['!a', '!b', '!c', '!d'],
   },
   {
-    id: "teams",
-    name: "Batalha de equipes",
-    tagline: "Vermelho contra azul",
-    description:
-      "O chat se divide em dois times e disputa rodadas com placar ao vivo.",
-    status: "soon",
-    commands: ["!time", "!atk"],
+    id: 'teams',
+    name: 'Batalha de equipes',
+    tagline: 'Vermelho contra azul',
+    description: 'O chat se divide em dois times e disputa rodadas com placar ao vivo.',
+    status: 'soon',
+    commands: ['!time', '!atk'],
   },
   {
-    id: "challenge",
-    name: "Desafios do Chat",
-    tagline: "O chat escolhe o desafio do streamer",
-    description:
-      "Você cadastra os seus desafios, o chat vota qual você vai cumprir e ele fica na tela com o tempo correndo. Cumpriu ou não? O chat fica sabendo.",
-    status: "active",
-    commands: ["!1 !2 !3", "!sugerir", "!desafio"],
+    id: 'challenge',
+    name: 'Desafios do Chat',
+    tagline: 'O chat escolhe o desafio do streamer',
+    description: 'Você cadastra os seus desafios, o chat vota qual você vai cumprir e ele fica na tela com o tempo correndo. Cumpriu ou não? O chat fica sabendo.',
+    status: 'active',
+    commands: ['!1 !2 !3', '!sugerir', '!desafio'],
   },
   {
-    id: "missions",
-    name: "Missões da comunidade",
-    tagline: "Metas que a live cumpre junto",
-    description:
-      "Objetivos da live e da semana com barra de progresso no overlay.",
-    status: "soon",
+    id: 'missions',
+    name: 'Missões da comunidade',
+    tagline: 'Metas que a live cumpre junto',
+    description: 'Objetivos da live e da semana com barra de progresso no overlay.',
+    status: 'soon',
     commands: [],
   },
 ];
 
 // ─── Planos e assinatura ─────────────────────────────────────
 
-export type BillingCycle = "monthly" | "yearly";
+export type BillingCycle = 'monthly' | 'yearly';
 
 export const TRIAL_DAYS = 7;
 export const FOUNDER_SLOTS = 10;
@@ -2703,33 +2486,32 @@ export interface PlanOffer {
 /** Um plano só, com tudo liberado, cobrado por mês ou por ano. */
 export const PLAN_OFFERS: PlanOffer[] = [
   {
-    id: "monthly",
-    name: "Mensal",
+    id: 'monthly',
+    name: 'Mensal',
     price: 29.9,
     months: 1,
-    note: "Cancele quando quiser",
+    note: 'Cancele quando quiser',
   },
   {
-    id: "yearly",
-    name: "Anual",
+    id: 'yearly',
+    name: 'Anual',
     price: 299,
     months: 12,
-    note: "2 meses grátis",
+    note: '2 meses grátis',
     highlight: true,
   },
 ];
 
 export const PLAN_FEATURES = [
-  "Todos os minigames, inclusive os próximos",
-  "8 bosses em pixel art e boss automático",
-  "Bits, subs, raids e pontos viram golpes",
-  "Clip automático da vitória",
-  "Overlay transparente no tamanho que quiser",
-  "Bot da Clipei no seu chat",
+  'Todos os minigames, inclusive os próximos',
+  '8 bosses em pixel art e boss automático',
+  'Bits, subs, raids e pontos viram golpes',
+  'Clip automático da vitória',
+  'Overlay transparente no tamanho que quiser',
+  'Bot da Clipei no seu chat',
 ];
 
-export const planOffer = (cycle: BillingCycle) =>
-  PLAN_OFFERS.find((o) => o.id === cycle)!;
+export const planOffer = (cycle: BillingCycle) => PLAN_OFFERS.find((o) => o.id === cycle)!;
 
 /** Preço do ciclo, com o desconto de Fundador quando for o caso. */
 export function offerPrice(cycle: BillingCycle, founder = false) {
@@ -2737,8 +2519,7 @@ export function offerPrice(cycle: BillingCycle, founder = false) {
   return Math.round(base * (founder ? 1 - FOUNDER_DISCOUNT : 1) * 100) / 100;
 }
 
-export const brl = (v: number) =>
-  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 /** Assinatura guardada por canal. O teste começa na primeira conexão. */
 export interface Subscription {
@@ -2750,7 +2531,7 @@ export interface Subscription {
   founderNumber: number | null;
   /** Ativada pela equipe sem cobrança (não ocupa vaga de Fundador). */
   courtesy: boolean;
-  provider: "manual" | "infinitepay" | null;
+  provider: 'manual' | 'infinitepay' | null;
   /** Primeira vez que pagou. */
   since: number | null;
   /** Pagamentos online já processados (mais recentes primeiro, até 24). */
@@ -2765,7 +2546,7 @@ export interface PaymentRecord {
   /** valor cobrado, em reais */
   amount: number;
   /** approved = liberou o período; refunded = devolvido pelo admin (período descontado). */
-  status: "approved" | "refunded";
+  status: 'approved' | 'refunded';
   /** pix | credit_card */
   method: string | null;
   installments: number;
@@ -2775,7 +2556,7 @@ export interface PaymentRecord {
   test: boolean;
 }
 
-export type SubscriptionStatus = "trial" | "active" | "expired";
+export type SubscriptionStatus = 'trial' | 'active' | 'expired';
 
 export interface BillingView {
   status: SubscriptionStatus;
@@ -2804,18 +2585,15 @@ export function newTrial(now = Date.now()): Subscription {
   };
 }
 
-export function subscriptionStatus(
-  sub: Subscription,
-  now = Date.now(),
-): SubscriptionStatus {
-  if (sub.periodEnd && sub.periodEnd > now) return "active";
-  if (sub.trialEndsAt > now && !sub.periodEnd) return "trial";
-  return "expired";
+export function subscriptionStatus(sub: Subscription, now = Date.now()): SubscriptionStatus {
+  if (sub.periodEnd && sub.periodEnd > now) return 'active';
+  if (sub.trialEndsAt > now && !sub.periodEnd) return 'trial';
+  return 'expired';
 }
 
 export function billingView(sub: Subscription, now = Date.now()): BillingView {
   const status = subscriptionStatus(sub, now);
-  const end = status === "active" ? sub.periodEnd! : sub.trialEndsAt;
+  const end = status === 'active' ? sub.periodEnd! : sub.trialEndsAt;
   return {
     status,
     cycle: sub.cycle,
@@ -2823,12 +2601,8 @@ export function billingView(sub: Subscription, now = Date.now()): BillingView {
     periodEnd: sub.periodEnd,
     founderNumber: sub.founderNumber,
     courtesy: sub.courtesy,
-    daysLeft:
-      status === "expired" ? 0 : Math.max(0, Math.ceil((end - now) / DAY)),
-    price:
-      sub.cycle && !sub.courtesy
-        ? offerPrice(sub.cycle, sub.founderNumber != null)
-        : null,
+    daysLeft: status === 'expired' ? 0 : Math.max(0, Math.ceil((end - now) / DAY)),
+    price: sub.cycle && !sub.courtesy ? offerPrice(sub.cycle, sub.founderNumber != null) : null,
     lastPayment: sub.payments?.[0] ?? null,
   };
 }
@@ -2849,7 +2623,7 @@ export interface FightRecord {
   at: number;
   skin: BossSkinId;
   name: string;
-  result: "victory" | "escaped" | "stopped";
+  result: 'victory' | 'escaped' | 'stopped';
   durationMs: number;
   participants: number;
   totalHits: number;
@@ -2889,6 +2663,10 @@ export interface AdminOverview {
     overlays: number;
     fights: number;
     lastFightAt: number | null;
+    /** última atividade registrada na auditoria (minigame, pescaria, live, painel…) */
+    lastActiveAt: number | null;
+    /** minigames nos últimos 7 dias (sem contar testes) */
+    games7d: number;
     connectedAt: number;
     billing: BillingView;
   }[];
@@ -2897,18 +2675,16 @@ export interface AdminOverview {
 
 // ─── Corrida ────────────────────────────────────────────────
 
-export type RaceTrackId = "neon" | "deserto" | "gelo" | "castelo";
+export type RaceTrackId = 'neon' | 'deserto' | 'gelo' | 'castelo';
 
-export const RACE_TRACKS: Record<RaceTrackId, { name: string; title: string }> =
-  {
-    neon: { name: "Cidade Neon", title: "Asfalto e luzes" },
-    deserto: { name: "Deserto", title: "Areia, cactos e calor" },
-    gelo: { name: "Pista de Gelo", title: "Neve e pinheiros" },
-    castelo: { name: "Castelo", title: "Pedra, tochas e fosso" },
-  };
+export const RACE_TRACKS: Record<RaceTrackId, { name: string; title: string }> = {
+  neon: { name: 'Cidade Neon', title: 'Asfalto e luzes' },
+  deserto: { name: 'Deserto', title: 'Areia, cactos e calor' },
+  gelo: { name: 'Pista de Gelo', title: 'Neve e pinheiros' },
+  castelo: { name: 'Castelo', title: 'Pedra, tochas e fosso' },
+};
 export const RACE_TRACK_IDS = Object.keys(RACE_TRACKS) as RaceTrackId[];
-export const isRaceTrack = (v: unknown): v is RaceTrackId =>
-  typeof v === "string" && v in RACE_TRACKS;
+export const isRaceTrack = (v: unknown): v is RaceTrackId => typeof v === 'string' && v in RACE_TRACKS;
 
 export interface RaceConfig {
   track: RaceTrackId;
@@ -2921,7 +2697,7 @@ export interface RaceConfig {
 }
 
 export const DEFAULT_RACE_CONFIG: RaceConfig = {
-  track: "neon",
+  track: 'neon',
   joinSec: 45,
   laps: 2,
   maxRunners: 60,
@@ -2933,15 +2709,9 @@ export const RACE_LIMITS = {
   maxRunners: [4, 150],
 } as const;
 
-export function normalizeRaceConfig(
-  c: Partial<RaceConfig> | undefined,
-): RaceConfig {
+export function normalizeRaceConfig(c: Partial<RaceConfig> | undefined): RaceConfig {
   const d = DEFAULT_RACE_CONFIG;
-  const num = (
-    v: unknown,
-    def: number,
-    [min, max]: readonly [number, number],
-  ) => {
+  const num = (v: unknown, def: number, [min, max]: readonly [number, number]) => {
     const n = Math.round(Number(v));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
   };
@@ -2955,7 +2725,7 @@ export function normalizeRaceConfig(
 }
 
 /** lobby = inscrições; running = largada (contagem até startedAt) e corrida. */
-export type RaceStatus = "idle" | "lobby" | "running" | "finished" | "stopped";
+export type RaceStatus = 'idle' | 'lobby' | 'running' | 'finished' | 'stopped';
 
 export interface RaceRosterEntry {
   name: string;
@@ -2976,24 +2746,14 @@ export const RACE_FLAG = {
 
 export interface RaceObstacle {
   id: number;
-  kind: "banana" | "oil";
+  kind: 'banana' | 'oil';
   /** posição em voltas (0..laps) */
   p: number;
   /** −1..1 através da pista */
   lat: number;
 }
 
-export type RaceEventKind =
-  | "join"
-  | "turbo"
-  | "trip"
-  | "rocket"
-  | "shield"
-  | "banana"
-  | "hit"
-  | "blocked"
-  | "finish"
-  | "raid";
+export type RaceEventKind = 'join' | 'turbo' | 'trip' | 'rocket' | 'shield' | 'banana' | 'hit' | 'blocked' | 'finish' | 'raid';
 
 export interface RaceEvent {
   id: number;
@@ -3039,14 +2799,13 @@ export interface RaceSnapshot {
 
 // ─── Duelo ──────────────────────────────────────────────────
 
-export type DuelSceneId = "saloon" | "deserto" | "fantasma";
+export type DuelSceneId = 'saloon' | 'deserto' | 'fantasma';
 
-export const DUEL_SCENES: Record<DuelSceneId, { name: string; title: string }> =
-  {
-    saloon: { name: "Rua do Saloon", title: "Meio-dia, sol a pino" },
-    deserto: { name: "Pôr do sol", title: "Mesas e céu laranja" },
-    fantasma: { name: "Cidade fantasma", title: "Lua cheia e silêncio" },
-  };
+export const DUEL_SCENES: Record<DuelSceneId, { name: string; title: string }> = {
+  saloon: { name: 'Rua do Saloon', title: 'Meio-dia, sol a pino' },
+  deserto: { name: 'Pôr do sol', title: 'Mesas e céu laranja' },
+  fantasma: { name: 'Cidade fantasma', title: 'Lua cheia e silêncio' },
+};
 export const DUEL_SCENE_IDS = Object.keys(DUEL_SCENES) as DuelSceneId[];
 
 export interface DuelConfig {
@@ -3063,24 +2822,20 @@ export interface DuelConfig {
 
 export const DEFAULT_DUEL_CONFIG: DuelConfig = {
   bestOf: 1,
-  scene: "saloon",
+  scene: 'saloon',
   joinSec: 60,
   cheer: true,
   cheerSec: 15,
 };
 
-export function normalizeDuelConfig(
-  c: Partial<DuelConfig> | undefined,
-): DuelConfig {
+export function normalizeDuelConfig(c: Partial<DuelConfig> | undefined): DuelConfig {
   const join = Math.round(Number(c?.joinSec));
   return {
     bestOf: Number(c?.bestOf) === 3 ? 3 : 1,
-    scene: c?.scene && c.scene in DUEL_SCENES ? c.scene : "saloon",
+    scene: c?.scene && c.scene in DUEL_SCENES ? c.scene : 'saloon',
     joinSec: Number.isFinite(join) ? Math.min(180, Math.max(15, join)) : 60,
     cheer: c?.cheer !== false,
-    cheerSec: Number.isFinite(Math.round(Number(c?.cheerSec)))
-      ? Math.min(60, Math.max(5, Math.round(Number(c?.cheerSec))))
-      : 15,
+    cheerSec: Number.isFinite(Math.round(Number(c?.cheerSec))) ? Math.min(60, Math.max(5, Math.round(Number(c?.cheerSec)))) : 15,
   };
 }
 
@@ -3089,16 +2844,7 @@ export function normalizeDuelConfig(
  * wait: silêncio antes do FOGO · fire: valendo! · round: fim da rodada ·
  * finished / stopped: acabou.
  */
-export type DuelStatus =
-  | "idle"
-  | "lobby"
-  | "intro"
-  | "countdown"
-  | "wait"
-  | "fire"
-  | "round"
-  | "finished"
-  | "stopped";
+export type DuelStatus = 'idle' | 'lobby' | 'intro' | 'countdown' | 'wait' | 'fire' | 'round' | 'finished' | 'stopped';
 
 export interface DuelistView {
   name: string;
@@ -3113,17 +2859,7 @@ export interface DuelistView {
   jammed: boolean;
 }
 
-export type DuelEventKind =
-  | "join"
-  | "shot"
-  | "miss"
-  | "hit"
-  | "vest"
-  | "jam"
-  | "item"
-  | "round"
-  | "draw"
-  | "win";
+export type DuelEventKind = 'join' | 'shot' | 'miss' | 'hit' | 'vest' | 'jam' | 'item' | 'round' | 'draw' | 'win';
 
 export interface DuelEvent {
   id: number;
@@ -3131,7 +2867,7 @@ export interface DuelEvent {
   /** 0 ou 1 = duelista; −1 = nenhum */
   who: number;
   /** item recebido ('aim' | 'vest' | 'gold') ou nome de quem apoiou */
-  item?: "aim" | "vest" | "gold";
+  item?: 'aim' | 'vest' | 'gold';
   label?: string;
 }
 
@@ -3155,28 +2891,23 @@ export interface DuelSnapshot {
 
 // ─── Battle Royale ──────────────────────────────────────────
 
-export type RoyaleRegionId = "cidade" | "floresta" | "porto" | "fazenda";
+export type RoyaleRegionId = 'cidade' | 'floresta' | 'porto' | 'fazenda';
 
 /** Regiões do mapa (960×540 lógicos). Mais caixas onde é mais perigoso. */
-export const ROYALE_REGIONS: Record<
-  RoyaleRegionId,
-  { name: string; x: number; y: number; w: number; h: number; crates: number }
-> = {
-  cidade: { name: "Cidade", x: 120, y: 70, w: 290, h: 190, crates: 16 },
-  porto: { name: "Porto", x: 590, y: 60, w: 270, h: 170, crates: 11 },
-  fazenda: { name: "Fazenda", x: 80, y: 320, w: 300, h: 170, crates: 10 },
-  floresta: { name: "Floresta", x: 570, y: 300, w: 300, h: 190, crates: 10 },
+export const ROYALE_REGIONS: Record<RoyaleRegionId, { name: string; x: number; y: number; w: number; h: number; crates: number }> = {
+  cidade: { name: 'Cidade', x: 120, y: 70, w: 290, h: 190, crates: 16 },
+  porto: { name: 'Porto', x: 590, y: 60, w: 270, h: 170, crates: 11 },
+  fazenda: { name: 'Fazenda', x: 80, y: 320, w: 300, h: 170, crates: 10 },
+  floresta: { name: 'Floresta', x: 570, y: 300, w: 300, h: 190, crates: 10 },
 };
-export const ROYALE_REGION_IDS = Object.keys(
-  ROYALE_REGIONS,
-) as RoyaleRegionId[];
+export const ROYALE_REGION_IDS = Object.keys(ROYALE_REGIONS) as RoyaleRegionId[];
 
 export const ROYALE_WEAPONS = [
-  { name: "Pistola", color: "#c9ced4" },
-  { name: "Escopeta", color: "#3ddc6b" },
-  { name: "Fuzil", color: "#4aa8ff" },
-  { name: "Sniper", color: "#b46bff" },
-  { name: "Lendária", color: "#ffc83d" },
+  { name: 'Pistola', color: '#c9ced4' },
+  { name: 'Escopeta', color: '#3ddc6b' },
+  { name: 'Fuzil', color: '#4aa8ff' },
+  { name: 'Sniper', color: '#b46bff' },
+  { name: 'Lendária', color: '#ffc83d' },
 ] as const;
 
 export interface RoyaleConfig {
@@ -3189,9 +2920,7 @@ export interface RoyaleConfig {
   fullscreen: boolean;
 }
 
-export function normalizeRoyaleConfig(
-  c: Partial<RoyaleConfig> | undefined,
-): RoyaleConfig {
+export function normalizeRoyaleConfig(c: Partial<RoyaleConfig> | undefined): RoyaleConfig {
   const num = (v: unknown, def: number, min: number, max: number) => {
     const n = Math.round(Number(v));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
@@ -3205,8 +2934,7 @@ export function normalizeRoyaleConfig(
 }
 
 /** lobby = embarque · drop = paraquedas · play = luta · finished / stopped. */
-export type RoyaleStatus =
-  "idle" | "lobby" | "drop" | "play" | "finished" | "stopped";
+export type RoyaleStatus = 'idle' | 'lobby' | 'drop' | 'play' | 'finished' | 'stopped';
 
 export interface RoyaleRosterEntry {
   name: string;
@@ -3216,16 +2944,7 @@ export interface RoyaleRosterEntry {
 }
 
 /** [índice, x, y, vida 0-100, colete 0-100, arma (−1 sem arma, 0-4), flags ROYALE_FLAG, abates] */
-export type RoyalePlayerTuple = [
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-];
+export type RoyalePlayerTuple = [number, number, number, number, number, number, number, number];
 export const ROYALE_FLAG = { alive: 1, healing: 2, storm: 4 } as const;
 
 export interface RoyaleZone {
@@ -3253,16 +2972,7 @@ export interface RoyaleCrate {
   landsAt?: number;
 }
 
-export type RoyaleEventKind =
-  | "shot"
-  | "kill"
-  | "storm"
-  | "heal"
-  | "loot"
-  | "supply"
-  | "bomb"
-  | "item"
-  | "win";
+export type RoyaleEventKind = 'shot' | 'kill' | 'storm' | 'heal' | 'loot' | 'supply' | 'bomb' | 'item' | 'win';
 
 export interface RoyaleEvent {
   id: number;
@@ -3309,20 +3019,20 @@ export interface RoyaleSnapshot {
 
 /** Céu visto de lado, 960×540 lógicos. */
 export const KITE_MODELS = [
-  { id: "pipa", name: "Pipa" },
-  { id: "raia", name: "Raia" },
-  { id: "capucheta", name: "Capucheta" },
-  { id: "arraia", name: "Arraia" },
-  { id: "peixinho", name: "Peixinho" },
+  { id: 'pipa', name: 'Pipa' },
+  { id: 'raia', name: 'Raia' },
+  { id: 'capucheta', name: 'Capucheta' },
+  { id: 'arraia', name: 'Arraia' },
+  { id: 'peixinho', name: 'Peixinho' },
 ] as const;
-export type KiteModelId = (typeof KITE_MODELS)[number]["id"];
+export type KiteModelId = (typeof KITE_MODELS)[number]['id'];
 
 /** Linhas inventadas (nada de cerol ou chilena). `power` pesa no relo. */
 export const KITE_LINES = [
-  { name: "Linha Comum", color: "#f2efe6", power: 1 },
-  { name: "Linha Neon", color: "#39f3ff", power: 1.2 },
-  { name: "Linha Diamante", color: "#c08bff", power: 1.45 },
-  { name: "Linha Dourada", color: "#ffc83d", power: 1.7 },
+  { name: 'Linha Comum', color: '#f2efe6', power: 1 },
+  { name: 'Linha Neon', color: '#39f3ff', power: 1.2 },
+  { name: 'Linha Diamante', color: '#c08bff', power: 1.45 },
+  { name: 'Linha Dourada', color: '#ffc83d', power: 1.7 },
 ] as const;
 
 /** Largura de cada casa do morro (px lógicos). */
@@ -3348,9 +3058,7 @@ export interface KiteConfig {
   fullscreen: boolean;
 }
 
-export function normalizeKiteConfig(
-  c: Partial<KiteConfig> | undefined,
-): KiteConfig {
+export function normalizeKiteConfig(c: Partial<KiteConfig> | undefined): KiteConfig {
   const num = (v: unknown, def: number, min: number, max: number) => {
     const n = Math.round(Number(v));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
@@ -3365,7 +3073,7 @@ export function normalizeKiteConfig(
 }
 
 /** lobby = inscrições · play = céu valendo · finished / stopped. */
-export type KiteStatus = "idle" | "lobby" | "play" | "finished" | "stopped";
+export type KiteStatus = 'idle' | 'lobby' | 'play' | 'finished' | 'stopped';
 
 export interface KiteRosterEntry {
   name: string;
@@ -3378,15 +3086,7 @@ export interface KiteRosterEntry {
 }
 
 /** [índice, x, y, flags KITE_FLAG, rabiolas, linha (0-3), cortes] */
-export type KiteTuple = [
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-];
+export type KiteTuple = [number, number, number, number, number, number, number];
 export const KITE_FLAG = {
   alive: 1,
   relo: 2,
@@ -3417,17 +3117,7 @@ export interface KiteVoada {
   endsAt: number;
 }
 
-export type KiteEventKind =
-  | "relo"
-  | "rabiola"
-  | "cut"
-  | "aparar"
-  | "lost"
-  | "tactic"
-  | "gust"
-  | "stuck"
-  | "item"
-  | "win";
+export type KiteEventKind = 'relo' | 'rabiola' | 'cut' | 'aparar' | 'lost' | 'tactic' | 'gust' | 'stuck' | 'item' | 'win';
 
 export interface KiteEvent {
   id: number;
@@ -3464,7 +3154,7 @@ export interface KiteSnapshot {
   events: KiteEvent[];
   winner: number | null;
   /** 'last' = último no céu · 'time' = acabou o tempo (mais cortes) */
-  winReason: "last" | "time" | null;
+  winReason: 'last' | 'time' | null;
   /** top cortes: índices do roster */
   topCuts: number[];
   /** quem mais aparou (qualquer pessoa do chat) */
@@ -3474,14 +3164,14 @@ export interface KiteSnapshot {
 // ─── Disputa de Pênaltis ─────────────────────────────────────
 
 export const PENALTY_COLORS = [
-  { color: "#ff2d3a", label: "Vermelho" },
-  { color: "#2f7dff", label: "Azul" },
-  { color: "#1fbf5b", label: "Verde" },
-  { color: "#ffc83d", label: "Amarelo" },
-  { color: "#8b5cff", label: "Roxo" },
-  { color: "#ff7a1a", label: "Laranja" },
-  { color: "#f2f2f2", label: "Branco" },
-  { color: "#1d1d24", label: "Preto" },
+  { color: '#ff2d3a', label: 'Vermelho' },
+  { color: '#2f7dff', label: 'Azul' },
+  { color: '#1fbf5b', label: 'Verde' },
+  { color: '#ffc83d', label: 'Amarelo' },
+  { color: '#8b5cff', label: 'Roxo' },
+  { color: '#ff7a1a', label: 'Laranja' },
+  { color: '#f2f2f2', label: 'Branco' },
+  { color: '#1d1d24', label: 'Preto' },
 ] as const;
 
 export interface PenaltyTeamConfig {
@@ -3504,23 +3194,16 @@ export interface PenaltyConfig {
   fullscreen: boolean;
 }
 
-export function normalizePenaltyConfig(
-  base: Partial<PenaltyConfig> | undefined,
-  patch?: Partial<PenaltyConfig>,
-): PenaltyConfig {
+export function normalizePenaltyConfig(base: Partial<PenaltyConfig> | undefined, patch?: Partial<PenaltyConfig>): PenaltyConfig {
   const c = { ...(base ?? {}), ...(patch ?? {}) } as Partial<PenaltyConfig>;
   const num = (v: unknown, def: number, min: number, max: number) => {
     const n = Math.round(Number(v));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
   };
-  const team = (
-    b: Partial<PenaltyTeamConfig> | undefined,
-    q: Partial<PenaltyTeamConfig> | undefined,
-    def: PenaltyTeamConfig,
-  ): PenaltyTeamConfig => {
+  const team = (b: Partial<PenaltyTeamConfig> | undefined, q: Partial<PenaltyTeamConfig> | undefined, def: PenaltyTeamConfig): PenaltyTeamConfig => {
     const name =
       String(q?.name ?? b?.name ?? def.name)
-        .replace(/\s+/g, " ")
+        .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 18) || def.name;
     const color = String(q?.color ?? b?.color ?? def.color);
@@ -3531,10 +3214,10 @@ export function normalizePenaltyConfig(
     voteSec: num(c.voteSec, 12, 6, 30),
     kicks: num(c.kicks, 5, 3, 5) >= 4 ? 5 : 3,
     teamA: team(base?.teamA, patch?.teamA, {
-      name: "Vermelho",
-      color: "#ff2d3a",
+      name: 'Vermelho',
+      color: '#ff2d3a',
     }),
-    teamB: team(base?.teamB, patch?.teamB, { name: "Azul", color: "#2f7dff" }),
+    teamB: team(base?.teamB, patch?.teamB, { name: 'Azul', color: '#2f7dff' }),
     fillBots: c.fillBots !== false,
     fullscreen: c.fullscreen !== false,
   };
@@ -3544,11 +3227,10 @@ export function normalizePenaltyConfig(
  * lobby = escolha de times · vote = votação da cobrança · kick = animação do chute ·
  * result = mostra o resultado · finished / stopped.
  */
-export type PenaltyStatus =
-  "idle" | "lobby" | "vote" | "kick" | "result" | "finished" | "stopped";
+export type PenaltyStatus = 'idle' | 'lobby' | 'vote' | 'kick' | 'result' | 'finished' | 'stopped';
 /** 0 = esquerda · 1 = meio · 2 = direita (lado da tela) */
 export type PenaltyCorner = 0 | 1 | 2;
-export type PenaltyOutcome = "goal" | "save" | "post" | "out";
+export type PenaltyOutcome = 'goal' | 'save' | 'post' | 'out';
 
 export interface PenaltyTeamView {
   name: string;
@@ -3578,7 +3260,7 @@ export interface PenaltyReveal {
   keepVotes: [number, number, number];
 }
 
-export type PenaltyEventKind = "join" | "kick" | "item" | "win";
+export type PenaltyEventKind = 'join' | 'kick' | 'item' | 'win';
 
 export interface PenaltyEvent {
   id: number;
@@ -3617,191 +3299,180 @@ export interface PenaltySnapshot {
 
 // ─── Pescaria da Live ────────────────────────────────────────
 
-export type FishRarity =
-  "lixo" | "comum" | "incomum" | "raro" | "epico" | "lendario";
+export type FishRarity = 'lixo' | 'comum' | 'incomum' | 'raro' | 'epico' | 'lendario';
 
-export const FISH_RARITIES: Record<
-  FishRarity,
-  { label: string; color: string; weight: number; points: number }
-> = {
-  lixo: { label: "Lixo", color: "#8a8f98", weight: 8, points: 0 },
-  comum: { label: "Comum", color: "#d9e2ec", weight: 55, points: 10 },
-  incomum: { label: "Incomum", color: "#3ddc6b", weight: 22, points: 25 },
-  raro: { label: "Raro", color: "#4aa8ff", weight: 10, points: 60 },
-  epico: { label: "Épico", color: "#b46bff", weight: 4, points: 150 },
-  lendario: { label: "Lendário", color: "#ffc83d", weight: 1, points: 500 },
+export const FISH_RARITIES: Record<FishRarity, { label: string; color: string; weight: number; points: number }> = {
+  lixo: { label: 'Lixo', color: '#8a8f98', weight: 8, points: 0 },
+  comum: { label: 'Comum', color: '#d9e2ec', weight: 55, points: 10 },
+  incomum: { label: 'Incomum', color: '#3ddc6b', weight: 22, points: 25 },
+  raro: { label: 'Raro', color: '#4aa8ff', weight: 10, points: 60 },
+  epico: { label: 'Épico', color: '#b46bff', weight: 4, points: 150 },
+  lendario: { label: 'Lendário', color: '#ffc83d', weight: 1, points: 500 },
 };
 
-export const FISH_RARITY_ORDER: FishRarity[] = [
-  "lixo",
-  "comum",
-  "incomum",
-  "raro",
-  "epico",
-  "lendario",
-];
+export const FISH_RARITY_ORDER: FishRarity[] = ['lixo', 'comum', 'incomum', 'raro', 'epico', 'lendario'];
 
 /** Peixes de água doce do Brasil (e alguns achados no fundo do lago). Peso em kg. */
 export const FISH_SPECIES = [
   {
-    id: "bota",
-    name: "Bota velha",
-    rarity: "lixo",
+    id: 'bota',
+    name: 'Bota velha',
+    rarity: 'lixo',
     min: 0.4,
     max: 1.2,
-    color: "#5b4a3a",
+    color: '#5b4a3a',
   },
   {
-    id: "lata",
-    name: "Lata enferrujada",
-    rarity: "lixo",
+    id: 'lata',
+    name: 'Lata enferrujada',
+    rarity: 'lixo',
     min: 0.1,
     max: 0.3,
-    color: "#8a8f98",
+    color: '#8a8f98',
   },
   {
-    id: "pneu",
-    name: "Pneu de bicicleta",
-    rarity: "lixo",
+    id: 'pneu',
+    name: 'Pneu de bicicleta',
+    rarity: 'lixo',
     min: 0.8,
     max: 2,
-    color: "#2a2a2e",
+    color: '#2a2a2e',
   },
   {
-    id: "lambari",
-    name: "Lambari",
-    rarity: "comum",
+    id: 'lambari',
+    name: 'Lambari',
+    rarity: 'comum',
     min: 0.03,
     max: 0.15,
-    color: "#c9d6e3",
+    color: '#c9d6e3',
   },
   {
-    id: "tilapia",
-    name: "Tilápia",
-    rarity: "comum",
+    id: 'tilapia',
+    name: 'Tilápia',
+    rarity: 'comum',
     min: 0.3,
     max: 1.5,
-    color: "#9fb0a6",
+    color: '#9fb0a6',
   },
   {
-    id: "traira",
-    name: "Traíra",
-    rarity: "comum",
+    id: 'traira',
+    name: 'Traíra',
+    rarity: 'comum',
     min: 0.4,
     max: 2.5,
-    color: "#6f7a4f",
+    color: '#6f7a4f',
   },
   {
-    id: "piau",
-    name: "Piau",
-    rarity: "comum",
+    id: 'piau',
+    name: 'Piau',
+    rarity: 'comum',
     min: 0.2,
     max: 1.2,
-    color: "#b7a37a",
+    color: '#b7a37a',
   },
   {
-    id: "pacu",
-    name: "Pacu",
-    rarity: "incomum",
+    id: 'pacu',
+    name: 'Pacu',
+    rarity: 'incomum',
     min: 1,
     max: 6,
-    color: "#7f8c99",
+    color: '#7f8c99',
   },
   {
-    id: "tambaqui",
-    name: "Tambaqui",
-    rarity: "incomum",
+    id: 'tambaqui',
+    name: 'Tambaqui',
+    rarity: 'incomum',
     min: 2,
     max: 15,
-    color: "#4d5b52",
+    color: '#4d5b52',
   },
   {
-    id: "piranha",
-    name: "Piranha",
-    rarity: "incomum",
+    id: 'piranha',
+    name: 'Piranha',
+    rarity: 'incomum',
     min: 0.3,
     max: 1.5,
-    color: "#d0533f",
+    color: '#d0533f',
   },
   {
-    id: "matrinxa",
-    name: "Matrinxã",
-    rarity: "incomum",
+    id: 'matrinxa',
+    name: 'Matrinxã',
+    rarity: 'incomum',
     min: 1,
     max: 4,
-    color: "#a8b6c4",
+    color: '#a8b6c4',
   },
   {
-    id: "tucunare",
-    name: "Tucunaré",
-    rarity: "raro",
+    id: 'tucunare',
+    name: 'Tucunaré',
+    rarity: 'raro',
     min: 1,
     max: 8,
-    color: "#d8b23a",
+    color: '#d8b23a',
   },
   {
-    id: "dourado",
-    name: "Dourado",
-    rarity: "raro",
+    id: 'dourado',
+    name: 'Dourado',
+    rarity: 'raro',
     min: 2,
     max: 18,
-    color: "#f0a92a",
+    color: '#f0a92a',
   },
   {
-    id: "pintado",
-    name: "Pintado",
-    rarity: "raro",
+    id: 'pintado',
+    name: 'Pintado',
+    rarity: 'raro',
     min: 3,
     max: 30,
-    color: "#9aa4ad",
+    color: '#9aa4ad',
   },
   {
-    id: "pirarucu",
-    name: "Pirarucu",
-    rarity: "epico",
+    id: 'pirarucu',
+    name: 'Pirarucu',
+    rarity: 'epico',
     min: 20,
     max: 150,
-    color: "#7a2f2f",
+    color: '#7a2f2f',
   },
   {
-    id: "jau",
-    name: "Jaú",
-    rarity: "epico",
+    id: 'jau',
+    name: 'Jaú',
+    rarity: 'epico',
     min: 15,
     max: 90,
-    color: "#3b3a2e",
+    color: '#3b3a2e',
   },
   {
-    id: "arraia",
-    name: "Arraia de fogo",
-    rarity: "epico",
+    id: 'arraia',
+    name: 'Arraia de fogo',
+    rarity: 'epico',
     min: 3,
     max: 20,
-    color: "#c2562d",
+    color: '#c2562d',
   },
   {
-    id: "dourado-rei",
-    name: "Dourado Rei",
-    rarity: "lendario",
+    id: 'dourado-rei',
+    name: 'Dourado Rei',
+    rarity: 'lendario',
     min: 20,
     max: 40,
-    color: "#ffd23d",
+    color: '#ffd23d',
   },
   {
-    id: "tucunare-arco-iris",
-    name: "Tucunaré Arco-íris",
-    rarity: "lendario",
+    id: 'tucunare-arco-iris',
+    name: 'Tucunaré Arco-íris',
+    rarity: 'lendario',
     min: 8,
     max: 15,
-    color: "#ff5cf4",
+    color: '#ff5cf4',
   },
   {
-    id: "pirarucu-ancestral",
-    name: "Pirarucu Ancestral",
-    rarity: "lendario",
+    id: 'pirarucu-ancestral',
+    name: 'Pirarucu Ancestral',
+    rarity: 'lendario',
     min: 180,
     max: 300,
-    color: "#ff3b3b",
+    color: '#ff3b3b',
   },
 ] as const satisfies readonly {
   id: string;
@@ -3811,7 +3482,7 @@ export const FISH_SPECIES = [
   max: number;
   color: string;
 }[];
-export type FishId = (typeof FISH_SPECIES)[number]["id"];
+export type FishId = (typeof FISH_SPECIES)[number]['id'];
 
 /** Peixe do catálogo do canal: os padrão e os criados pelo streamer. */
 export interface FishSpecies {
@@ -3845,22 +3516,22 @@ export interface CustomFish {
 
 export const MAX_CUSTOM_FISH = 60;
 export const FISH_RARITY_EMOJI: Record<FishRarity, string> = {
-  lixo: "🗑️",
-  comum: "⚪",
-  incomum: "🟢",
-  raro: "🔵",
-  epico: "🟣",
-  lendario: "🌟",
+  lixo: '🗑️',
+  comum: '⚪',
+  incomum: '🟢',
+  raro: '🔵',
+  epico: '🟣',
+  lendario: '🌟',
 };
 
 const fishSlug = (name: string) =>
   name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 30) || "peixe";
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 30) || 'peixe';
 
 export function normalizeCustomFish(list: unknown): CustomFish[] {
   if (!Array.isArray(list)) return [];
@@ -3868,14 +3539,12 @@ export function normalizeCustomFish(list: unknown): CustomFish[] {
   const ids = new Set<string>(FISH_SPECIES.map((f) => f.id));
   for (const raw of list.slice(0, MAX_CUSTOM_FISH)) {
     const f = (raw ?? {}) as Partial<CustomFish>;
-    const name = String(f.name ?? "")
-      .replace(/\s+/g, " ")
+    const name = String(f.name ?? '')
+      .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 40);
     if (!name) continue;
-    const rarity = FISH_RARITY_ORDER.includes(f.rarity as FishRarity)
-      ? (f.rarity as FishRarity)
-      : "comum";
+    const rarity = FISH_RARITY_ORDER.includes(f.rarity as FishRarity) ? (f.rarity as FishRarity) : 'comum';
     let min = Number(f.min);
     let max = Number(f.max);
     if (!Number.isFinite(min) || min <= 0) min = 0.5;
@@ -3883,53 +3552,29 @@ export function normalizeCustomFish(list: unknown): CustomFish[] {
     min = Math.min(9999, Math.max(0.01, Math.round(min * 100) / 100));
     max = Math.min(9999, Math.max(0.01, Math.round(max * 100) / 100));
     if (max < min) [min, max] = [max, min];
-    const color =
-      typeof f.color === "string" && /^#[0-9a-f]{6}$/i.test(f.color)
-        ? f.color.toLowerCase()
-        : FISH_RARITIES[rarity].color;
-    const emoji =
-      typeof f.emoji === "string"
-        ? [...f.emoji.trim()].slice(0, 4).join("").slice(0, 12)
-        : "";
-    let id =
-      typeof f.id === "string" && /^c-[a-z0-9-]{1,48}$/.test(f.id)
-        ? f.id
-        : `c-${fishSlug(name)}`;
+    const color = typeof f.color === 'string' && /^#[0-9a-f]{6}$/i.test(f.color) ? f.color.toLowerCase() : FISH_RARITIES[rarity].color;
+    const emoji = typeof f.emoji === 'string' ? [...f.emoji.trim()].slice(0, 4).join('').slice(0, 12) : '';
+    let id = typeof f.id === 'string' && /^c-[a-z0-9-]{1,48}$/.test(f.id) ? f.id : `c-${fishSlug(name)}`;
     let n = 2;
     const base = id;
     while (ids.has(id)) id = `${base}-${n++}`;
     ids.add(id);
     const c = Number(f.chance);
-    const chance =
-      f.chance === null ||
-      f.chance === undefined ||
-      !Number.isFinite(c) ||
-      c <= 0
-        ? null
-        : Math.min(100, Math.max(0.01, Math.round(c * 100) / 100));
+    const chance = f.chance === null || f.chance === undefined || !Number.isFinite(c) || c <= 0 ? null : Math.min(100, Math.max(0.01, Math.round(c * 100) / 100));
     out.push({ id, name, rarity, min, max, color, emoji, chance });
   }
   return out;
 }
 
 /** Catálogo do canal: peixes padrão (se ligados) e os criados pelo streamer. Nunca fica vazio. */
-export function fishCatalog(
-  cfg: Pick<FishingConfig, "defaultFish" | "customFish">,
-): FishSpecies[] {
-  const custom: FishSpecies[] = (cfg.customFish ?? []).map(
-    ({ chance, ...f }) => ({
-      ...f,
-      emoji: f.emoji || undefined,
-      custom: true,
-      ...(chance ? { chance } : {}),
-    }),
-  );
-  const list: FishSpecies[] = [
-    ...(cfg.defaultFish !== false
-      ? (FISH_SPECIES as readonly FishSpecies[])
-      : []),
-    ...custom,
-  ];
+export function fishCatalog(cfg: Pick<FishingConfig, 'defaultFish' | 'customFish'>): FishSpecies[] {
+  const custom: FishSpecies[] = (cfg.customFish ?? []).map(({ chance, ...f }) => ({
+    ...f,
+    emoji: f.emoji || undefined,
+    custom: true,
+    ...(chance ? { chance } : {}),
+  }));
+  const list: FishSpecies[] = [...(cfg.defaultFish !== false ? (FISH_SPECIES as readonly FishSpecies[]) : []), ...custom];
   return list.length ? list : [...(FISH_SPECIES as readonly FishSpecies[])];
 }
 
@@ -3944,37 +3589,24 @@ export function fishChances(catalog: FishSpecies[]): Record<string, number> {
   const fixed = catalog.filter((f) => (f.chance ?? 0) > 0);
   const free = catalog.filter((f) => !((f.chance ?? 0) > 0));
   const sumFixed = fixed.reduce((a, f) => a + f.chance!, 0);
-  const scale = !free.length
-    ? 100 / (sumFixed || 1)
-    : sumFixed > 100
-      ? 100 / sumFixed
-      : 1;
+  const scale = !free.length ? 100 / (sumFixed || 1) : sumFixed > 100 ? 100 / sumFixed : 1;
   const out: Record<string, number> = {};
   for (const f of fixed) out[f.id] = f.chance! * scale;
   const rest = Math.max(0, 100 - sumFixed * scale);
   const has = new Set(free.map((f) => f.rarity));
-  const total =
-    FISH_RARITY_ORDER.reduce(
-      (a, r) => a + (has.has(r) ? FISH_RARITIES[r].weight : 0),
-      0,
-    ) || 1;
+  const total = FISH_RARITY_ORDER.reduce((a, r) => a + (has.has(r) ? FISH_RARITIES[r].weight : 0), 0) || 1;
   for (const r of FISH_RARITY_ORDER) {
     const pool = free.filter((f) => f.rarity === r);
-    for (const f of pool)
-      out[f.id] = (rest * FISH_RARITIES[r].weight) / total / pool.length;
+    for (const f of pool) out[f.id] = (rest * FISH_RARITIES[r].weight) / total / pool.length;
   }
   for (const k of Object.keys(out)) out[k] = round1(out[k]);
   return out;
 }
 
 /** Chance de cada raridade no catálogo (raridade sem peixe não sai). Em %. */
-export function fishRarityOdds(
-  catalog: FishSpecies[],
-): Record<FishRarity, number> {
+export function fishRarityOdds(catalog: FishSpecies[]): Record<FishRarity, number> {
   const ch = fishChances(catalog);
-  const out = Object.fromEntries(
-    FISH_RARITY_ORDER.map((r) => [r, 0]),
-  ) as Record<FishRarity, number>;
+  const out = Object.fromEntries(FISH_RARITY_ORDER.map((r) => [r, 0])) as Record<FishRarity, number>;
   for (const f of catalog) out[f.rarity] += ch[f.id] ?? 0;
   for (const r of FISH_RARITY_ORDER) out[r] = Math.round(out[r] * 10) / 10;
   return out;
@@ -3982,27 +3614,15 @@ export function fishRarityOdds(
 
 /** "0,5%" / "12%" / "0,01%". */
 export function chanceText(pct: number) {
-  if (pct <= 0) return "0%";
+  if (pct <= 0) return '0%';
   const d = pct < 0.1 ? 2 : pct < 10 ? 1 : 0;
-  return `${pct.toLocaleString("pt-BR", { maximumFractionDigits: d, minimumFractionDigits: 0 })}%`;
+  return `${pct.toLocaleString('pt-BR', { maximumFractionDigits: d, minimumFractionDigits: 0 })}%`;
 }
 
-export type FishingCorner = "bl" | "br" | "tl" | "tr";
+export type FishingCorner = 'bl' | 'br' | 'tl' | 'tr';
 /** Onde fica o ranking: junto do lago, escondido ou num ponto da tela (grade 3×3 sem o centro). */
-export type FishingRankPos =
-  "lake" | "off" | "tl" | "tc" | "tr" | "ml" | "mr" | "bl" | "bc" | "br";
-export const FISHING_RANK_POS: FishingRankPos[] = [
-  "lake",
-  "off",
-  "tl",
-  "tc",
-  "tr",
-  "ml",
-  "mr",
-  "bl",
-  "bc",
-  "br",
-];
+export type FishingRankPos = 'lake' | 'off' | 'tl' | 'tc' | 'tr' | 'ml' | 'mr' | 'bl' | 'bc' | 'br';
+export const FISHING_RANK_POS: FishingRankPos[] = ['lake', 'off', 'tl', 'tc', 'tr', 'ml', 'mr', 'bl', 'bc', 'br'];
 
 /** Maldição que pode vir na linha: tira moedas (fixo e/ou %) e/ou pontos do ranking. */
 export interface FishCurse {
@@ -4019,33 +3639,33 @@ export interface FishCurse {
 
 export const DEFAULT_CURSES: FishCurse[] = [
   {
-    id: "caveira",
-    name: "Caveira amaldiçoada",
-    emoji: "💀",
+    id: 'caveira',
+    name: 'Caveira amaldiçoada',
+    emoji: '💀',
     coins: 0,
     pct: 10,
     points: 0,
   },
   {
-    id: "polvo-ladrao",
-    name: "Polvo ladrão",
-    emoji: "🐙",
+    id: 'polvo-ladrao',
+    name: 'Polvo ladrão',
+    emoji: '🐙',
     coins: 50,
     pct: 0,
     points: 0,
   },
   {
-    id: "fantasma",
-    name: "Fantasma do lago",
-    emoji: "👻",
+    id: 'fantasma',
+    name: 'Fantasma do lago',
+    emoji: '👻',
     coins: 0,
     pct: 5,
     points: 20,
   },
   {
-    id: "bota-maldita",
-    name: "Bota maldita",
-    emoji: "🥾",
+    id: 'bota-maldita',
+    name: 'Bota maldita',
+    emoji: '🥾',
     coins: 20,
     pct: 0,
     points: 10,
@@ -4060,29 +3680,22 @@ export interface FishCursesConfig {
   list: FishCurse[];
 }
 
-export function normalizeCurses(
-  c: Partial<FishCursesConfig> | undefined,
-): FishCursesConfig {
+export function normalizeCurses(c: Partial<FishCursesConfig> | undefined): FishCursesConfig {
   const num = (v: unknown, min: number, max: number, def: number) => {
     const x = Number(v);
-    return Number.isFinite(x)
-      ? Math.max(min, Math.min(max, Math.round(x * 100) / 100))
-      : def;
+    return Number.isFinite(x) ? Math.max(min, Math.min(max, Math.round(x * 100) / 100)) : def;
   };
   const src = Array.isArray(c?.list) ? c!.list : DEFAULT_CURSES;
   const list: FishCurse[] = [];
   const ids = new Set<string>();
   for (const raw of src.slice(0, MAX_CURSES)) {
     const f = (raw ?? {}) as Partial<FishCurse>;
-    const name = String(f.name ?? "")
-      .replace(/\s+/g, " ")
+    const name = String(f.name ?? '')
+      .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 40);
     if (!name) continue;
-    let id =
-      typeof f.id === "string" && /^[a-z0-9-]{1,48}$/.test(f.id)
-        ? f.id
-        : `m-${fishSlug(name)}`;
+    let id = typeof f.id === 'string' && /^[a-z0-9-]{1,48}$/.test(f.id) ? f.id : `m-${fishSlug(name)}`;
     const base = id;
     let n = 2;
     while (ids.has(id)) id = `${base}-${n++}`;
@@ -4090,10 +3703,7 @@ export function normalizeCurses(
     list.push({
       id,
       name,
-      emoji:
-        typeof f.emoji === "string" && f.emoji.trim()
-          ? [...f.emoji.trim()].slice(0, 4).join("").slice(0, 12)
-          : "💀",
+      emoji: typeof f.emoji === 'string' && f.emoji.trim() ? [...f.emoji.trim()].slice(0, 4).join('').slice(0, 12) : '💀',
       coins: Math.round(num(f.coins, 0, 1_000_000, 0)),
       pct: num(f.pct, 0, 100, 0),
       points: Math.round(num(f.points, 0, 1_000_000, 0)),
@@ -4110,34 +3720,24 @@ export function normalizeCurses(
 DEFAULT_SETTINGS.fishing.curses = normalizeCurses(undefined);
 
 /** "perde 10% das moedas + 50 moedas e 20 pts" */
-export function curseText(c: FishCurse, currency = "moedas") {
+export function curseText(c: FishCurse, currency = 'moedas') {
   const parts: string[] = [];
-  if (c.pct > 0)
-    parts.push(`${c.pct.toLocaleString("pt-BR")}% das ${currency}`);
-  if (c.coins > 0) parts.push(`${c.coins.toLocaleString("pt-BR")} ${currency}`);
-  if (c.points > 0)
-    parts.push(`${c.points.toLocaleString("pt-BR")} pts da semana`);
-  return parts.length ? `perde ${parts.join(" + ")}` : "só um susto";
+  if (c.pct > 0) parts.push(`${c.pct.toLocaleString('pt-BR')}% das ${currency}`);
+  if (c.coins > 0) parts.push(`${c.coins.toLocaleString('pt-BR')} ${currency}`);
+  if (c.points > 0) parts.push(`${c.points.toLocaleString('pt-BR')} pts da semana`);
+  return parts.length ? `perde ${parts.join(' + ')}` : 'só um susto';
 }
 
 // ─── Recompensas de pontos do canal (pescaria) ───────────────
 
-export type FishRewardType =
-  | "gold"
-  | "luck"
-  | "bait"
-  | "turbo"
-  | "shoal"
-  | "points2x"
-  | "coins"
-  | "shield";
+export type FishRewardType = 'gold' | 'luck' | 'bait' | 'turbo' | 'shoal' | 'points2x' | 'coins' | 'shield';
 
 export const FISH_REWARD_TYPES: Record<
   FishRewardType,
   {
     name: string;
     emoji: string;
-    uses: "minutes" | "amount" | "none";
+    uses: 'minutes' | 'amount' | 'none';
     scope: boolean;
     title: string;
     cost: number;
@@ -4147,97 +3747,95 @@ export const FISH_REWARD_TYPES: Record<
   }
 > = {
   gold: {
-    name: "Ouro em dobro",
-    emoji: "🪙",
-    uses: "minutes",
+    name: 'Ouro em dobro',
+    emoji: '🪙',
+    uses: 'minutes',
     scope: true,
-    title: "Ouro em dobro na pesca",
+    title: 'Ouro em dobro na pesca',
     cost: 3000,
     minutes: 15,
     amount: 0,
-    desc: "Moedas da pesca valem o dobro.",
+    desc: 'Moedas da pesca valem o dobro.',
   },
   luck: {
-    name: "Vara de ouro",
-    emoji: "🎣",
-    uses: "minutes",
+    name: 'Vara de ouro',
+    emoji: '🎣',
+    uses: 'minutes',
     scope: false,
-    title: "Vara de ouro",
+    title: 'Vara de ouro',
     cost: 2000,
     minutes: 30,
     amount: 0,
-    desc: "Dobro de chance de peixe raro.",
+    desc: 'Dobro de chance de peixe raro.',
   },
   bait: {
-    name: "Isca rara",
-    emoji: "🪱",
-    uses: "amount",
+    name: 'Isca rara',
+    emoji: '🪱',
+    uses: 'amount',
     scope: false,
-    title: "Isca rara",
+    title: 'Isca rara',
     cost: 800,
     minutes: 0,
     amount: 3,
-    desc: "Próximos lançamentos com 2,5× mais chance de peixe raro.",
+    desc: 'Próximos lançamentos com 2,5× mais chance de peixe raro.',
   },
   turbo: {
-    name: "Linha turbo",
-    emoji: "⚡",
-    uses: "none",
+    name: 'Linha turbo',
+    emoji: '⚡',
+    uses: 'none',
     scope: false,
-    title: "Pescar agora",
+    title: 'Pescar agora',
     cost: 300,
     minutes: 0,
     amount: 0,
-    desc: "Lança a linha na hora, sem esperar.",
+    desc: 'Lança a linha na hora, sem esperar.',
   },
   shoal: {
-    name: "Cardume",
-    emoji: "🐟",
-    uses: "minutes",
+    name: 'Cardume',
+    emoji: '🐟',
+    uses: 'minutes',
     scope: false,
-    title: "Chamar cardume",
+    title: 'Chamar cardume',
     cost: 10000,
     minutes: 2,
     amount: 0,
-    desc: "Cardume para todo mundo: sorte e pontos em dobro.",
+    desc: 'Cardume para todo mundo: sorte e pontos em dobro.',
   },
   points2x: {
-    name: "Pontos em dobro",
-    emoji: "🏆",
-    uses: "minutes",
+    name: 'Pontos em dobro',
+    emoji: '🏆',
+    uses: 'minutes',
     scope: false,
-    title: "Pontos em dobro na pesca",
+    title: 'Pontos em dobro na pesca',
     cost: 2500,
     minutes: 15,
     amount: 0,
-    desc: "Pontos do ranking da pesca valem o dobro.",
+    desc: 'Pontos do ranking da pesca valem o dobro.',
   },
   coins: {
-    name: "Ganhar moedas",
-    emoji: "💰",
-    uses: "amount",
+    name: 'Ganhar moedas',
+    emoji: '💰',
+    uses: 'amount',
     scope: false,
-    title: "Trocar por moedas",
+    title: 'Trocar por moedas',
     cost: 1000,
     minutes: 0,
     amount: 100,
-    desc: "Troca pontos do canal por moedas da loja.",
+    desc: 'Troca pontos do canal por moedas da loja.',
   },
   shield: {
-    name: "Amuleto",
-    emoji: "🧿",
-    uses: "minutes",
+    name: 'Amuleto',
+    emoji: '🧿',
+    uses: 'minutes',
     scope: false,
-    title: "Amuleto contra maldições",
+    title: 'Amuleto contra maldições',
     cost: 1500,
     minutes: 30,
     amount: 0,
-    desc: "Protege das maldições do lago.",
+    desc: 'Protege das maldições do lago.',
   },
 };
-export const FISH_REWARD_TYPE_IDS = Object.keys(
-  FISH_REWARD_TYPES,
-) as FishRewardType[];
+export const FISH_REWARD_TYPE_IDS = Object.keys(FISH_REWARD_TYPES) as FishRewardType[];
 
 export interface FishReward {
   id: string;
@@ -4249,7 +3847,7 @@ export interface FishReward {
   minutes: number;
   amount: number;
   /** ouro em dobro: só para quem resgatou ou para o chat todo */
-  scope: "me" | "all";
+  scope: 'me' | 'all';
   enabled: boolean;
   /** espera entre resgates (para todo mundo), em segundos; 0 = sem espera */
   cooldownSec: number;
@@ -4262,15 +3860,8 @@ export interface FishReward {
 export const MAX_FISH_REWARDS = 12;
 
 /** Limpa o que vem do painel. Mantém id/twitchId/error quando já existem. */
-export function normalizeFishReward(
-  raw: Partial<FishReward> | undefined,
-  prev?: FishReward,
-): FishReward {
-  const type: FishRewardType = FISH_REWARD_TYPE_IDS.includes(
-    raw?.type as FishRewardType,
-  )
-    ? (raw!.type as FishRewardType)
-    : (prev?.type ?? "gold");
+export function normalizeFishReward(raw: Partial<FishReward> | undefined, prev?: FishReward): FishReward {
+  const type: FishRewardType = FISH_REWARD_TYPE_IDS.includes(raw?.type as FishRewardType) ? (raw!.type as FishRewardType) : (prev?.type ?? 'gold');
   const def = FISH_REWARD_TYPES[type];
   const num = (v: unknown, min: number, max: number, d: number) => {
     const n = Math.round(Number(v));
@@ -4278,71 +3869,47 @@ export function normalizeFishReward(
   };
   const title =
     String(raw?.title ?? prev?.title ?? def.title)
-      .replace(/\s+/g, " ")
+      .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 45) || def.title;
   return {
     id:
       prev?.id ??
-      (String(raw?.id ?? "")
-        .replace(/[^a-z0-9-]/gi, "")
+      (String(raw?.id ?? '')
+        .replace(/[^a-z0-9-]/gi, '')
         .slice(0, 24) ||
         `r${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`),
     type,
     title,
     cost: num(raw?.cost ?? prev?.cost, 1, 1_000_000, def.cost),
-    minutes:
-      def.uses === "minutes"
-        ? num(
-            raw?.minutes ?? prev?.minutes,
-            1,
-            type === "shoal" ? 10 : 180,
-            def.minutes,
-          )
-        : 0,
-    amount:
-      def.uses === "amount"
-        ? num(
-            raw?.amount ?? prev?.amount,
-            1,
-            type === "bait" ? 20 : 100_000,
-            def.amount,
-          )
-        : 0,
-    scope: def.scope && (raw?.scope ?? prev?.scope) === "all" ? "all" : "me",
+    minutes: def.uses === 'minutes' ? num(raw?.minutes ?? prev?.minutes, 1, type === 'shoal' ? 10 : 180, def.minutes) : 0,
+    amount: def.uses === 'amount' ? num(raw?.amount ?? prev?.amount, 1, type === 'bait' ? 20 : 100_000, def.amount) : 0,
+    scope: def.scope && (raw?.scope ?? prev?.scope) === 'all' ? 'all' : 'me',
     enabled: (raw?.enabled ?? prev?.enabled) !== false,
-    cooldownSec: num(
-      raw?.cooldownSec ?? prev?.cooldownSec,
-      0,
-      86_400,
-      type === "shoal" || (type === "gold" && raw?.scope === "all") ? 600 : 0,
-    ),
+    cooldownSec: num(raw?.cooldownSec ?? prev?.cooldownSec, 0, 86_400, type === 'shoal' || (type === 'gold' && raw?.scope === 'all') ? 600 : 0),
     twitchId: prev?.twitchId ?? null,
     error: prev?.error ?? null,
   };
 }
 
 /** O que a recompensa faz, em uma linha. */
-export function fishRewardText(
-  r: Pick<FishReward, "type" | "minutes" | "amount" | "scope">,
-  currency = "moedas",
-) {
+export function fishRewardText(r: Pick<FishReward, 'type' | 'minutes' | 'amount' | 'scope'>, currency = 'moedas') {
   switch (r.type) {
-    case "gold":
-      return `Moedas da pesca em dobro por ${r.minutes} min ${r.scope === "all" ? "para o chat todo" : "para quem resgatar"}.`;
-    case "luck":
+    case 'gold':
+      return `Moedas da pesca em dobro por ${r.minutes} min ${r.scope === 'all' ? 'para o chat todo' : 'para quem resgatar'}.`;
+    case 'luck':
       return `${r.minutes} min com o dobro de chance de peixe raro.`;
-    case "bait":
+    case 'bait':
       return `Próximos ${r.amount} lançamentos com 2,5× mais chance de peixe raro.`;
-    case "turbo":
-      return "Lança a linha na hora, sem esperar.";
-    case "shoal":
+    case 'turbo':
+      return 'Lança a linha na hora, sem esperar.';
+    case 'shoal':
       return `Cardume no lago por ${r.minutes} min para todo mundo: sorte e pontos em dobro.`;
-    case "points2x":
+    case 'points2x':
       return `Pontos do ranking da pesca em dobro por ${r.minutes} min.`;
-    case "coins":
-      return `Ganha ${r.amount.toLocaleString("pt-BR")} ${currency} para gastar na loja.`;
-    case "shield":
+    case 'coins':
+      return `Ganha ${r.amount.toLocaleString('pt-BR')} ${currency} para gastar na loja.`;
+    case 'shield':
       return `${r.minutes} min protegido das maldições do lago.`;
   }
 }
@@ -4351,7 +3918,7 @@ export interface FishingConfig {
   /** A pescaria fica ligada a live inteira (pausa sozinha quando outro jogo começa). */
   enabled: boolean;
   /** screen = lago no OBS + chat; chat = só no chat, nada na tela (o bot conta cada pesca). */
-  mode: "screen" | "chat";
+  mode: 'screen' | 'chat';
   /** Usa os peixes padrão (água doce do Brasil). */
   defaultFish: boolean;
   /** Peixes criados pelo streamer. */
@@ -4363,43 +3930,31 @@ export interface FishingConfig {
   /** Canto do overlay onde fica o lago. */
   corner: FishingCorner;
   /** O bot anuncia no chat a partir desta raridade (ou nunca). */
-  announce: "raro" | "epico" | "lendario" | "nunca";
+  announce: 'raro' | 'epico' | 'lendario' | 'nunca';
   /** Mostrar o lembrete "🎣 !pescar" quando ninguém está pescando. */
   hint: boolean;
   /** transparent = só a água, sem caixa nem céu (some dentro do jogo); full = cartão com céu e mata. */
-  scene: "transparent" | "full";
+  scene: 'transparent' | 'full';
   /** Onde o ranking da semana aparece. */
   rankPos: FishingRankPos;
   /** Quantas pessoas o ranking mostra. */
   rankTop: 3 | 5 | 10;
 }
 
-export function normalizeFishingConfig(
-  c: Partial<FishingConfig> | undefined,
-): FishingConfig {
+export function normalizeFishingConfig(c: Partial<FishingConfig> | undefined): FishingConfig {
   const n = Math.round(Number(c?.cooldownSec));
   return {
     enabled: c?.enabled === true,
-    mode: c?.mode === "chat" ? "chat" : "screen",
+    mode: c?.mode === 'chat' ? 'chat' : 'screen',
     defaultFish: c?.defaultFish !== false,
     customFish: normalizeCustomFish(c?.customFish),
     curses: normalizeCurses(c?.curses),
     cooldownSec: Number.isFinite(n) ? Math.min(600, Math.max(10, n)) : 60,
-    corner: (["bl", "br", "tl", "tr"] as const).includes(
-      c?.corner as FishingCorner,
-    )
-      ? (c!.corner as FishingCorner)
-      : "bl",
-    announce: (["raro", "epico", "lendario", "nunca"] as const).includes(
-      c?.announce as FishingConfig["announce"],
-    )
-      ? c!.announce!
-      : "epico",
+    corner: (['bl', 'br', 'tl', 'tr'] as const).includes(c?.corner as FishingCorner) ? (c!.corner as FishingCorner) : 'bl',
+    announce: (['raro', 'epico', 'lendario', 'nunca'] as const).includes(c?.announce as FishingConfig['announce']) ? c!.announce! : 'epico',
     hint: c?.hint !== false,
-    scene: c?.scene === "full" ? "full" : "transparent",
-    rankPos: FISHING_RANK_POS.includes(c?.rankPos as FishingRankPos)
-      ? (c!.rankPos as FishingRankPos)
-      : "lake",
+    scene: c?.scene === 'full' ? 'full' : 'transparent',
+    rankPos: FISHING_RANK_POS.includes(c?.rankPos as FishingRankPos) ? (c!.rankPos as FishingRankPos) : 'lake',
     rankTop: c?.rankTop === 5 || c?.rankTop === 10 ? c.rankTop : 3,
   };
 }
@@ -4452,12 +4007,12 @@ export interface FishingRankRow {
 
 export interface FishingSnapshot {
   enabled: boolean;
-  mode: FishingConfig["mode"];
+  mode: FishingConfig['mode'];
   /** outro minigame está rolando: pescaria pausada */
   paused: boolean;
   corner: FishingCorner;
   hint: boolean;
-  scene: FishingConfig["scene"];
+  scene: FishingConfig['scene'];
   rankPos: FishingRankPos;
   serverNow: number;
   casters: FishingCaster[];
@@ -4499,7 +4054,7 @@ export interface FishRecord {
 export interface PublicFishing {
   channel: { name: string; login: string };
   enabled: boolean;
-  mode: FishingConfig["mode"];
+  mode: FishingConfig['mode'];
   cooldownSec: number;
   stats: FishingStats;
   odds: Record<FishRarity, number>;
@@ -4553,44 +4108,22 @@ export interface FisherDetail extends PublicFisher {
 // ─── Modo Loop ───────────────────────────────────────────────
 
 /** Minigames que podem entrar no rodízio (a pescaria roda junto, entre um e outro). */
-export type LoopGameId =
-  | "boss"
-  | "race"
-  | "duel"
-  | "royale"
-  | "kite"
-  | "penalty"
-  | "defense"
-  | "termo"
-  | "challenge";
-export const LOOP_GAMES: LoopGameId[] = [
-  "boss",
-  "race",
-  "duel",
-  "royale",
-  "kite",
-  "penalty",
-  "defense",
-  "termo",
-  "challenge",
-];
-export const LOOP_GAME_INFO: Record<
-  LoopGameId,
-  { name: string; emoji: string; join: string }
-> = {
-  boss: { name: "Boss coletivo", emoji: "👾", join: "!atk" },
-  race: { name: "Corrida", emoji: "🏁", join: "!correr" },
-  duel: { name: "Duelo", emoji: "🤠", join: "!duelo" },
-  royale: { name: "Battle Royale", emoji: "🪂", join: "!entrar" },
-  kite: { name: "Pipa Combate", emoji: "🪁", join: "!pipa" },
-  penalty: { name: "Pênaltis", emoji: "⚽", join: "!a ou !b" },
+export type LoopGameId = 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge';
+export const LOOP_GAMES: LoopGameId[] = ['boss', 'race', 'duel', 'royale', 'kite', 'penalty', 'defense', 'termo', 'challenge'];
+export const LOOP_GAME_INFO: Record<LoopGameId, { name: string; emoji: string; join: string }> = {
+  boss: { name: 'Boss coletivo', emoji: '👾', join: '!atk' },
+  race: { name: 'Corrida', emoji: '🏁', join: '!correr' },
+  duel: { name: 'Duelo', emoji: '🤠', join: '!duelo' },
+  royale: { name: 'Battle Royale', emoji: '🪂', join: '!entrar' },
+  kite: { name: 'Pipa Combate', emoji: '🪁', join: '!pipa' },
+  penalty: { name: 'Pênaltis', emoji: '⚽', join: '!a ou !b' },
   defense: {
-    name: "Defesa da Base",
-    emoji: "🏰",
-    join: "!arqueiro, !mago ou !canhao",
+    name: 'Defesa da Base',
+    emoji: '🏰',
+    join: '!arqueiro, !mago ou !canhao',
   },
-  termo: { name: "Termo do Chat", emoji: "🔤", join: "!t e a palavra" },
-  challenge: { name: "Desafios do Chat", emoji: "🎯", join: "!1, !2 ou !3" },
+  termo: { name: 'Termo do Chat', emoji: '🔤', join: '!t e a palavra' },
+  challenge: { name: 'Desafios do Chat', emoji: '🎯', join: '!1, !2 ou !3' },
 };
 
 export interface LoopConfig {
@@ -4599,14 +4132,14 @@ export interface LoopConfig {
    * loop = rodízio contínuo (streamer ausente): acabou um, pausa curta, abre o próximo.
    * timer = de tempos em tempos (streamer jogando): um minigame a cada X minutos.
    */
-  mode: "loop" | "timer";
+  mode: 'loop' | 'timer';
   /** Temporizador: minutos entre o fim de um minigame e o próximo. */
   intervalMin: number;
   /** Qual boss aparece quando é a vez do Boss coletivo. */
-  bossSkin: BossSkinId | "random";
+  bossSkin: BossSkinId | 'random';
   /** Jogos do rodízio, na ordem em que entram (modo sequência). */
   games: LoopGameId[];
-  order: "sequence" | "random";
+  order: 'sequence' | 'random';
   /** Pausa entre o fim de um jogo e a abertura do próximo. */
   gapSec: number;
   /** Só abre jogo se pelo menos tantas pessoas falaram no chat nos últimos 10 min (0 = sempre). */
@@ -4625,27 +4158,20 @@ export interface LoopConfig {
 export const LOOP_TIMER_WARN_MS = 60_000;
 export const LOOP_TIMER_INTERVALS = [10, 15, 20, 30, 45, 60, 90] as const;
 
-export function normalizeLoopConfig(
-  c: Partial<LoopConfig> | undefined,
-): LoopConfig {
+export function normalizeLoopConfig(c: Partial<LoopConfig> | undefined): LoopConfig {
   const num = (v: unknown, d: number, min: number, max: number) => {
     const n = Math.round(Number(v));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
   };
   // mantém a ordem escolhida pelo streamer, sem repetir e só com jogos conhecidos
-  const games: LoopGameId[] = Array.isArray(c?.games)
-    ? [...new Set(c!.games!)].filter((g) => LOOP_GAMES.includes(g))
-    : ["race", "royale", "kite", "penalty", "boss"];
+  const games: LoopGameId[] = Array.isArray(c?.games) ? [...new Set(c!.games!)].filter((g) => LOOP_GAMES.includes(g)) : ['race', 'royale', 'kite', 'penalty', 'boss'];
   return {
     enabled: c?.enabled === true,
-    mode: c?.mode === "timer" ? "timer" : "loop",
+    mode: c?.mode === 'timer' ? 'timer' : 'loop',
     intervalMin: num(c?.intervalMin, 30, 5, 720),
-    bossSkin:
-      c?.bossSkin === "random" || isBossSkin(c?.bossSkin)
-        ? (c!.bossSkin as BossSkinId | "random")
-        : "random",
+    bossSkin: c?.bossSkin === 'random' || isBossSkin(c?.bossSkin) ? (c!.bossSkin as BossSkinId | 'random') : 'random',
     games,
-    order: c?.order === "random" ? "random" : "sequence",
+    order: c?.order === 'random' ? 'random' : 'sequence',
     gapSec: num(c?.gapSec, 60, 20, 1800),
     minChatters: num(c?.minChatters, 0, 0, 100),
     onlyLive: c?.onlyLive !== false,
@@ -4656,13 +4182,13 @@ export function normalizeLoopConfig(
 }
 
 /** Por que o loop não está abrindo jogo agora. */
-export type LoopBlock = "plan" | "offline" | "obs" | "chat" | "empty";
+export type LoopBlock = 'plan' | 'offline' | 'obs' | 'chat' | 'empty';
 export const LOOP_BLOCK_TEXT: Record<LoopBlock, string> = {
-  plan: "Seu plano não está ativo.",
-  offline: "Esperando a live ficar no ar.",
-  obs: "Esperando o OBS abrir o overlay.",
-  chat: "Esperando o chat movimentar.",
-  empty: "Escolha pelo menos um jogo.",
+  plan: 'Seu plano não está ativo.',
+  offline: 'Esperando a live ficar no ar.',
+  obs: 'Esperando o OBS abrir o overlay.',
+  chat: 'Esperando o chat movimentar.',
+  empty: 'Escolha pelo menos um jogo.',
 };
 
 export interface LoopSnapshot {
@@ -4679,7 +4205,7 @@ export interface LoopSnapshot {
   since: number | null;
   /** Quando desliga sozinho (null = não desliga). */
   endsAt: number | null;
-  mode: LoopConfig["mode"];
+  mode: LoopConfig['mode'];
   /** A partir de quando avisar (chat e OBS). No Temporizador é 1 min antes; no Loop, na hora em que agenda. */
   warnAt: number | null;
   teaser: boolean;
@@ -4763,13 +4289,7 @@ function distToPath(x: number, y: number) {
   for (const s of pathInfo().segs) {
     const dx = s.bx - s.ax;
     const dy = s.by - s.ay;
-    const t = Math.max(
-      0,
-      Math.min(
-        1,
-        ((x - s.ax) * dx + (y - s.ay) * dy) / (dx * dx + dy * dy || 1),
-      ),
-    );
+    const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (y - s.ay) * dy) / (dx * dx + dy * dy || 1)));
     best = Math.min(best, Math.hypot(x - (s.ax + dx * t), y - (s.ay + dy * t)));
   }
   return best;
@@ -4791,8 +4311,7 @@ export function defenseSlots(): { x: number; y: number }[] {
       for (const side of [-1, 1]) {
         const x = Math.round(pt.x + Math.cos(pt.a + Math.PI / 2) * off * side);
         const y = Math.round(pt.y + Math.sin(pt.a + Math.PI / 2) * off * side);
-        if (x < 30 || x > DEFENSE_W - 30 || y < 70 || y > DEFENSE_H - 70)
-          continue;
+        if (x < 30 || x > DEFENSE_W - 30 || y < 70 || y > DEFENSE_H - 70) continue;
         if (Math.hypot(x - DEFENSE_BASE.x, y - DEFENSE_BASE.y) < 70) continue;
         if (distToPath(x, y) < 34) continue;
         if (raw.some((r) => Math.hypot(r.x - x, r.y - y) < 32)) continue;
@@ -4801,12 +4320,8 @@ export function defenseSlots(): { x: number; y: number }[] {
     }
   }
   // primeiro os lugares colados no caminho, espalhados; depois a segunda fileira
-  const near = raw
-    .filter((r) => distToPath(r.x, r.y) < 60)
-    .sort((a, b) => a.p - b.p);
-  const far = raw
-    .filter((r) => distToPath(r.x, r.y) >= 60)
-    .sort((a, b) => a.p - b.p);
+  const near = raw.filter((r) => distToPath(r.x, r.y) < 60).sort((a, b) => a.p - b.p);
+  const far = raw.filter((r) => distToPath(r.x, r.y) >= 60).sort((a, b) => a.p - b.p);
   const spread = (list: typeof raw) => {
     const out: typeof raw = [];
     const n = list.length;
@@ -4822,8 +4337,8 @@ function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;
 }
 
-export type DefenseClass = "arqueiro" | "mago" | "canhao";
-export const DEFENSE_CLASS_IDS: DefenseClass[] = ["arqueiro", "mago", "canhao"];
+export type DefenseClass = 'arqueiro' | 'mago' | 'canhao';
+export const DEFENSE_CLASS_IDS: DefenseClass[] = ['arqueiro', 'mago', 'canhao'];
 export const DEFENSE_CLASSES: Record<
   DefenseClass,
   {
@@ -4839,41 +4354,41 @@ export const DEFENSE_CLASSES: Record<
   }
 > = {
   arqueiro: {
-    name: "Arqueiro",
-    emoji: "🏹",
-    color: "#3ddc6b",
+    name: 'Arqueiro',
+    emoji: '🏹',
+    color: '#3ddc6b',
     range: 175,
     dmg: 11,
     everyMs: 700,
     splash: 0,
     slow: 0,
-    desc: "Atira rápido e de longe. Bom contra lobos.",
+    desc: 'Atira rápido e de longe. Bom contra lobos.',
   },
   mago: {
-    name: "Mago",
-    emoji: "🔮",
-    color: "#b46bff",
+    name: 'Mago',
+    emoji: '🔮',
+    color: '#b46bff',
     range: 150,
     dmg: 10,
     everyMs: 1000,
     splash: 0,
     slow: 0.4,
-    desc: "Magia atravessa armadura e deixa lento. Bom contra ogros.",
+    desc: 'Magia atravessa armadura e deixa lento. Bom contra ogros.',
   },
   canhao: {
-    name: "Canhão",
-    emoji: "💣",
-    color: "#ff8a3d",
+    name: 'Canhão',
+    emoji: '💣',
+    color: '#ff8a3d',
     range: 125,
     dmg: 20,
     everyMs: 1700,
     splash: 48,
     slow: 0,
-    desc: "Explosão que pega o grupo todo. Bom contra goblins.",
+    desc: 'Explosão que pega o grupo todo. Bom contra goblins.',
   },
 };
 
-export type DefenseMonsterKind = "goblin" | "lobo" | "ogro" | "rei";
+export type DefenseMonsterKind = 'goblin' | 'lobo' | 'ogro' | 'rei';
 export const DEFENSE_MONSTERS: Record<
   DefenseMonsterKind,
   {
@@ -4885,39 +4400,32 @@ export const DEFENSE_MONSTERS: Record<
     armor: number;
   }
 > = {
-  goblin: { name: "Goblin", hp: 42, speed: 40, dmg: 6, size: 11, armor: 0 },
-  lobo: { name: "Lobo", hp: 24, speed: 78, dmg: 4, size: 10, armor: 0 },
-  ogro: { name: "Ogro", hp: 150, speed: 25, dmg: 15, size: 16, armor: 0.45 },
-  rei: { name: "Rei Ogro", hp: 1100, speed: 17, dmg: 45, size: 26, armor: 0.3 },
+  goblin: { name: 'Goblin', hp: 42, speed: 40, dmg: 6, size: 11, armor: 0 },
+  lobo: { name: 'Lobo', hp: 24, speed: 78, dmg: 4, size: 10, armor: 0 },
+  ogro: { name: 'Ogro', hp: 150, speed: 25, dmg: 15, size: 16, armor: 0.45 },
+  rei: { name: 'Rei Ogro', hp: 1100, speed: 17, dmg: 45, size: 26, armor: 0.3 },
 };
 
-export type DefenseUpgrade = "muralha" | "gelo" | "fogo";
-export const DEFENSE_UPGRADE_IDS: DefenseUpgrade[] = [
-  "muralha",
-  "gelo",
-  "fogo",
-];
-export const DEFENSE_UPGRADES: Record<
-  DefenseUpgrade,
-  { name: string; emoji: string; desc: string; color: string }
-> = {
+export type DefenseUpgrade = 'muralha' | 'gelo' | 'fogo';
+export const DEFENSE_UPGRADE_IDS: DefenseUpgrade[] = ['muralha', 'gelo', 'fogo'];
+export const DEFENSE_UPGRADES: Record<DefenseUpgrade, { name: string; emoji: string; desc: string; color: string }> = {
   muralha: {
-    name: "Muralha",
-    emoji: "🧱",
-    desc: "Conserta a base e aumenta a vida dela",
-    color: "#c9a56a",
+    name: 'Muralha',
+    emoji: '🧱',
+    desc: 'Conserta a base e aumenta a vida dela',
+    color: '#c9a56a',
   },
   gelo: {
-    name: "Gelo",
-    emoji: "❄️",
-    desc: "Monstros andam mais devagar",
-    color: "#7fd6ff",
+    name: 'Gelo',
+    emoji: '❄️',
+    desc: 'Monstros andam mais devagar',
+    color: '#7fd6ff',
   },
   fogo: {
-    name: "Fogo",
-    emoji: "🔥",
-    desc: "Torres causam mais dano e queimam",
-    color: "#ff6a2d",
+    name: 'Fogo',
+    emoji: '🔥',
+    desc: 'Torres causam mais dano e queimam',
+    color: '#ff6a2d',
   },
 };
 
@@ -4931,14 +4439,12 @@ export interface DefenseConfig {
   maxPlayers: number;
   /** Completa com torres CPU até 6. */
   fillBots: boolean;
-  difficulty: "facil" | "normal" | "dificil";
+  difficulty: 'facil' | 'normal' | 'dificil';
   /** Tela cheia mesmo com o overlay sobreposto. Desligado = janela. */
   fullscreen: boolean;
 }
 
-export function normalizeDefenseConfig(
-  c: Partial<DefenseConfig> | undefined,
-): DefenseConfig {
+export function normalizeDefenseConfig(c: Partial<DefenseConfig> | undefined): DefenseConfig {
   const num = (v: unknown, def: number, min: number, max: number) => {
     const n = Math.round(Number(v));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
@@ -4949,16 +4455,12 @@ export function normalizeDefenseConfig(
     voteSec: num(c?.voteSec, 15, 8, 40),
     maxPlayers: num(c?.maxPlayers, 60, 4, 200),
     fillBots: c?.fillBots !== false,
-    difficulty:
-      c?.difficulty === "facil" || c?.difficulty === "dificil"
-        ? c.difficulty
-        : "normal",
+    difficulty: c?.difficulty === 'facil' || c?.difficulty === 'dificil' ? c.difficulty : 'normal',
     fullscreen: c?.fullscreen !== false,
   };
 }
 
-export type DefenseStatus =
-  "idle" | "lobby" | "wave" | "vote" | "finished" | "stopped";
+export type DefenseStatus = 'idle' | 'lobby' | 'wave' | 'vote' | 'finished' | 'stopped';
 
 export interface DefenseRosterEntry {
   id: number;
@@ -4970,35 +4472,27 @@ export interface DefenseRosterEntry {
 /** [id da torre, lugar, classe (0 arqueiro, 1 mago, 2 canhão), nível, tiro forte (0 recarregando, 1 pronto, 2 carregado)] */
 export type DefenseTowerTuple = [number, number, number, number, number];
 /** [id, tipo (0 goblin, 1 lobo, 2 ogro, 3 rei), progresso, progresso/s, vida 0..1, lento (0/1), queimando (0/1)] */
-export type DefenseMonsterTuple = [
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-];
+export type DefenseMonsterTuple = [number, number, number, number, number, number, number];
 
 export type DefenseFx =
-  | { id: number; kind: "shot"; t: number; m: number; power: boolean }
-  | { id: number; kind: "boom"; x: number; y: number; r: number }
-  | { id: number; kind: "kill"; x: number; y: number; m: number; by: number }
-  | { id: number; kind: "leak"; dmg: number }
+  | { id: number; kind: 'shot'; t: number; m: number; power: boolean }
+  | { id: number; kind: 'boom'; x: number; y: number; r: number }
+  | { id: number; kind: 'kill'; x: number; y: number; m: number; by: number }
+  | { id: number; kind: 'leak'; dmg: number }
   | {
       id: number;
-      kind: "meteor";
+      kind: 'meteor';
       x: number;
       y: number;
       r: number;
       name: string;
     }
-  | { id: number; kind: "hero"; name: string }
-  | { id: number; kind: "heroShot"; m: number }
-  | { id: number; kind: "allies"; name: string; n: number }
-  | { id: number; kind: "level"; t: number; level: number; name: string }
-  | { id: number; kind: "upgrade"; u: DefenseUpgrade }
-  | { id: number; kind: "join"; t: number };
+  | { id: number; kind: 'hero'; name: string }
+  | { id: number; kind: 'heroShot'; m: number }
+  | { id: number; kind: 'allies'; name: string; n: number }
+  | { id: number; kind: 'level'; t: number; level: number; name: string }
+  | { id: number; kind: 'upgrade'; u: DefenseUpgrade }
+  | { id: number; kind: 'join'; t: number };
 
 export interface DefenseMvp {
   name: string;
@@ -5030,7 +4524,7 @@ export interface DefenseSnapshot {
   pending: number;
   kills: number;
   humans: number;
-  result: "won" | "lost" | null;
+  result: 'won' | 'lost' | null;
   mvp: DefenseMvp[];
   fx: DefenseFx[];
   fullscreen: boolean;
@@ -5050,9 +4544,7 @@ export interface TermoConfig {
   hints: boolean;
 }
 
-export function normalizeTermoConfig(
-  c: Partial<TermoConfig> | undefined,
-): TermoConfig {
+export function normalizeTermoConfig(c: Partial<TermoConfig> | undefined): TermoConfig {
   const num = (v: unknown, def: number, min: number, max: number) => {
     const n = Math.round(Number(v));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
@@ -5066,7 +4558,7 @@ export function normalizeTermoConfig(
 }
 
 /** Cor de cada letra: g = lugar certo, y = tem na palavra em outro lugar, b = não tem. */
-export type TermoMark = "g" | "y" | "b";
+export type TermoMark = 'g' | 'y' | 'b';
 
 export interface TermoGuess {
   id: number;
@@ -5084,22 +4576,21 @@ export interface TermoScoreRow {
   wins: number;
 }
 
-export type TermoStatus =
-  "idle" | "playing" | "between" | "finished" | "stopped";
+export type TermoStatus = 'idle' | 'playing' | 'between' | 'finished' | 'stopped';
 
 export type TermoFx =
-  | { id: number; kind: "invalid"; word: string; name: string }
-  | { id: number; kind: "hint"; pos: number; letter: string; by: string | null }
+  | { id: number; kind: 'invalid'; word: string; name: string }
+  | { id: number; kind: 'hint'; pos: number; letter: string; by: string | null }
   | {
       id: number;
-      kind: "win";
+      kind: 'win';
       name: string;
       color: string;
       word: string;
       points: number;
     }
-  | { id: number; kind: "time"; seconds: number; by: string }
-  | { id: number; kind: "timeout"; word: string };
+  | { id: number; kind: 'time'; seconds: number; by: string }
+  | { id: number; kind: 'timeout'; word: string };
 
 export interface TermoSnapshot {
   status: TermoStatus;
@@ -5149,7 +4640,7 @@ export interface ChallengeSuggestion {
 
 export interface ChallengeHistoryItem {
   text: string;
-  result: "done" | "failed" | "timeout" | "skipped";
+  result: 'done' | 'failed' | 'timeout' | 'skipped';
   votes: number;
   at: number;
 }
@@ -5162,7 +4653,7 @@ export interface ChallengeConfig {
   /** Tempo de votação. */
   voteSec: number;
   /** Quem pode sugerir desafio com !sugerir (sempre passa pela sua aprovação). */
-  suggestions: "off" | "subs" | "all";
+  suggestions: 'off' | 'subs' | 'all';
   /** Sugestões esperando aprovação. */
   pending: ChallengeSuggestion[];
   /** Últimos desafios. */
@@ -5179,54 +4670,52 @@ export const CHALLENGE_LIMITS = {
 /** Lista inicial (função: o DEFAULT_SETTINGS lá em cima usa antes desta linha). */
 export function defaultChallenges(): ChallengeItem[] {
   return [
-    { id: "d1", text: "Jogar só de pistola", minutes: 10, enabled: true },
+    { id: 'd1', text: 'Jogar só de pistola', minutes: 10, enabled: true },
     {
-      id: "d2",
-      text: "Falar com sotaque de outro estado",
+      id: 'd2',
+      text: 'Falar com sotaque de outro estado',
       minutes: 5,
       enabled: true,
     },
-    { id: "d3", text: "Sem pular por 5 minutos", minutes: 5, enabled: true },
+    { id: 'd3', text: 'Sem pular por 5 minutos', minutes: 5, enabled: true },
     {
-      id: "d4",
-      text: "Ler o chat em voz de narrador de futebol",
+      id: 'd4',
+      text: 'Ler o chat em voz de narrador de futebol',
       minutes: 3,
       enabled: true,
     },
     {
-      id: "d5",
-      text: "Jogar com a sensibilidade no máximo",
+      id: 'd5',
+      text: 'Jogar com a sensibilidade no máximo',
       minutes: 5,
       enabled: true,
     },
-    { id: "d6", text: "Fazer 10 polichinelos", minutes: 0, enabled: true },
-    { id: "d7", text: "Só pode andar agachado", minutes: 3, enabled: true },
+    { id: 'd6', text: 'Fazer 10 polichinelos', minutes: 0, enabled: true },
+    { id: 'd7', text: 'Só pode andar agachado', minutes: 3, enabled: true },
     {
-      id: "d8",
-      text: "Cantar o próximo refrão que tocar",
+      id: 'd8',
+      text: 'Cantar o próximo refrão que tocar',
       minutes: 0,
       enabled: true,
     },
-    { id: "d9", text: "Jogar sem som", minutes: 5, enabled: true },
+    { id: 'd9', text: 'Jogar sem som', minutes: 5, enabled: true },
     {
-      id: "d10",
-      text: "Elogiar cada pessoa que falar no chat",
+      id: 'd10',
+      text: 'Elogiar cada pessoa que falar no chat',
       minutes: 3,
       enabled: true,
     },
   ];
 }
 
-export function normalizeChallengeConfig(
-  c: Partial<ChallengeConfig> | undefined,
-): ChallengeConfig {
+export function normalizeChallengeConfig(c: Partial<ChallengeConfig> | undefined): ChallengeConfig {
   const num = (v: unknown, def: number, min: number, max: number) => {
     const n = Math.round(Number(v));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
   };
   const clean = (t: unknown) =>
-    String(t ?? "")
-      .replace(/\s+/g, " ")
+    String(t ?? '')
+      .replace(/\s+/g, ' ')
       .trim()
       .slice(0, CHALLENGE_LIMITS.text);
   const list = Array.isArray(c?.list)
@@ -5245,28 +4734,23 @@ export function normalizeChallengeConfig(
     list,
     options: num(c?.options, 3, 2, 5),
     voteSec: num(c?.voteSec, 45, 15, 180),
-    suggestions:
-      c?.suggestions === "off" || c?.suggestions === "all"
-        ? c.suggestions
-        : "subs",
+    suggestions: c?.suggestions === 'off' || c?.suggestions === 'all' ? c.suggestions : 'subs',
     pending: Array.isArray(c?.pending)
       ? c!.pending
           .map((p) => ({
             id: String(p.id).slice(0, 24),
             text: clean(p.text),
-            name: String(p.name ?? "").slice(0, 30),
+            name: String(p.name ?? '').slice(0, 30),
             at: Number(p.at) || 0,
           }))
           .filter((p) => p.text)
           .slice(0, CHALLENGE_LIMITS.pending)
       : [],
-    history: Array.isArray(c?.history)
-      ? c!.history.slice(0, CHALLENGE_LIMITS.history)
-      : [],
+    history: Array.isArray(c?.history) ? c!.history.slice(0, CHALLENGE_LIMITS.history) : [],
   };
 }
 
-export type ChallengeStatus = "idle" | "vote" | "active" | "done";
+export type ChallengeStatus = 'idle' | 'vote' | 'active' | 'done';
 
 export interface ChallengeSnapshot {
   status: ChallengeStatus;
@@ -5279,6 +4763,77 @@ export interface ChallengeSnapshot {
   startedAt: number | null;
   /** fim do tempo (null = sem tempo) */
   endsAt: number | null;
-  result: ChallengeHistoryItem["result"] | null;
+  result: ChallengeHistoryItem['result'] | null;
   serverNow: number;
+}
+
+// ─── Auditoria (painel de admin) ────────────────────────────
+
+/** O que aconteceu no canal: minigame, sessões (pescaria, OBS, live, painel) e entradas no painel. */
+export type AuditKind = 'game' | 'giveaway' | 'fishing' | 'expedition' | 'obs' | 'live' | 'panel' | 'login';
+/** Quem abriu o minigame. */
+export type AuditSource = 'painel' | 'loop' | 'auto' | 'chat';
+
+export interface AuditEvent {
+  kind: AuditKind;
+  /** início (ms) */
+  at: number;
+  /** fim (ms) — sessões e minigames */
+  end?: number;
+  game?: LoopGameId;
+  source?: AuditSource;
+  /** aconteceu com o chat simulado (aba Testar) ligado */
+  test?: boolean;
+  /** pessoas diferentes (que jogaram, pescaram ou escreveram) */
+  people?: number;
+  /** comandos / mensagens / pescas */
+  count?: number;
+  /** resumo curto: resultado, prêmio, plataforma… */
+  detail?: string;
+  /** veio do histórico antigo (antes da auditoria existir) */
+  imported?: boolean;
+}
+
+export interface AuditSave {
+  v: 1;
+  events: AuditEvent[];
+  /** sessões abertas (sobrevivem a um deploy rápido) */
+  open: Record<string, AuditEvent & { ids?: string[] }>;
+  /** última vez que a sala estava viva */
+  seen: number;
+}
+
+export const AUDIT_KEEP_DAYS = 120;
+export const AUDIT_MAX_EVENTS = 3000;
+
+export const AUDIT_KIND_INFO: Record<AuditKind, { name: string; emoji: string; color: string }> = {
+  game: { name: 'Minigame', emoji: '🎮', color: '#ff3b47' },
+  giveaway: { name: 'Sorteio', emoji: '🎁', color: '#f5b700' },
+  fishing: { name: 'Pescaria', emoji: '🎣', color: '#00b4d8' },
+  expedition: { name: 'Expedição', emoji: '🗺️', color: '#7cb518' },
+  obs: { name: 'OBS aberto', emoji: '🖥️', color: '#8d99ae' },
+  live: { name: 'Live', emoji: '🔴', color: '#e63946' },
+  panel: { name: 'Painel aberto', emoji: '🧭', color: '#9b5de5' },
+  login: { name: 'Entrou no painel', emoji: '🔑', color: '#b388ff' },
+};
+
+export const AUDIT_SOURCE_LABEL: Record<AuditSource, string> = { painel: 'Painel', loop: 'Modo Loop', auto: 'Automático', chat: 'Chat / apoio' };
+
+/** "Boss coletivo", "Pescaria"… */
+export function auditTitle(e: AuditEvent): string {
+  if (e.kind === 'game' && e.game) return LOOP_GAME_INFO[e.game]?.name ?? e.game;
+  return AUDIT_KIND_INFO[e.kind].name;
+}
+
+export function auditEmoji(e: AuditEvent): string {
+  if (e.kind === 'game' && e.game) return LOOP_GAME_INFO[e.game]?.emoji ?? '🎮';
+  return AUDIT_KIND_INFO[e.kind].emoji;
+}
+
+export interface AdminAudit {
+  channel: { id: string; displayName: string; login: string; connectedAt: number; platforms: Platform[] };
+  /** mais recentes primeiro; inclui as sessões abertas agora (sem `end`) */
+  events: AuditEvent[];
+  now: number;
+  keepDays: number;
 }

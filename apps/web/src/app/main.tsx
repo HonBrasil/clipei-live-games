@@ -17,6 +17,7 @@ import { TestPage } from './pages/TestPage.tsx';
 import { PlanPage } from './pages/PlanPage.tsx';
 import { Account } from './pages/Account.tsx';
 import { Admin } from './pages/Admin.tsx';
+import { AdminAudit } from './pages/AdminAudit.tsx';
 import { RacePage } from './pages/RacePage.tsx';
 import { DuelPage } from './pages/DuelPage.tsx';
 import { RoyalePage } from './pages/RoyalePage.tsx';
@@ -93,6 +94,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="plano" element={<PlanPage />} />
           <Route path="conta" element={<Account />} />
           <Route path="admin" element={<Admin />} />
+          <Route path="admin/canal/:id" element={<AdminAudit />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

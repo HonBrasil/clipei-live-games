@@ -1,29 +1,10 @@
-import {
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-  renameSync,
-  existsSync,
-} from "node:fs";
-import { resolve } from "node:path";
-import { randomBytes } from "node:crypto";
-import {
-  newTrial,
-  type ClipRecord,
-  type FightRecord,
-  type FishReward,
-  type RoomSettings,
-  type Subscription,
-} from "@clipei/shared";
-import type {
-  AvatarSave,
-  ExpeditionSave,
-  FishingSave,
-  TermoSave,
-  WalletSave,
-} from "@clipei/games";
-import { config } from "./config.ts";
-import { SupabaseKv } from "./kv.ts";
+import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { newTrial, type AuditSave, type ClipRecord, type FightRecord, type FishReward, type RoomSettings, type Subscription } from '@clipei/shared';
+import type { AvatarSave, ExpeditionSave, FishingSave, TermoSave, WalletSave } from '@clipei/games';
+import { config } from './config.ts';
+import { SupabaseKv } from './kv.ts';
 
 /**
  * Armazenamento simples em JSON para o MVP.
@@ -117,19 +98,16 @@ interface StoreShape {
   expedition?: Record<string, ExpeditionSave>;
 }
 
-const FILE = resolve(config.dataDir, "store.json");
+const FILE = resolve(config.dataDir, 'store.json');
 /** Em produção os dados ficam no Supabase; sem as variáveis, num JSON local (desenvolvimento). */
-const remote =
-  config.supabase.url && config.supabase.secret
-    ? new SupabaseKv(config.supabase.url, config.supabase.secret)
-    : null;
+const remote = config.supabase.url && config.supabase.secret ? new SupabaseKv(config.supabase.url, config.supabase.secret) : null;
 let data: StoreShape = remote ? { channels: {}, bot: null } : load();
 
 function load(): StoreShape {
   try {
-    if (existsSync(FILE)) return JSON.parse(readFileSync(FILE, "utf8"));
+    if (existsSync(FILE)) return JSON.parse(readFileSync(FILE, 'utf8'));
   } catch (err) {
-    console.error("[store] arquivo corrompido, começando do zero", err);
+    console.error('[store] arquivo corrompido, começando do zero', err);
   }
   return { channels: {}, bot: null };
 }
@@ -141,28 +119,20 @@ export async function initStore() {
   const next: StoreShape = { channels: {}, bot: null };
   for (const r of rows) {
     // jogos em andamento: lidos e apagados por conta própria (liveStore), fora da sincronização geral
-    if (r.key.startsWith(LIVE_PREFIX)) continue;
-    if (r.key === "bot") next.bot = r.value as StoredBot;
-    else if (r.key === "ytbot") next.ytBot = r.value as StoredYoutubeBot;
-    else if (r.key === "kickbot") next.kickBot = r.value as StoredKickBot;
-    else if (r.key.startsWith("fish:"))
-      (next.fishing ??= {})[r.key.slice(5)] = r.value as FishingSave;
-    else if (r.key.startsWith("termo:"))
-      (next.termo ??= {})[r.key.slice(6)] = r.value as TermoSave;
-    else if (r.key.startsWith("avatars:"))
-      (next.avatars ??= {})[r.key.slice(8)] = r.value as AvatarSave;
-    else if (r.key.startsWith("wallet:"))
-      (next.wallets ??= {})[r.key.slice(7)] = r.value as WalletSave;
-    else if (r.key.startsWith("expedition:"))
-      (next.expedition ??= {})[r.key.slice(11)] = r.value as ExpeditionSave;
-    else if (r.key.startsWith("channel:"))
-      next.channels[r.key.slice(8)] = r.value as StoredChannel;
+    if (r.key.startsWith(LIVE_PREFIX) || r.key.startsWith(AUDIT_PREFIX)) continue;
+    if (r.key === 'bot') next.bot = r.value as StoredBot;
+    else if (r.key === 'ytbot') next.ytBot = r.value as StoredYoutubeBot;
+    else if (r.key === 'kickbot') next.kickBot = r.value as StoredKickBot;
+    else if (r.key.startsWith('fish:')) (next.fishing ??= {})[r.key.slice(5)] = r.value as FishingSave;
+    else if (r.key.startsWith('termo:')) (next.termo ??= {})[r.key.slice(6)] = r.value as TermoSave;
+    else if (r.key.startsWith('avatars:')) (next.avatars ??= {})[r.key.slice(8)] = r.value as AvatarSave;
+    else if (r.key.startsWith('wallet:')) (next.wallets ??= {})[r.key.slice(7)] = r.value as WalletSave;
+    else if (r.key.startsWith('expedition:')) (next.expedition ??= {})[r.key.slice(11)] = r.value as ExpeditionSave;
+    else if (r.key.startsWith('channel:')) next.channels[r.key.slice(8)] = r.value as StoredChannel;
     persisted.set(r.key, JSON.stringify(r.value));
   }
   data = next;
-  console.log(
-    `[store] Supabase: ${Object.keys(next.channels).length} canais carregados`,
-  );
+  console.log(`[store] Supabase: ${Object.keys(next.channels).length} canais carregados`);
 }
 
 // ─── Gravação ────────────────────────────────────────────────
@@ -190,24 +160,16 @@ function save() {
 async function flush() {
   if (!remote) return;
   const current = new Map<string, string>();
-  for (const [id, ch] of Object.entries(data.channels))
-    current.set(`channel:${id}`, JSON.stringify(ch));
-  if (data.bot) current.set("bot", JSON.stringify(data.bot));
-  if (data.ytBot) current.set("ytbot", JSON.stringify(data.ytBot));
-  if (data.kickBot) current.set("kickbot", JSON.stringify(data.kickBot));
-  for (const [id, f] of Object.entries(data.fishing ?? {}))
-    if (data.channels[id]) current.set(`fish:${id}`, JSON.stringify(f));
-  for (const [id, t] of Object.entries(data.termo ?? {}))
-    if (data.channels[id]) current.set(`termo:${id}`, JSON.stringify(t));
-  for (const [id, t] of Object.entries(data.avatars ?? {}))
-    if (data.channels[id]) current.set(`avatars:${id}`, JSON.stringify(t));
-  for (const [id, t] of Object.entries(data.wallets ?? {}))
-    if (data.channels[id]) current.set(`wallet:${id}`, JSON.stringify(t));
-  for (const [id, t] of Object.entries(data.expedition ?? {}))
-    if (data.channels[id]) current.set(`expedition:${id}`, JSON.stringify(t));
-  const changed = [...current]
-    .filter(([k, json]) => persisted.get(k) !== json)
-    .map(([key, json]) => ({ key, json }));
+  for (const [id, ch] of Object.entries(data.channels)) current.set(`channel:${id}`, JSON.stringify(ch));
+  if (data.bot) current.set('bot', JSON.stringify(data.bot));
+  if (data.ytBot) current.set('ytbot', JSON.stringify(data.ytBot));
+  if (data.kickBot) current.set('kickbot', JSON.stringify(data.kickBot));
+  for (const [id, f] of Object.entries(data.fishing ?? {})) if (data.channels[id]) current.set(`fish:${id}`, JSON.stringify(f));
+  for (const [id, t] of Object.entries(data.termo ?? {})) if (data.channels[id]) current.set(`termo:${id}`, JSON.stringify(t));
+  for (const [id, t] of Object.entries(data.avatars ?? {})) if (data.channels[id]) current.set(`avatars:${id}`, JSON.stringify(t));
+  for (const [id, t] of Object.entries(data.wallets ?? {})) if (data.channels[id]) current.set(`wallet:${id}`, JSON.stringify(t));
+  for (const [id, t] of Object.entries(data.expedition ?? {})) if (data.channels[id]) current.set(`expedition:${id}`, JSON.stringify(t));
+  const changed = [...current].filter(([k, json]) => persisted.get(k) !== json).map(([key, json]) => ({ key, json }));
   const removed = [...persisted.keys()].filter((k) => !current.has(k));
   if (!changed.length && !removed.length) return;
   try {
@@ -216,10 +178,7 @@ async function flush() {
     for (const { key, json } of changed) persisted.set(key, json);
     for (const k of removed) persisted.delete(k);
   } catch (err) {
-    console.error(
-      "[store] falha ao gravar no Supabase, tentando de novo em 5 s",
-      err,
-    );
+    console.error('[store] falha ao gravar no Supabase, tentando de novo em 5 s', err);
     setTimeout(save, 5000);
   }
 }
@@ -236,28 +195,11 @@ export async function flushStore() {
 
 export const store = {
   getChannel: (id: string) => data.channels[id] ?? null,
-  getChannelByKickId: (kickUserId: string) =>
-    Object.values(data.channels).find((c) => c.kick?.userId === kickUserId) ??
-    null,
-  getChannelByYoutubeId: (ytChannelId: string) =>
-    Object.values(data.channels).find(
-      (c) => c.youtube?.channelId === ytChannelId,
-    ) ?? null,
-  getChannelByOverlayKey: (key: string) =>
-    Object.values(data.channels).find((c) => c.overlayKey === key) ?? null,
+  getChannelByKickId: (kickUserId: string) => Object.values(data.channels).find((c) => c.kick?.userId === kickUserId) ?? null,
+  getChannelByYoutubeId: (ytChannelId: string) => Object.values(data.channels).find((c) => c.youtube?.channelId === ytChannelId) ?? null,
+  getChannelByOverlayKey: (key: string) => Object.values(data.channels).find((c) => c.overlayKey === key) ?? null,
   listChannels: () => Object.values(data.channels),
-  upsertChannel(
-    input: Omit<
-      StoredChannel,
-      | "overlayKey"
-      | "connectedAt"
-      | "settings"
-      | "rewardId"
-      | "clips"
-      | "kick"
-      | "youtube"
-    >,
-  ) {
+  upsertChannel(input: Omit<StoredChannel, 'overlayKey' | 'connectedAt' | 'settings' | 'rewardId' | 'clips' | 'kick' | 'youtube'>) {
     const existing = data.channels[input.id];
     data.channels[input.id] = {
       ...input,
@@ -310,10 +252,7 @@ export const store = {
     save();
     return sub;
   },
-  foundersUsed: () =>
-    Object.values(data.channels).filter(
-      (c) => c.subscription?.founderNumber != null,
-    ).length,
+  foundersUsed: () => Object.values(data.channels).filter((c) => c.subscription?.founderNumber != null).length,
   updateChannelSettings(id: string, settings: RoomSettings) {
     const ch = data.channels[id];
     if (!ch) return;
@@ -324,9 +263,7 @@ export const store = {
     const ch = data.channels[id];
     if (!ch) return;
     // um canal do YouTube só pode estar ligado a uma conta Clipei
-    for (const other of Object.values(data.channels))
-      if (other !== ch && yt && other.youtube?.channelId === yt.channelId)
-        delete other.youtube;
+    for (const other of Object.values(data.channels)) if (other !== ch && yt && other.youtube?.channelId === yt.channelId) delete other.youtube;
     ch.youtube = yt;
     save();
   },
@@ -342,7 +279,7 @@ export const store = {
     const existing = data.channels[id];
     data.channels[id] = {
       id,
-      login: (yt.handle ?? yt.name).replace(/^@/, "").toLowerCase(),
+      login: (yt.handle ?? yt.name).replace(/^@/, '').toLowerCase(),
       displayName: yt.name,
       avatar: yt.avatar,
       overlayKey: existing?.overlayKey ?? newOverlayKey(),
@@ -379,9 +316,7 @@ export const store = {
     const ch = data.channels[id];
     if (!ch) return;
     // um canal da Kick só pode estar ligado a uma conta Clipei
-    for (const other of Object.values(data.channels))
-      if (other !== ch && other.kick?.userId === kick?.userId)
-        delete other.kick;
+    for (const other of Object.values(data.channels)) if (other !== ch && other.kick?.userId === kick?.userId) delete other.kick;
     ch.kick = kick;
     save();
   },
@@ -441,12 +376,7 @@ export const store = {
     save();
     return data.channels[id];
   },
-  updateChannel(
-    id: string,
-    patch: Partial<
-      Pick<StoredChannel, "rewardId" | "clips" | "history" | "fishRewards">
-    >,
-  ) {
+  updateChannel(id: string, patch: Partial<Pick<StoredChannel, 'rewardId' | 'clips' | 'history' | 'fishRewards'>>) {
     const ch = data.channels[id];
     if (!ch) return;
     Object.assign(ch, patch);
@@ -483,11 +413,7 @@ export const store = {
   getChannelByLogin: (login: string) => {
     const l = login.toLowerCase();
     const all = Object.values(data.channels);
-    return (
-      all.find((c) => c.login.toLowerCase() === l) ??
-      all.find((c) => c.kick?.slug.toLowerCase() === l) ??
-      null
-    );
+    return all.find((c) => c.login.toLowerCase() === l) ?? all.find((c) => c.kick?.slug.toLowerCase() === l) ?? null;
   },
   getExpedition: (id: string) => data.expedition?.[id] ?? null,
   saveExpedition(id: string, e: ExpeditionSave) {
@@ -517,15 +443,15 @@ export const store = {
 };
 
 function newOverlayKey() {
-  return randomBytes(12).toString("base64url");
+  return randomBytes(12).toString('base64url');
 }
 
 // ─── Jogos em andamento (troca de servidor no deploy) ────────
 // Cada canal com jogo/sorteio rolando tem uma linha "live:<id>". A instância que
 // está saindo grava a versão final; a que está entrando lê e continua de onde parou.
 
-const LIVE_PREFIX = "live:";
-const LIVE_FILE = resolve(config.dataDir, "live.json");
+const LIVE_PREFIX = 'live:';
+const LIVE_FILE = resolve(config.dataDir, 'live.json');
 
 export interface LiveSave {
   /** quando foi gravado (ms) */
@@ -539,8 +465,7 @@ export interface LiveSave {
 
 function readLiveFile(): Record<string, LiveSave> {
   try {
-    if (existsSync(LIVE_FILE))
-      return JSON.parse(readFileSync(LIVE_FILE, "utf8"));
+    if (existsSync(LIVE_FILE)) return JSON.parse(readFileSync(LIVE_FILE, 'utf8'));
   } catch {
     /* arquivo ruim: ignora */
   }
@@ -558,9 +483,7 @@ export const liveStore = {
   async load(): Promise<Record<string, LiveSave>> {
     if (!remote) return readLiveFile();
     const rows = await remote.byPrefix(LIVE_PREFIX);
-    return Object.fromEntries(
-      rows.map((r) => [r.key.slice(LIVE_PREFIX.length), r.value as LiveSave]),
-    );
+    return Object.fromEntries(rows.map((r) => [r.key.slice(LIVE_PREFIX.length), r.value as LiveSave]));
   },
   async put(channelId: string, save: LiveSave) {
     if (!remote) {
@@ -568,9 +491,7 @@ export const liveStore = {
       all[channelId] = save;
       return writeLiveFile(all);
     }
-    await remote.upsert([
-      { key: LIVE_PREFIX + channelId, json: JSON.stringify(save) },
-    ]);
+    await remote.upsert([{ key: LIVE_PREFIX + channelId, json: JSON.stringify(save) }]);
   },
   async remove(channelId: string) {
     if (!remote) {
@@ -580,5 +501,55 @@ export const liveStore = {
       return writeLiveFile(all);
     }
     await remote.remove([LIVE_PREFIX + channelId]);
+  },
+};
+
+// ─── Auditoria por canal ("audit:<canal>") ───────────────────
+// Fica fora da sincronização geral (é grande e muda pouco): cada sala grava a sua,
+// no máximo a cada 30 s, e o servidor junta as pendentes num lote a cada 15 s.
+
+const AUDIT_PREFIX = 'audit:';
+const AUDIT_FILE = resolve(config.dataDir, 'audit.json');
+const auditData = new Map<string, AuditSave>();
+const auditDirty = new Set<string>();
+let auditTimer: ReturnType<typeof setTimeout> | null = null;
+
+function writeAuditFile() {
+  mkdirSync(config.dataDir, { recursive: true });
+  const tmp = `${AUDIT_FILE}.tmp`;
+  writeFileSync(tmp, JSON.stringify(Object.fromEntries(auditData)));
+  renameSync(tmp, AUDIT_FILE);
+}
+
+export const auditStore = {
+  async load() {
+    try {
+      if (!remote) {
+        if (existsSync(AUDIT_FILE)) for (const [k, v] of Object.entries(JSON.parse(readFileSync(AUDIT_FILE, 'utf8')) as Record<string, AuditSave>)) auditData.set(k, v);
+      } else for (const r of await remote.byPrefix(AUDIT_PREFIX)) auditData.set(r.key.slice(AUDIT_PREFIX.length), r.value as AuditSave);
+    } catch (err) {
+      console.error('[store] falha ao carregar a auditoria', err);
+    }
+  },
+  get: (channelId: string) => auditData.get(channelId) ?? null,
+  put(channelId: string, save: AuditSave) {
+    auditData.set(channelId, save);
+    auditDirty.add(channelId);
+    if (!auditTimer) auditTimer = setTimeout(() => void auditStore.flush(), 15_000);
+  },
+  async flush() {
+    if (auditTimer) clearTimeout(auditTimer);
+    auditTimer = null;
+    if (!auditDirty.size) return;
+    const ids = [...auditDirty];
+    auditDirty.clear();
+    try {
+      if (!remote) return writeAuditFile();
+      await remote.upsert(ids.map((id) => ({ key: AUDIT_PREFIX + id, json: JSON.stringify(auditData.get(id)) })));
+    } catch (err) {
+      console.error('[store] falha ao gravar a auditoria, tentando de novo', err);
+      for (const id of ids) auditDirty.add(id);
+      if (!auditTimer) auditTimer = setTimeout(() => void auditStore.flush(), 30_000);
+    }
   },
 };

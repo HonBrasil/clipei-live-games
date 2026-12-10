@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { brl, offerPrice, type AdminOverview, type BillingView } from '@clipei/shared';
 import { api, nf } from '../api.ts';
 import { Card, Status } from '../components/ui.tsx';
@@ -113,7 +113,9 @@ export function Admin() {
               {data?.bot.connected ? 'Trocar' : 'Conectar'}
             </a>
           </div>
-          {data?.bot.connected && data.bot.missingScopes.length > 0 && <p className="chat-error">Faltam permissões no bot: {data.bot.missingScopes.join(', ')}. Clique em Trocar e autorize de novo.</p>}
+          {data?.bot.connected && data.bot.missingScopes.length > 0 && (
+            <p className="chat-error">Faltam permissões no bot: {data.bot.missingScopes.join(', ')}. Clique em Trocar e autorize de novo.</p>
+          )}
           <p className="muted" style={{ marginTop: 12 }}>
             Na tela da Twitch, entre com a <b>conta do bot</b>, não a sua. Depois de trocar, o bot volta a entrar nos chats de todos os canais sozinho.
           </p>
@@ -142,7 +144,8 @@ export function Admin() {
                 )}
               </div>
               <p className="muted" style={{ marginTop: 8 }}>
-                Na Kick, saia da sua conta e entre com a <b>conta do bot</b> (ex.: ClipeiBot) antes de autorizar. O bot da Kick é uma conta comum: peça aos streamers para não banir e, se o chat for só para seguidores, seguir o canal.
+                Na Kick, saia da sua conta e entre com a <b>conta do bot</b> (ex.: ClipeiBot) antes de autorizar. O bot da Kick é uma conta comum: peça aos streamers para não banir e, se o chat for só
+                para seguidores, seguir o canal.
               </p>
             </>
           )}
@@ -169,7 +172,9 @@ export function Admin() {
               <div className="conn-logo yt">▶</div>
               <div className="conn-info">
                 <b>YouTube</b>
-                <span>{me?.youtube.botConnected ? `Bot: ${me.youtube.botName}` : data?.platforms.youtube ? 'Conecte o canal do bot' : 'Em breve: liga com YOUTUBE_ENABLED=true após a aprovação do Google'}</span>
+                <span>
+                  {me?.youtube.botConnected ? `Bot: ${me.youtube.botName}` : data?.platforms.youtube ? 'Conecte o canal do bot' : 'Em breve: liga com YOUTUBE_ENABLED=true após a aprovação do Google'}
+                </span>
               </div>
               {data?.platforms.youtube ? (
                 <a className="btn sm" href="/api/auth/youtube/login?as=bot">
@@ -188,10 +193,14 @@ export function Admin() {
                   </span>
                 </div>
                 <div className="yt-quota-bar">
-                  <i style={{ width: `${Math.min(100, (data.youtubeQuota.units / data.youtubeQuota.limit) * 100)}%` }} className={data.youtubeQuota.units / data.youtubeQuota.limit > 0.8 ? 'hot' : ''} />
+                  <i
+                    style={{ width: `${Math.min(100, (data.youtubeQuota.units / data.youtubeQuota.limit) * 100)}%` }}
+                    className={data.youtubeQuota.units / data.youtubeQuota.limit > 0.8 ? 'hot' : ''}
+                  />
                 </div>
                 <small className="muted">
-                  {data.youtubeQuota.sends}/{data.youtubeQuota.sendLimit} mensagens do bot (20 cada) · {data.youtubeQuota.streams} chats abertos (5 cada) · {data.youtubeQuota.checks} buscas de live (1 cada). Zera às 4h–5h de Brasília. Estimativa desde o último deploy.
+                  {data.youtubeQuota.sends}/{data.youtubeQuota.sendLimit} mensagens do bot (20 cada) · {data.youtubeQuota.streams} chats abertos (5 cada) · {data.youtubeQuota.checks} buscas de live (1
+                  cada). Zera às 4h–5h de Brasília. Estimativa desde o último deploy.
                 </small>
               </div>
             )}
@@ -201,7 +210,7 @@ export function Admin() {
       </div>
 
       <div style={{ marginTop: 20 }}>
-        <Card title="Canais conectados" subtitle="Atualiza a cada 10 segundos">
+        <Card title="Canais conectados" subtitle="Atualiza a cada 10 segundos · clique no canal para ver a auditoria (minigames, horários, lives)">
           {data?.channels.length ? (
             <div className="scroll">
               <table className="table">
@@ -212,8 +221,10 @@ export function Admin() {
                     <th>Plataformas</th>
                     <th>Chat</th>
                     <th>OBS</th>
-                    <th className="num">Lutas</th>
-                    <th>Última luta</th>
+                    <th className="num" title="Minigames nos últimos 7 dias">
+                      Jogos 7d
+                    </th>
+                    <th>Última atividade</th>
                     <th>Desde</th>
                     <th aria-label="Ações" />
                   </tr>
@@ -222,8 +233,10 @@ export function Admin() {
                   {data.channels.map((c) => (
                     <tr key={c.id}>
                       <td>
-                        <b>{c.displayName}</b>
-                        <small>{c.login}</small>
+                        <Link className="admin-chan" to={`/app/admin/canal/${encodeURIComponent(c.id)}`} title="Ver auditoria">
+                          <b>{c.displayName}</b>
+                          <small>{c.login} · ver auditoria →</small>
+                        </Link>
                       </td>
                       <td>
                         <PlanCell b={c.billing} />
@@ -235,8 +248,16 @@ export function Admin() {
                       <td>
                         <Status tone={c.overlays ? 'ok' : ''}>{c.overlays ? 'Aberto' : 'Fechado'}</Status>
                       </td>
-                      <td className="num">{nf.format(c.fights)}</td>
-                      <td>{c.lastFightAt ? new Date(c.lastFightAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}</td>
+                      <td className="num">{nf.format(c.games7d)}</td>
+                      <td>
+                        {c.lastActiveAt ? (
+                          <span title={new Date(c.lastActiveAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}>
+                            {Date.now() - c.lastActiveAt < 90_000 ? 'agora' : ago(c.lastActiveAt)}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                       <td>{new Date(c.connectedAt).toLocaleDateString('pt-BR')}</td>
                       <td>
                         <select
@@ -266,7 +287,10 @@ export function Admin() {
           )}
         </Card>
       </div>
-      <p className="muted foot-note">Pagamentos pela InfinitePay entram sozinhos (💳 na coluna do plano). Use as ações só para pagamentos feitos por fora: o período soma ao que já existe e os 10 primeiros pagantes viram Fundadores automaticamente. Devolveu um pagamento no app da InfinitePay? Marque aqui "Último pagamento devolvido" para descontar o período.</p>
+      <p className="muted foot-note">
+        Pagamentos pela InfinitePay entram sozinhos (💳 na coluna do plano). Use as ações só para pagamentos feitos por fora: o período soma ao que já existe e os 10 primeiros pagantes viram
+        Fundadores automaticamente. Devolveu um pagamento no app da InfinitePay? Marque aqui "Último pagamento devolvido" para descontar o período.
+      </p>
     </>
   );
 }
@@ -316,13 +340,12 @@ function KickDiag() {
         <>
           <div className={`kick-diag ${w && w.ok > 0 ? 'ok' : 'bad'}`}>
             <b>{w && w.lastAt ? `Último webhook da Kick: ${ago(w.lastAt)}` : `Nenhum webhook da Kick desde que o servidor ligou (${ago(d.serverStartedAt)})`}</b>
-            <span>
-              {w ? `${w.ok} recebidos${w.badSignature ? ` · ${w.badSignature} com assinatura inválida` : ''}` : ''}
-            </span>
+            <span>{w ? `${w.ok} recebidos${w.badSignature ? ` · ${w.badSignature} com assinatura inválida` : ''}` : ''}</span>
           </div>
           {!w?.lastAt && (
             <p className="muted foot-note">
-              Se alguém já escreveu no chat de um canal conectado e nada chegou, confira no app da Kick (kick.com → Settings → Developer → seu app): <b>Enable Webhooks</b> ligado e a URL <code>https://servidor-do-jogo-production.up.railway.app/api/webhooks/kick</code>.
+              Se alguém já escreveu no chat de um canal conectado e nada chegou, confira no app da Kick (kick.com → Settings → Developer → seu app): <b>Enable Webhooks</b> ligado e a URL{' '}
+              <code>https://servidor-do-jogo-production.up.railway.app/api/webhooks/kick</code>.
             </p>
           )}
           <ul className="kick-diag-list">
@@ -335,7 +358,9 @@ function KickDiag() {
                     {c.lastEventAt ? `último evento ${ago(c.lastEventAt)}` : 'nenhum evento recebido'}
                   </small>
                 </span>
-                <em className={c.error || c.missing.length ? 'bad' : 'ok'}>{c.error ? c.error : c.missing.length ? `faltam ${c.missing.length} de ${c.events.length + c.missing.length} eventos` : `${c.events.length} eventos inscritos`}</em>
+                <em className={c.error || c.missing.length ? 'bad' : 'ok'}>
+                  {c.error ? c.error : c.missing.length ? `faltam ${c.missing.length} de ${c.events.length + c.missing.length} eventos` : `${c.events.length} eventos inscritos`}
+                </em>
               </li>
             ))}
             {!d.channels.length && <li className="muted">Nenhum canal com Kick conectada.</li>}
