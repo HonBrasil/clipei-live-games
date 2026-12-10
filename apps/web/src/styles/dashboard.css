@@ -3648,3 +3648,437 @@ select.input {
 .exp-below {
   margin-top: 20px;
 }
+
+/* ─── Pescaria: peixes personalizados e modo chat ───────── */
+.fish-odds span.is-off {
+  opacity: 0.4;
+}
+.fish-cell {
+  position: relative;
+  color: inherit;
+  font: inherit;
+}
+button.fish-cell {
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, background 0.15s;
+}
+button.fish-cell:hover,
+button.fish-cell.on {
+  transform: translateY(-2px);
+  background: color-mix(in srgb, var(--rc) 12%, transparent);
+  border-color: var(--rc);
+}
+.fish-cell.is-new {
+  opacity: 0.6;
+}
+.fish-tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--rc);
+  color: #0b0b10;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+.fish-emoji {
+  font-style: normal;
+  font-size: 26px;
+  line-height: 1;
+}
+.fish-icon.is-dark i,
+.fish-icon.is-dark i::after,
+.fish-icon.is-dark .fish-emoji,
+.fish-cell.is-locked .fish-emoji {
+  filter: brightness(0) opacity(0.5);
+}
+.fish-form {
+  display: grid;
+  gap: 4px;
+}
+.fish-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 90px;
+  gap: 10px;
+}
+.fish-color {
+  height: 42px;
+  padding: 4px;
+  cursor: pointer;
+}
+.fish-rar-pick,
+.fish-emojis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fish-rar-pick button {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--rc) 40%, transparent);
+  background: transparent;
+  color: var(--text-2);
+  font: 700 13px var(--font);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.fish-rar-pick button.on {
+  background: color-mix(in srgb, var(--rc) 22%, transparent);
+  border-color: var(--rc);
+  color: var(--text);
+}
+.fish-emojis button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 20px;
+  cursor: pointer;
+}
+.fish-emojis button .fish-icon {
+  height: auto;
+  transform: scale(0.75);
+}
+.fish-emojis button.on {
+  border-color: var(--accent);
+  background: rgba(255, 31, 45, 0.12);
+}
+.fish-emojis .input {
+  width: 80px;
+}
+.fish-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px dashed color-mix(in srgb, var(--rc) 60%, transparent);
+  background: color-mix(in srgb, var(--rc) 7%, transparent);
+}
+.fish-preview span {
+  display: grid;
+  flex: 1;
+  min-width: 140px;
+}
+.fish-preview small {
+  color: var(--rc);
+  font-weight: 700;
+}
+.fish-preview code {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.fish-chat {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #0e0e13;
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.fish-chat p {
+  margin: 0;
+  color: var(--text-2);
+}
+.fish-chat p b {
+  color: #7c5cff;
+  margin-right: 6px;
+}
+.fish-chat p.bot::before {
+  content: 'ClipeiBot';
+  margin-right: 6px;
+  color: #ff4d6d;
+  font-weight: 800;
+}
+@media (max-width: 640px) {
+  .fish-form-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ─── Página pública da pescaria ────────────────────────── */
+.pfish {
+  background: radial-gradient(ellipse at 50% -10%, rgba(0, 160, 255, 0.2), transparent 55%), var(--bg, #0b0b10);
+}
+.pfish-hero {
+  position: relative;
+}
+.pfish-hero h1 span {
+  color: #4cc9f0;
+}
+.pfish-hero .pshop-how {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  max-width: 820px;
+}
+.pfish-water {
+  position: absolute;
+  right: 0;
+  top: 20px;
+  display: flex;
+  gap: 18px;
+  font-size: 44px;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.pfish-water span {
+  animation: pfish-swim 3.2s ease-in-out infinite;
+}
+.pfish-water span:nth-child(2) {
+  animation-delay: -1.1s;
+}
+.pfish-water span:nth-child(3) {
+  animation-delay: -2.2s;
+}
+@keyframes pfish-swim {
+  50% {
+    transform: translateY(-10px) rotate(-6deg);
+  }
+}
+.pfish-grid2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.pfish-side {
+  display: grid;
+  gap: 16px;
+}
+.pfish-card {
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+}
+.pfish-card h2 {
+  margin: 0 0 10px;
+}
+.pfish-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pfish-card-head h2 {
+  margin: 0;
+}
+.pfish-sub {
+  margin: 6px 0 12px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.pfish-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+}
+.pfish-seg button {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2);
+  font: 700 13px var(--font);
+  cursor: pointer;
+}
+.pfish-seg button.on {
+  background: #4cc9f0;
+  color: #04121a;
+}
+.pfish-rank {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pfish-rank li {
+  display: grid;
+  grid-template-columns: 36px 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.pfish-rank li i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.pfish-rank li b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pfish-rank .pos {
+  color: var(--text-3);
+  font-weight: 900;
+  text-align: center;
+}
+.pfish-rank em {
+  font-style: normal;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.pfish-rank em small {
+  color: var(--text-3);
+  font-weight: 600;
+}
+.pfish-rank.is-big li.top1 {
+  background: linear-gradient(90deg, rgba(255, 200, 61, 0.18), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(255, 200, 61, 0.4);
+}
+.pfish-rank.is-big li.top1 .pos {
+  font-size: 22px;
+}
+.pfish-rank.is-big li.top2,
+.pfish-rank.is-big li.top3 {
+  background: rgba(255, 255, 255, 0.06);
+}
+.pfish-rank.is-big li.top2 .pos,
+.pfish-rank.is-big li.top3 .pos {
+  font-size: 19px;
+}
+.pfish-empty-line {
+  color: var(--text-3);
+  font-size: 14px;
+}
+.pfish-records {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pfish-records li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border-left: 3px solid var(--rc);
+  background: rgba(255, 255, 255, 0.03);
+}
+.pfish-records li .fish-icon {
+  flex: none;
+  width: 44px;
+  height: 26px;
+}
+.pfish-records li > span:not(.fish-icon) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.pfish-records small {
+  color: var(--text-3);
+}
+.pfish-records em {
+  font-style: normal;
+  font-weight: 900;
+  color: var(--rc);
+}
+.pfish-odds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.pfish-odds span {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--rc) 45%, transparent);
+  font-size: 13px;
+  color: var(--text-2);
+}
+.pfish-odds b {
+  color: var(--rc);
+}
+.pfish-fishes {
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+}
+.pfish-fishes .fish-cell.is-got {
+  background: color-mix(in srgb, var(--rc) 8%, transparent);
+}
+.pfish-note {
+  margin-top: 12px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.pfish-search {
+  display: grid;
+  gap: 6px;
+  max-width: 520px;
+}
+.pfish-search label {
+  font-weight: 800;
+}
+.pfish-search div {
+  display: flex;
+  gap: 8px;
+}
+.pfish-search .input {
+  flex: 1;
+}
+.pfish-err {
+  color: #ff8a92;
+  font-weight: 600;
+}
+.pfish-me-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.pfish-me-head i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+.pfish-me-head h2 {
+  margin: 0;
+}
+.pfish-me-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: none;
+  margin: 10px 0;
+}
+@media (max-width: 820px) {
+  .pfish-grid2 {
+    grid-template-columns: 1fr;
+  }
+  .pfish-water {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .pfish-me-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pfish-fishes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pfish-search div {
+    flex-direction: column;
+  }
+}
+@media (max-width: 560px) {
+  .pfish-rank em small {
+    display: none;
+  }
+  .pfish-rank li {
+    grid-template-columns: 30px 10px minmax(0, 1fr) auto;
+    padding: 10px;
+  }
+}

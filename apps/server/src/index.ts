@@ -18,6 +18,9 @@ import {
   type DefenseConfig,
   type TermoConfig,
   type PublicShop,
+  type PublicFishing,
+  type PublicFisher,
+  fishRarityOdds,
   type GiveawayConfig,
   CHALLENGE_LIMITS,
   type PenaltyConfig,
@@ -545,6 +548,7 @@ function roomFor(ch: StoredChannel): Room {
     room.expeditionSave = { get: () => store.getExpedition(ch.id), set: (e) => store.saveExpedition(ch.id, e) };
     room.walletSave = { get: () => store.getWallets(ch.id), set: (w) => store.saveWallets(ch.id, Object.fromEntries(Object.entries(w).filter(([k]) => !k.startsWith('simulator:')))) };
     room.shopUrl = `${config.webUrl}/loja/${encodeURIComponent((ch.login || ch.kick?.slug || '').toLowerCase())}`;
+    room.fishingUrl = `${config.webUrl}/pesca/${encodeURIComponent((ch.login || ch.kick?.slug || '').toLowerCase())}`;
     room.avatarBots = () => [store.getBot()?.login, store.getKickBot()?.name].filter((n): n is string => !!n).map((n) => n.toLowerCase());
     // quem está no chat da Twitch sem falar (precisa da permissão nova; sem ela, só quem fala)
     room.chattersFetch = async () => {
@@ -1521,7 +1525,40 @@ app.post('/api/loop/skip', async (req, reply) => {
   return { ok: true };
 });
 
-app.get('/api/fishing/stats', async (req) => currentRoom(req).fishingStats());
+app.get('/api/fishing/stats', async (req) => {
+  const room = currentRoom(req);
+  return { ...room.fishingStats(), publicUrl: room.fishingUrl || `${config.webUrl}/pesca/demo` };
+});
+
+/** Página pública da pescaria: ranking, recordes e o catálogo de peixes do canal. */
+app.get<{ Params: { login: string } }>('/api/public/fishing/:login', async (req, reply) => {
+  const ch = req.params.login === 'demo' ? null : store.getChannelByLogin(req.params.login);
+  if (!ch && req.params.login !== 'demo') return reply.code(404).send({ error: 'Canal não encontrado.' });
+  const room = ch ? roomFor(ch) : rooms.byOverlayKey(DEMO_KEY)!;
+  const cfg = room.getSettings().fishing;
+  room.fishing.config = cfg;
+  const stats = room.fishingStats();
+  reply.header('cache-control', 'public, max-age=20');
+  return {
+    channel: ch ? { name: ch.displayName || ch.login, login: ch.login } : { name: 'Canal de exemplo', login: 'demo' },
+    enabled: cfg.enabled,
+    mode: cfg.mode,
+    cooldownSec: cfg.cooldownSec,
+    stats: { ...stats, weekTop: room.fishing.rank('week', 20), allTime: room.fishing.rank('total', 20) },
+    odds: fishRarityOdds(stats.catalog),
+  } satisfies PublicFishing;
+});
+
+/** Coleção de uma pessoa (busca pelo nome no chat). */
+app.get<{ Params: { login: string }; Querystring: { nome?: string } }>('/api/public/fishing/:login/pescador', async (req, reply) => {
+  const ch = req.params.login === 'demo' ? null : store.getChannelByLogin(req.params.login);
+  if (!ch && req.params.login !== 'demo') return reply.code(404).send({ error: 'Canal não encontrado.' });
+  const room = ch ? roomFor(ch) : rooms.byOverlayKey(DEMO_KEY)!;
+  const f = room.fishing.fisher(String(req.query.nome ?? '').slice(0, 40));
+  if (!f) return reply.code(404).send({ error: 'Ninguém com esse nome pescou neste canal ainda.' });
+  reply.header('cache-control', 'public, max-age=15');
+  return f satisfies PublicFisher;
+});
 
 app.post('/api/penalty/stop', async (req) => ({ ok: currentRoom(req).stopPenalty() }));
 

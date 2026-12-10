@@ -50,6 +50,7 @@ import {
   FishingGame,
   parseFishingChatCommand,
   fishingCatchAnnouncement,
+  fishingChatReport,
   GameLoop,
   loopNextAnnouncement,
   parseLoopChatCommand,
@@ -115,6 +116,7 @@ import {
   type GiveawayConfig,
   type GiveawaySnapshot,
   type ExpeditionSnapshot,
+  type FishCatch,
   type ExpeditionOverview,
   type ObsTestResult,
   type ChallengeStatus,
@@ -323,6 +325,12 @@ export class Room {
   private fishingPaused = false;
   private lastRankingAt = 0;
   private fishSummaryAt = new Map<string, number>();
+  /** Modo só no chat: pescas esperando para sair juntas numa mensagem. */
+  private fishChatBuf: FishCatch[] = [];
+  private fishChatBufAt = 0;
+  private fishCooldownSaid = new Map<string, number>();
+  /** Página pública da pescaria (o !ranking manda o link). */
+  fishingUrl = '';
   private lastPenaltyAt = 0;
   private lastKiteAt = 0;
 
@@ -543,10 +551,21 @@ export class Room {
       } else this.updateSettings({ fishing: { enabled: mod.type === 'on' } });
       return true;
     }
-    if (!this.settings.fishing.enabled || this.activeGame() || !this.entitled()) return false;
+    if (!this.settings.fishing.enabled || this.fishingShouldPause() || !this.entitled()) return false;
     this.fishing.config = this.settings.fishing;
+    this.fishing.publicUrl = this.fishingUrl;
     const action = this.fishing.handle(event);
     if (action.type === 'none') return false;
+    // só no chat: sem o lago na tela, avisa (uma vez) quanto falta para lançar de novo
+    if (action.type === 'cooldown' && this.settings.fishing.mode === 'chat') {
+      const key = `${event.platform}:${event.user.id}`;
+      const now = Date.now();
+      if (now - (this.fishCooldownSaid.get(key) ?? 0) > 20_000) {
+        this.fishCooldownSaid.set(key, now);
+        if (this.fishCooldownSaid.size > 2000) this.fishCooldownSaid.clear();
+        this.say(`⏳ ${event.user.displayName}, sua linha volta em ${action.waitSec} s.`);
+      }
+    }
     if (action.type === 'say') {
       const key = `${event.platform}:${event.user.id}`;
       const now = Date.now();
@@ -574,12 +593,17 @@ export class Room {
     return this.fishing.stats();
   }
 
+  /** No modo "na tela" a pescaria pausa quando outro minigame ocupa a tela; só no chat, ela segue. */
+  private fishingShouldPause() {
+    return this.settings.fishing.mode !== 'chat' && !!this.activeGame();
+  }
+
   private tickFishing(now: number) {
     const f = this.fishing;
     f.config = this.settings.fishing;
     f.support = this.settings.gameSupport.fishing;
     const enabled = this.settings.fishing.enabled;
-    const paused = !!this.activeGame();
+    const paused = this.fishingShouldPause();
     if (paused !== this.fishingPaused) {
       this.fishingPaused = paused;
       if (paused) f.reelIn();
@@ -593,11 +617,21 @@ export class Room {
       return;
     }
     if (!paused) {
+      const chatOnly = this.settings.fishing.mode === 'chat';
       for (const c of f.update(now)) {
         const order = ['raro', 'epico', 'lendario'];
         const min = this.settings.fishing.announce;
-        if (min !== 'nunca' && order.indexOf(c.rarity) >= order.indexOf(min)) this.say(fishingCatchAnnouncement(c), c.rarity === 'lendario' ? 'success' : 'info');
+        const big = min !== 'nunca' && order.indexOf(c.rarity) >= order.indexOf(min);
+        if (chatOnly && !(big && (c.rarity === 'epico' || c.rarity === 'lendario'))) {
+          // só no chat: cada pesca é contada (as que saem juntas vão na mesma mensagem)
+          if (!this.fishChatBuf.length) this.fishChatBufAt = now;
+          this.fishChatBuf.push(c);
+        } else if (big || chatOnly) this.say(fishingCatchAnnouncement(c), c.rarity === 'lendario' ? 'success' : 'info');
       }
+    }
+    if (this.fishChatBuf.length && (now - this.fishChatBufAt >= 3000 || this.fishChatBuf.length >= 5)) {
+      this.say(fishingChatReport(this.fishChatBuf));
+      this.fishChatBuf = [];
     }
     if (f.dirty && now - this.lastFishingAt >= 250) this.broadcastFishing();
   }
@@ -1874,7 +1908,7 @@ export class Room {
     }
     const damage = supportDamage(e, this.settings.support);
     const running = !!this.game?.isRunning;
-    if (!running && this.settings.fishing.enabled && !this.activeGame()) {
+    if (!running && this.settings.fishing.enabled && !this.fishingShouldPause()) {
       this.fishing.support = this.settings.gameSupport.fishing;
       const res = this.fishing.special(e);
       if (res.applied) {

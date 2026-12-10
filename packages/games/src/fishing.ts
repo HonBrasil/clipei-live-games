@@ -1,15 +1,19 @@
 import {
   FISH_RARITIES,
+  FISH_RARITY_EMOJI,
   FISH_RARITY_ORDER,
   FISH_SPECIES,
   defaultGameSupport,
+  fishCatalog,
   normalizeFishingConfig,
   parseCommand,
   supportRule,
   type ChatEvent,
   type FishCatch,
-  type FishId,
   type FishRarity,
+  type FishRecord,
+  type FishSpecies,
+  type PublicFisher,
   type FishingCaster,
   type FishingConfig,
   type FishingRankRow,
@@ -37,8 +41,9 @@ export interface FishingPlayer {
   weekCatches: number;
   total: number;
   catches: number;
-  species: Partial<Record<FishId, number>>;
-  best?: { fish: FishId; kg: number };
+  species: Record<string, number>;
+  /** maior peixe (n = nome e r = raridade guardados, caso o peixe saia do catálogo) */
+  best?: { fish: string; kg: number; n?: string; r?: FishRarity };
   lastCastAt?: number;
   /** isca rara: próximos lançamentos com sorte */
   luckCasts?: number;
@@ -51,9 +56,11 @@ export interface FishingSave {
   week: string;
   players: Record<string, FishingPlayer>;
   lastWeekTop: FishingRankRow[];
-  species: Partial<Record<FishId, number>>;
+  species: Record<string, number>;
   totalCatches: number;
-  biggest: { name: string; fish: FishId; kg: number } | null;
+  biggest: FishRecord | null;
+  /** maior exemplar de cada espécie no canal */
+  records?: Record<string, FishRecord>;
 }
 
 interface Cast {
@@ -94,7 +101,10 @@ export function fishingWeek(now: number) {
   return `${thursday.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
-export const fishInfo = (id: FishId) => FISH_SPECIES.find((f) => f.id === id)!;
+/** Peixe pelo id (no catálogo do canal, nos padrão, ou um genérico se saiu do catálogo). */
+export function fishInfo(id: string, catalog: FishSpecies[] = FISH_SPECIES as readonly FishSpecies[] as FishSpecies[]): FishSpecies {
+  return catalog.find((f) => f.id === id) ?? (FISH_SPECIES as readonly FishSpecies[]).find((f) => f.id === id) ?? { id, name: 'Peixe misterioso', rarity: 'comum', min: 0.1, max: 1, color: '#9fb0a6' };
+}
 export const kgText = (kg: number) => (kg < 1 ? `${Math.round(kg * 1000)} g` : `${kg.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg`);
 
 export class FishingGame {
@@ -118,11 +128,19 @@ export class FishingGame {
     this.rollWeek(now);
   }
 
+  /** Peixes do canal (padrão + criados pelo streamer). */
+  get catalog(): FishSpecies[] {
+    return fishCatalog(this.config);
+  }
+
   get shoalActive() {
     return Date.now() < this.shoalUntil;
   }
 
   // ─── Chat ──────────────────────────────────────────────────
+
+  /** Link da página pública (o !ranking manda). */
+  publicUrl = '';
 
   handle(e: ChatEvent, now = Date.now()): FishingAction {
     const cmd = parseCommand(e.text);
@@ -140,7 +158,7 @@ export class FishingGame {
         return { type: 'say', text: this.summary(key, e.user.displayName) };
       case 'ranking':
       case 'top':
-        return { type: 'say', text: this.rankingText() };
+        return { type: 'say', text: this.rankingText(this.publicUrl) };
       default:
         return { type: 'none' };
     }
@@ -236,8 +254,9 @@ export class FishingGame {
   }
 
   private land(c: Cast, now: number): FishCatch {
-    const rarity = this.rollRarity(c.luck);
-    const pool = FISH_SPECIES.filter((f) => f.rarity === rarity);
+    const catalog = this.catalog;
+    const rarity = this.rollRarity(c.luck, catalog);
+    const pool = catalog.filter((f) => f.rarity === rarity);
     const sp = pool[Math.floor(this.rng() * pool.length)];
     // peso: mais comum perto do meio, às vezes um gigante
     const t = Math.min(1, Math.pow(this.rng(), 1.6) + (this.rng() < 0.05 ? 0.4 : 0));
@@ -252,20 +271,25 @@ export class FishingGame {
     p.total += points;
     p.catches++;
     p.weekCatches++;
-    if (rarity !== 'lixo' && (!p.best || FISH_RARITY_ORDER.indexOf(rarity) > FISH_RARITY_ORDER.indexOf(fishInfo(p.best.fish).rarity) || (fishInfo(p.best.fish).rarity === rarity && kg > p.best.kg)))
-      p.best = { fish: sp.id, kg };
+    const bestRarity = p.best ? (p.best.r ?? fishInfo(p.best.fish, catalog).rarity) : null;
+    if (rarity !== 'lixo' && (!p.best || !bestRarity || FISH_RARITY_ORDER.indexOf(rarity) > FISH_RARITY_ORDER.indexOf(bestRarity) || (bestRarity === rarity && kg > p.best.kg)))
+      p.best = { fish: sp.id, kg, n: sp.name, r: rarity };
     this.save.species[sp.id] = (this.save.species[sp.id] ?? 0) + 1;
     this.save.totalCatches++;
-    if (rarity !== 'lixo' && (!this.save.biggest || kg > this.save.biggest.kg)) this.save.biggest = { name: p.name, fish: sp.id, kg };
-    const fc: FishCatch = { id: c.id, name: p.name, color: p.color, fish: sp.id, rarity, kg, points, firstTime, at: now };
+    if (rarity !== 'lixo' && (!this.save.biggest || kg > this.save.biggest.kg)) this.save.biggest = { name: p.name, fish: sp.id, fishName: sp.name, kg };
+    const records = (this.save.records ??= {});
+    if (!records[sp.id] || kg > records[sp.id].kg) records[sp.id] = { name: p.name, fish: sp.id, fishName: sp.name, kg };
+    const fc: FishCatch = { id: c.id, name: p.name, color: p.color, fish: sp.id, fishName: sp.name, fishColor: sp.color, ...(sp.emoji ? { fishEmoji: sp.emoji } : {}), rarity, kg, points, firstTime, at: now };
     this.recent.unshift(fc);
     this.recent = this.recent.slice(0, 4);
     this.persist();
     return fc;
   }
 
-  private rollRarity(luck: number): FishRarity {
+  private rollRarity(luck: number, catalog: FishSpecies[]): FishRarity {
+    const has = new Set(catalog.map((f) => f.rarity));
     const w = FISH_RARITY_ORDER.map((r) => {
+      if (!has.has(r)) return 0; // raridade sem peixe no catálogo não sai
       const base = FISH_RARITIES[r].weight;
       if (r === 'lixo') return base / luck;
       if (r === 'raro' || r === 'epico' || r === 'lendario') return base * luck;
@@ -274,9 +298,9 @@ export class FishingGame {
     let x = this.rng() * w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < w.length; i++) {
       x -= w[i];
-      if (x <= 0) return FISH_RARITY_ORDER[i];
+      if (w[i] > 0 && x <= 0) return FISH_RARITY_ORDER[i];
     }
-    return 'comum';
+    return FISH_RARITY_ORDER.find((r) => has.has(r)) ?? 'comum';
   }
 
   /** Virou a semana: guarda o pódio e zera os pontos da semana. */
@@ -342,6 +366,7 @@ export class FishingGame {
     this.dirty = false;
     return {
       enabled: this.config.enabled,
+      mode: this.config.mode,
       paused,
       corner: this.config.corner,
       hint: this.config.hint,
@@ -364,8 +389,29 @@ export class FishingGame {
       lastWeekTop: this.save.lastWeekTop,
       players: Object.keys(this.save.players).length,
       totalCatches: this.save.totalCatches,
-      species: { ...this.save.species } as Record<string, number>,
-      biggest: this.save.biggest,
+      species: { ...this.save.species },
+      biggest: this.save.biggest ? { ...this.save.biggest, fishName: this.save.biggest.fishName ?? fishInfo(this.save.biggest.fish, this.catalog).name } : null,
+      records: { ...(this.save.records ?? {}) },
+      catalog: this.catalog,
+    };
+  }
+
+  /** Coleção de uma pessoa (página pública), procurando pelo nome. */
+  fisher(name: string): PublicFisher | null {
+    const q = name.trim().replace(/^@/, '').toLowerCase();
+    if (!q) return null;
+    const p = Object.values(this.save.players).find((x) => x.name.toLowerCase() === q);
+    if (!p) return null;
+    const pos = p.week > 0 ? this.rank('week', MAX_PLAYERS).findIndex((r) => r.name === p.name) + 1 : 0;
+    return {
+      name: p.name,
+      color: p.color,
+      week: p.week,
+      weekPos: pos || null,
+      total: p.total,
+      catches: p.catches,
+      best: p.best ? { name: p.name, fish: p.best.fish, fishName: p.best.n ?? fishInfo(p.best.fish, this.catalog).name, kg: p.best.kg } : null,
+      species: { ...p.species },
     };
   }
 
@@ -373,19 +419,20 @@ export class FishingGame {
   summary(key: string, name: string) {
     const p = this.save.players[key];
     if (!p || !p.catches) return `🎣 ${name}, você ainda não pescou nada. Digite !pescar!`;
-    const real = FISH_SPECIES.filter((f) => f.rarity !== 'lixo');
+    const real = this.catalog.filter((f) => f.rarity !== 'lixo');
     const got = real.filter((f) => p.species[f.id]).length;
     const pos = this.rank('week', MAX_PLAYERS).findIndex((r) => r.name === p.name) + 1;
-    const best = p.best ? ` · maior: ${fishInfo(p.best.fish).name} de ${kgText(p.best.kg)}` : '';
+    const best = p.best ? ` · maior: ${p.best.n ?? fishInfo(p.best.fish, this.catalog).name} de ${kgText(p.best.kg)}` : '';
     return `🎣 ${p.name}: ${p.week} pts na semana${pos ? ` (${pos}º)` : ''} · ${p.catches} pescas · coleção ${got}/${real.length}${best}`;
   }
 
-  /** Texto do !ranking. */
-  rankingText() {
+  /** Texto do !ranking (com o link da página pública, se tiver). */
+  rankingText(url = '') {
     const top = this.rank('week', 3);
-    if (!top.length) return '🎣 Ninguém pescou nesta semana ainda. Digite !pescar!';
+    const link = url ? ` · ranking completo e peixes: ${url}` : '';
+    if (!top.length) return `🎣 Ninguém pescou nesta semana ainda. Digite !pescar!${link}`;
     const medals = ['🥇', '🥈', '🥉'];
-    return `🎣 Ranking da semana: ${top.map((r, i) => `${medals[i]} ${r.name} (${r.points})`).join(' · ')}`;
+    return `🎣 Ranking da semana: ${top.map((r, i) => `${medals[i]} ${r.name} (${r.points})`).join(' · ')}${link}`;
   }
 }
 
@@ -407,5 +454,22 @@ export function parseFishingChatCommand(e: ChatEvent): FishingChatCommand | null
 export function fishingCatchAnnouncement(c: FishCatch) {
   const r = FISH_RARITIES[c.rarity];
   const icon = c.rarity === 'lendario' ? '🌟🎣' : c.rarity === 'epico' ? '💜🎣' : '🎣';
-  return `${icon} ${c.name} pescou um ${fishInfo(c.fish).name} ${r.label.toUpperCase()} de ${kgText(c.kg)}! +${c.points} pts`;
+  return `${icon} ${c.name} pescou ${c.fishEmoji ? `${c.fishEmoji} ` : ''}${c.fishName} ${r.label.toUpperCase()} de ${kgText(c.kg)}! +${c.points} pts${c.firstTime && c.rarity !== 'lixo' ? ' (NOVO na coleção!)' : ''}`;
+}
+
+/**
+ * Modo só no chat: um resumo das pescas que saíram juntas.
+ * Uma pesca: frase completa. Várias: "🎣 Ana: 🔵 Tucunaré 3,2 kg +80 · Beto: 🗑️ Bota velha".
+ */
+export function fishingChatReport(list: FishCatch[], max = 5) {
+  if (list.length === 1) {
+    const c = list[0];
+    if (c.rarity === 'lixo') return `🎣 ${c.name} puxou a linha e veio… ${c.fishEmoji ?? '🗑️'} ${c.fishName} (${kgText(c.kg)}). Tenta de novo!`;
+    return `🎣 ${c.name} pescou ${c.fishEmoji ?? FISH_RARITY_EMOJI[c.rarity]} ${c.fishName} (${FISH_RARITIES[c.rarity].label}) de ${kgText(c.kg)} · +${c.points} pts${c.firstTime ? ' · NOVO na coleção!' : ''}`;
+  }
+  const shown = list.slice(0, max).map((c) => {
+    const icon = c.fishEmoji ?? FISH_RARITY_EMOJI[c.rarity];
+    return `${c.name}: ${icon} ${c.fishName}${c.rarity === 'lixo' ? '' : ` ${kgText(c.kg)} +${c.points}${c.firstTime ? ' NOVO' : ''}`}`;
+  });
+  return `🎣 ${shown.join(' · ')}${list.length > max ? ` · e mais ${list.length - max}` : ''}`;
 }

@@ -1208,7 +1208,7 @@ export const DEFAULT_SETTINGS: RoomSettings = {
   economy: normalizeEconomyConfig(undefined),
   expedition: normalizeExpeditionConfig(undefined),
   giveaway: normalizeGiveawayConfig(undefined),
-  fishing: { enabled: false, cooldownSec: 60, corner: 'bl', announce: 'epico', hint: true, scene: 'transparent', rankPos: 'lake', rankTop: 3 },
+  fishing: { enabled: false, mode: 'screen', defaultFish: true, customFish: [], cooldownSec: 60, corner: 'bl', announce: 'epico', hint: true, scene: 'transparent', rankPos: 'lake', rankTop: 3 },
   onboarding: { obsOkAt: null, testOkAt: null, dismissed: false },
   loop: { enabled: false, mode: 'loop', intervalMin: 30, bossSkin: 'random', games: ['race', 'royale', 'kite', 'penalty', 'boss'], order: 'sequence', gapSec: 60, minChatters: 0, onlyLive: true, maxHours: 0, announce: true, teaser: true },
   penalty: {
@@ -2396,6 +2396,86 @@ export const FISH_SPECIES = [
 ] as const satisfies readonly { id: string; name: string; rarity: FishRarity; min: number; max: number; color: string }[];
 export type FishId = (typeof FISH_SPECIES)[number]['id'];
 
+/** Peixe do catálogo do canal: os padrão e os criados pelo streamer. */
+export interface FishSpecies {
+  id: string;
+  name: string;
+  rarity: FishRarity;
+  /** peso mínimo e máximo, em kg */
+  min: number;
+  max: number;
+  color: string;
+  /** emoji do peixe (opcional; os padrão usam o desenho) */
+  emoji?: string;
+  /** criado pelo streamer */
+  custom?: boolean;
+}
+
+/** Peixe criado pelo streamer. */
+export interface CustomFish {
+  id: string;
+  name: string;
+  rarity: FishRarity;
+  min: number;
+  max: number;
+  color: string;
+  emoji: string;
+}
+
+export const MAX_CUSTOM_FISH = 60;
+export const FISH_RARITY_EMOJI: Record<FishRarity, string> = { lixo: '🗑️', comum: '⚪', incomum: '🟢', raro: '🔵', epico: '🟣', lendario: '🌟' };
+
+const fishSlug = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 30) || 'peixe';
+
+export function normalizeCustomFish(list: unknown): CustomFish[] {
+  if (!Array.isArray(list)) return [];
+  const out: CustomFish[] = [];
+  const ids = new Set<string>(FISH_SPECIES.map((f) => f.id));
+  for (const raw of list.slice(0, MAX_CUSTOM_FISH)) {
+    const f = (raw ?? {}) as Partial<CustomFish>;
+    const name = String(f.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) continue;
+    const rarity = FISH_RARITY_ORDER.includes(f.rarity as FishRarity) ? (f.rarity as FishRarity) : 'comum';
+    let min = Number(f.min);
+    let max = Number(f.max);
+    if (!Number.isFinite(min) || min <= 0) min = 0.5;
+    if (!Number.isFinite(max) || max <= 0) max = Math.max(min, 2);
+    min = Math.min(9999, Math.max(0.01, Math.round(min * 100) / 100));
+    max = Math.min(9999, Math.max(0.01, Math.round(max * 100) / 100));
+    if (max < min) [min, max] = [max, min];
+    const color = typeof f.color === 'string' && /^#[0-9a-f]{6}$/i.test(f.color) ? f.color.toLowerCase() : FISH_RARITIES[rarity].color;
+    const emoji = typeof f.emoji === 'string' ? [...f.emoji.trim()].slice(0, 4).join('').slice(0, 12) : '';
+    let id = typeof f.id === 'string' && /^c-[a-z0-9-]{1,48}$/.test(f.id) ? f.id : `c-${fishSlug(name)}`;
+    let n = 2;
+    const base = id;
+    while (ids.has(id)) id = `${base}-${n++}`;
+    ids.add(id);
+    out.push({ id, name, rarity, min, max, color, emoji });
+  }
+  return out;
+}
+
+/** Catálogo do canal: peixes padrão (se ligados) e os criados pelo streamer. Nunca fica vazio. */
+export function fishCatalog(cfg: Pick<FishingConfig, 'defaultFish' | 'customFish'>): FishSpecies[] {
+  const custom: FishSpecies[] = (cfg.customFish ?? []).map((f) => ({ ...f, emoji: f.emoji || undefined, custom: true }));
+  const list: FishSpecies[] = [...(cfg.defaultFish !== false ? (FISH_SPECIES as readonly FishSpecies[]) : []), ...custom];
+  return list.length ? list : [...(FISH_SPECIES as readonly FishSpecies[])];
+}
+
+/** Chance de cada raridade no catálogo (raridade sem peixe não sai). Em %. */
+export function fishRarityOdds(catalog: FishSpecies[]): Record<FishRarity, number> {
+  const has = new Set(catalog.map((f) => f.rarity));
+  const total = FISH_RARITY_ORDER.reduce((a, r) => a + (has.has(r) ? FISH_RARITIES[r].weight : 0), 0) || 1;
+  return Object.fromEntries(FISH_RARITY_ORDER.map((r) => [r, has.has(r) ? Math.round((FISH_RARITIES[r].weight / total) * 1000) / 10 : 0])) as Record<FishRarity, number>;
+}
+
 export type FishingCorner = 'bl' | 'br' | 'tl' | 'tr';
 /** Onde fica o ranking: junto do lago, escondido ou num ponto da tela (grade 3×3 sem o centro). */
 export type FishingRankPos = 'lake' | 'off' | 'tl' | 'tc' | 'tr' | 'ml' | 'mr' | 'bl' | 'bc' | 'br';
@@ -2404,6 +2484,12 @@ export const FISHING_RANK_POS: FishingRankPos[] = ['lake', 'off', 'tl', 'tc', 't
 export interface FishingConfig {
   /** A pescaria fica ligada a live inteira (pausa sozinha quando outro jogo começa). */
   enabled: boolean;
+  /** screen = lago no OBS + chat; chat = só no chat, nada na tela (o bot conta cada pesca). */
+  mode: 'screen' | 'chat';
+  /** Usa os peixes padrão (água doce do Brasil). */
+  defaultFish: boolean;
+  /** Peixes criados pelo streamer. */
+  customFish: CustomFish[];
   /** Espera entre um lançamento e outro, por pessoa, em segundos. */
   cooldownSec: number;
   /** Canto do overlay onde fica o lago. */
@@ -2424,6 +2510,9 @@ export function normalizeFishingConfig(c: Partial<FishingConfig> | undefined): F
   const n = Math.round(Number(c?.cooldownSec));
   return {
     enabled: c?.enabled === true,
+    mode: c?.mode === 'chat' ? 'chat' : 'screen',
+    defaultFish: c?.defaultFish !== false,
+    customFish: normalizeCustomFish(c?.customFish),
     cooldownSec: Number.isFinite(n) ? Math.min(600, Math.max(10, n)) : 60,
     corner: (['bl', 'br', 'tl', 'tr'] as const).includes(c?.corner as FishingCorner) ? (c!.corner as FishingCorner) : 'bl',
     announce: (['raro', 'epico', 'lendario', 'nunca'] as const).includes(c?.announce as FishingConfig['announce']) ? c!.announce! : 'epico',
@@ -2438,7 +2527,10 @@ export interface FishCatch {
   id: number;
   name: string;
   color: string;
-  fish: FishId;
+  fish: string;
+  fishName: string;
+  fishColor: string;
+  fishEmoji?: string;
   rarity: FishRarity;
   kg: number;
   points: number;
@@ -2465,6 +2557,7 @@ export interface FishingRankRow {
 
 export interface FishingSnapshot {
   enabled: boolean;
+  mode: FishingConfig['mode'];
   /** outro minigame está rolando: pescaria pausada */
   paused: boolean;
   corner: FishingCorner;
@@ -2489,7 +2582,42 @@ export interface FishingStats {
   totalCatches: number;
   /** quantas vezes cada espécie já saiu no canal */
   species: Record<string, number>;
-  biggest: { name: string; fish: FishId; kg: number } | null;
+  biggest: FishRecord | null;
+  /** maior exemplar de cada espécie no canal */
+  records: Record<string, FishRecord>;
+  catalog: FishSpecies[];
+  /** link da página pública (só no painel) */
+  publicUrl?: string;
+}
+
+export interface FishRecord {
+  /** quem pescou */
+  name: string;
+  fish: string;
+  fishName?: string;
+  kg: number;
+}
+
+/** Página pública da pescaria (/pesca/:login). */
+export interface PublicFishing {
+  channel: { name: string; login: string };
+  enabled: boolean;
+  mode: FishingConfig['mode'];
+  cooldownSec: number;
+  stats: FishingStats;
+  odds: Record<FishRarity, number>;
+}
+
+/** Coleção de uma pessoa na página pública. */
+export interface PublicFisher {
+  name: string;
+  color: string;
+  week: number;
+  weekPos: number | null;
+  total: number;
+  catches: number;
+  best: FishRecord | null;
+  species: Record<string, number>;
 }
 
 // ─── Modo Loop ───────────────────────────────────────────────

@@ -1,4 +1,4 @@
-import { FISH_RARITIES, FISH_SPECIES, type FishCatch, type FishingSnapshot } from '@clipei/shared';
+import { FISH_RARITIES, type FishCatch, type FishingSnapshot } from '@clipei/shared';
 import type { Sfx } from '../arena/sfx.ts';
 import { drawNameTags, type NameTag } from '../arena/name-tags.ts';
 
@@ -15,7 +15,6 @@ const WATER = 62;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const kg = (v: number) => (v < 1 ? `${Math.round(v * 1000)} g` : `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg`);
-const fishOf = (id: string) => FISH_SPECIES.find((f) => f.id === id)!;
 
 interface Jump {
   c: FishCatch;
@@ -72,7 +71,8 @@ export class FishingWidget {
     this.state = s;
     this.clockOffset = s.serverNow - Date.now();
     this.root.dataset.corner = s.corner;
-    const visible = s.enabled && !s.paused;
+    // só no chat: nada aparece no OBS
+    const visible = s.enabled && !s.paused && s.mode !== 'chat';
     this.root.hidden = !visible;
     const clear = s.scene !== 'full';
     this.root.classList.toggle('is-clear', clear);
@@ -102,7 +102,7 @@ export class FishingWidget {
         const r = FISH_RARITIES[c.rarity];
         return `<li class="fw-catch r-${c.rarity}" style="--rc:${r.color}">
           <i style="background:${esc(c.color)}"></i><b>${esc(c.name)}</b>
-          <span>${esc(fishOf(c.fish).name)} · ${kg(c.kg)}${c.firstTime && c.rarity !== 'lixo' ? ' · <em>NOVO!</em>' : ''}</span>
+          <span>${c.fishEmoji ? `${esc(c.fishEmoji)} ` : ''}${esc(c.fishName)} · ${kg(c.kg)}${c.firstTime && c.rarity !== 'lixo' ? ' · <em>NOVO!</em>' : ''}</span>
           <strong>${c.rarity === 'lixo' ? 'lixo 😅' : `${r.label} +${c.points}`}</strong></li>`;
       })
       .join('');
@@ -289,7 +289,7 @@ export class FishingWidget {
       const k = (now - j.t0) / 1100;
       if (k > 1) continue;
       const r = FISH_RARITIES[j.c.rarity];
-      const sp = fishOf(j.c.fish);
+      const sp = { color: j.c.fishColor };
       const x = j.x + k * 40;
       const y = WATER + 40 - Math.sin(k * Math.PI) * 60;
       const big = j.c.rarity === 'lendario' ? 1.6 : j.c.rarity === 'epico' ? 1.3 : 1;
@@ -304,7 +304,14 @@ export class FishingWidget {
       ctx.translate(x, y);
       ctx.rotate(-0.8 + k * 1.6);
       ctx.scale(big, big);
-      if (j.c.rarity === 'lixo') {
+      if (j.c.fishEmoji) {
+        // peixe criado pelo streamer com emoji
+        ctx.rotate(0.8 - k * 1.6);
+        ctx.font = '26px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(j.c.fishEmoji, 0, 0);
+      } else if (j.c.rarity === 'lixo') {
         ctx.fillStyle = sp.color;
         ctx.fillRect(-7, -6, 14, 12);
       } else {

@@ -1,6 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { FISH_RARITIES, FISH_RARITY_ORDER, FISH_SPECIES, type FishingConfig, type FishingCorner, type FishingRankPos, type FishingRankRow, type FishingStats } from '@clipei/shared';
+import {
+  FISH_RARITIES,
+  FISH_RARITY_EMOJI,
+  FISH_RARITY_ORDER,
+  FISH_SPECIES,
+  MAX_CUSTOM_FISH,
+  fishCatalog,
+  fishRarityOdds,
+  type CustomFish,
+  type FishSpecies,
+  type FishingConfig,
+  type FishingCorner,
+  type FishingRankPos,
+  type FishingRankRow,
+  type FishingStats,
+} from '@clipei/shared';
 import { api, nf } from '../api.ts';
 import { Card, Check, Options, Switch } from '../components/ui.tsx';
 import { GameSupportCard } from '../components/GameSupport.tsx';
@@ -10,7 +25,7 @@ import { useApp } from '../state.tsx';
 const TABS = [
   { id: 'pescaria', label: 'Pescaria' },
   { id: 'ranking', label: 'Ranking' },
-  { id: 'colecao', label: 'Coleção' },
+  { id: 'peixes', label: 'Peixes' },
   { id: 'apoios', label: 'Apoios' },
   { id: 'comandos', label: 'Comandos' },
 ] as const;
@@ -51,13 +66,22 @@ export function FishingPage() {
           <h1>
             Pescaria da <span>Live</span>
           </h1>
-          <p>Um lago discreto num canto da tela. O chat pesca quando quiser, monta a coleção e disputa o ranking da semana, que zera toda segunda.</p>
+          <p>
+            {me?.settings.fishing.mode === 'chat'
+              ? 'Pescaria só no chat: nada aparece na tela. O chat pesca quando quiser, o bot conta cada peixe, e todo mundo disputa o ranking da semana, que zera toda segunda.'
+              : 'Um lago discreto num canto da tela. O chat pesca quando quiser, monta a coleção e disputa o ranking da semana, que zera toda segunda.'}
+          </p>
         </div>
         {on && (
           <div className="hero-live">
             <span className="pill live">{fishing?.paused ? 'Pausada' : 'Ligada'}</span>
             <b>{nf.format(fishing?.casters.length ?? 0)} pescando</b>
             <small>{fishing?.paused ? 'volta quando o outro jogo acabar' : fishing?.shoalUntil ? '🐟 cardume no lago' : `${nf.format(stats?.totalCatches ?? 0)} peixes no total`}</small>
+            {stats?.publicUrl && (
+              <a className="btn sm" href={stats.publicUrl} target="_blank" rel="noreferrer">
+                Página pública ↗
+              </a>
+            )}
           </div>
         )}
       </section>
@@ -72,8 +96,8 @@ export function FishingPage() {
         <MainTab reload={reload} />
       ) : tab === 'ranking' ? (
         <RankingTab stats={stats} />
-      ) : tab === 'colecao' ? (
-        <CollectionTab stats={stats} />
+      ) : tab === 'peixes' ? (
+        <FishTab stats={stats} />
       ) : tab === 'apoios' ? (
         <div className="grid one">
           <GameSupportCard game="fishing" />
@@ -94,12 +118,26 @@ function MainTab({ reload }: { reload: () => void }) {
     <div className="grid">
       <div className="col">
         <Card title="Pescaria no ar" right={<Switch label="Pescaria ligada" checked={cfg.enabled} onChange={(v) => set({ enabled: v })} />}>
+          <div className="field">
+            <span className="field-label">Onde a pescaria acontece</span>
+            <Options
+              name="fmode"
+              value={cfg.mode}
+              onChange={(v) => set({ mode: v })}
+              options={[
+                { value: 'screen' as const, label: '🖥️ Na tela e no chat', hint: 'Lago no OBS; o bot anuncia só os peixes raros' },
+                { value: 'chat' as const, label: '💬 Só no chat', hint: 'Nada na tela; o bot conta cada pesca no chat' },
+              ]}
+            />
+          </div>
           <p className="muted" style={{ marginTop: 0 }}>
-            {cfg.enabled
-              ? 'Ligada: o lago aparece no OBS quando alguém pesca. Se você abrir outro minigame, ela pausa sozinha e volta quando ele terminar.'
-              : 'Desligada. Ligue para deixar o chat pescar a live inteira (seus mods também ligam com !pescaria ligar).'}
+            {!cfg.enabled
+              ? 'Desligada. Ligue para deixar o chat pescar a live inteira (seus mods também ligam com !pescaria ligar).'
+              : cfg.mode === 'chat'
+                ? 'Ligada só no chat: nada aparece no OBS e ela continua rodando mesmo com outro minigame na tela. Pescas que saem juntas vão numa mensagem só, para não lotar o chat.'
+                : 'Ligada: o lago aparece no OBS quando alguém pesca. Se você abrir outro minigame, ela pausa sozinha e volta quando ele terminar.'}
           </p>
-          {cfg.enabled && busy && <p className="chat-error">{BUSY_TEXT[busy]} A pescaria está pausada até ele terminar.</p>}
+          {cfg.enabled && busy && cfg.mode !== 'chat' && <p className="chat-error">{BUSY_TEXT[busy]} A pescaria está pausada até ele terminar.</p>}
           {cfg.enabled && (
             <div className="actions">
               <button
@@ -121,6 +159,9 @@ function MainTab({ reload }: { reload: () => void }) {
           )}
           <p className="muted foot-note">Cardume: peixes raros e pontos em dobro e espera pela metade por alguns minutos. Também vem com raid, e os mods soltam com !cardume.</p>
         </Card>
+        {cfg.mode === 'chat' ? (
+          <ChatPreview />
+        ) : (
         <Card title="Onde aparece" subtitle="Escolha o que mover e clique no lugar da tela">
           <ScreenMap cfg={cfg} set={set} />
           <div className="field">
@@ -145,6 +186,7 @@ function MainTab({ reload }: { reload: () => void }) {
             Mostrar o lembrete "🎣 !pescar" quando ninguém está pescando
           </Check>
         </Card>
+        )}
       </div>
       <div className="col">
         <Card title="Regras">
@@ -160,7 +202,7 @@ function MainTab({ reload }: { reload: () => void }) {
             <small className="muted">Espera menor = mais pesca e mais movimento no chat.</small>
           </div>
           <div className="field">
-            <span className="field-label">O bot anuncia no chat</span>
+            <span className="field-label">{cfg.mode === 'chat' ? 'Mensagem de destaque (só para o peixe) a partir de' : 'O bot anuncia no chat'}</span>
             <Options
               tight
               name="fann"
@@ -174,13 +216,7 @@ function MainTab({ reload }: { reload: () => void }) {
               ]}
             />
           </div>
-          <div className="fish-odds">
-            {FISH_RARITY_ORDER.map((r) => (
-              <span key={r} style={{ ['--rc' as string]: FISH_RARITIES[r].color }}>
-                <b>{FISH_RARITIES[r].label}</b> {FISH_RARITIES[r].weight}% · {FISH_RARITIES[r].points ? `${FISH_RARITIES[r].points} pts` : '0 pts'}
-              </span>
-            ))}
-          </div>
+          <Odds cfg={cfg} />
           <p className="muted foot-note">Chances de cada pesca sem isca rara nem cardume. Peixe mais pesado vale mais pontos.</p>
         </Card>
       </div>
@@ -282,6 +318,7 @@ function RankingTab({ stats }: { stats: FishingStats | null }) {
         <RankTable rows={stats?.weekTop ?? []} empty="Ninguém pescou nesta semana ainda." />
       </Card>
       <div className="col">
+        {stats?.publicUrl && <PublicLinkCard url={stats.publicUrl} />}
         <Card title="Pódio da semana passada">
           <RankTable rows={stats?.lastWeekTop ?? []} empty="Ainda não teve uma semana completa." />
         </Card>
@@ -289,7 +326,7 @@ function RankingTab({ stats }: { stats: FishingStats | null }) {
           <RankTable rows={stats?.allTime ?? []} empty="Sem pescas ainda." />
           {stats?.biggest && (
             <p className="muted foot-note">
-              🏆 Maior peixe do canal: {FISH_SPECIES.find((f) => f.id === stats.biggest!.fish)?.name} de {kg(stats.biggest.kg)}, de {stats.biggest.name}
+              🏆 Maior peixe do canal: {stats.biggest.fishName ?? FISH_SPECIES.find((f) => f.id === stats.biggest!.fish)?.name} de {kg(stats.biggest.kg)}, de {stats.biggest.name}
             </p>
           )}
         </Card>
@@ -298,27 +335,248 @@ function RankingTab({ stats }: { stats: FishingStats | null }) {
   );
 }
 
-function CollectionTab({ stats }: { stats: FishingStats | null }) {
+/** Chances de cada raridade com o catálogo atual (raridade sem peixe não sai). */
+function Odds({ cfg }: { cfg: FishingConfig }) {
+  const odds = fishRarityOdds(fishCatalog(cfg));
   return (
-    <Card title="Coleção do lago" subtitle="Quantas vezes cada peixe já saiu no seu canal. Cada pessoa vê a própria coleção com !peixes.">
-      <div className="fish-grid">
-        {FISH_SPECIES.map((f) => {
-          const n = stats?.species[f.id] ?? 0;
-          const r = FISH_RARITIES[f.rarity];
-          return (
-            <div key={f.id} className={`fish-cell ${n ? '' : 'is-locked'}`} style={{ ['--rc' as string]: r.color, ['--fc' as string]: f.color }}>
-              <span className="fish-icon" aria-hidden="true">
-                {f.rarity === 'lixo' ? '🗑️' : <i />}
-              </span>
-              <b>{n ? f.name : '???'}</b>
-              <small>
-                {r.label} · {kg(f.min)}–{kg(f.max)}
-              </small>
-              <em>{n ? `${nf.format(n)}×` : 'ninguém pegou'}</em>
-            </div>
-          );
-        })}
+    <div className="fish-odds">
+      {FISH_RARITY_ORDER.map((r) => (
+        <span key={r} className={odds[r] ? '' : 'is-off'} style={{ ['--rc' as string]: FISH_RARITIES[r].color }}>
+          <b>{FISH_RARITIES[r].label}</b> {odds[r] ? `${odds[r].toLocaleString('pt-BR')}%` : 'sem peixe'} · {FISH_RARITIES[r].points ? `${FISH_RARITIES[r].points} pts` : '0 pts'}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Como as pescas aparecem no chat (modo só no chat). */
+function ChatPreview() {
+  return (
+    <Card title="Como fica no chat" subtitle="Exemplos das mensagens do bot">
+      <div className="fish-chat">
+        <p>
+          <b>Ana</b> !pescar
+        </p>
+        <p className="bot">🎣 Ana pescou 🔵 Tucunaré (Raro) de 3,2 kg · +86 pts · NOVO na coleção!</p>
+        <p className="bot">🎣 Beto: ⚪ Tilápia 800 g +9 · Caio: 🗑️ Bota velha · Duda: 🟢 Pacu 2,4 kg +27</p>
+        <p className="bot">🌟🎣 Ana pescou Dourado Rei LENDÁRIO de 31,5 kg! +570 pts</p>
+        <p>
+          <b>Beto</b> !pescar
+        </p>
+        <p className="bot">⏳ Beto, sua linha volta em 42 s.</p>
       </div>
+      <p className="muted foot-note">Pescas que saem juntas viram uma mensagem só (até 5 por vez). Épicos e lendários ganham mensagem própria.</p>
+    </Card>
+  );
+}
+
+function FishIcon({ f }: { f: Pick<FishSpecies, 'rarity' | 'color' | 'emoji'> }) {
+  return (
+    <span className="fish-icon" aria-hidden="true" style={{ ['--fc' as string]: f.color }}>
+      {f.emoji ? <span className="fish-emoji">{f.emoji}</span> : f.rarity === 'lixo' ? '🗑️' : <i />}
+    </span>
+  );
+}
+
+const EMPTY_FISH: CustomFish = { id: '', name: '', rarity: 'raro', min: 1, max: 5, color: FISH_RARITIES.raro.color, emoji: '' };
+const EMOJIS = ['🐟', '🐠', '🐡', '🦈', '🐙', '🦑', '🦀', '🦞', '🦐', '🐢', '🐊', '🐋', '🐬', '🧜', '👑', '💎', '🪙', '🧦', '🥾', '🍕'];
+
+function FishTab({ stats }: { stats: FishingStats | null }) {
+  const { me, saveSettings, toast } = useApp();
+  const cfg = me!.settings.fishing;
+  const catalog = fishCatalog(cfg);
+  const [form, setForm] = useState<CustomFish>(EMPTY_FISH);
+  const editing = !!form.id;
+  const set = (p: Partial<CustomFish>) => setForm((f) => ({ ...f, ...p }));
+  const missing = FISH_RARITY_ORDER.filter((r) => r !== 'lixo' && !catalog.some((f) => f.rarity === r));
+
+  async function saveFish() {
+    const name = form.name.trim();
+    if (!name) return toast('Dê um nome para o peixe.', 'err');
+    const min = Number(form.min);
+    const max = Number(form.max);
+    if (!(min > 0) || !(max > 0)) return toast('O peso precisa ser maior que zero.', 'err');
+    const list = editing ? cfg.customFish.map((f) => (f.id === form.id ? { ...form, name } : f)) : [...cfg.customFish, { ...form, id: '', name }];
+    if (!editing && cfg.customFish.length >= MAX_CUSTOM_FISH) return toast(`Dá para criar até ${MAX_CUSTOM_FISH} peixes.`, 'err');
+    await saveSettings({ fishing: { customFish: list } });
+    toast(editing ? 'Peixe atualizado.' : `${name} entrou no lago! 🎣`, 'ok');
+    setForm(EMPTY_FISH);
+  }
+
+  async function removeFish(id: string) {
+    const f = cfg.customFish.find((x) => x.id === id);
+    if (!f || !window.confirm(`Tirar "${f.name}" do lago? Quem já pescou continua com ele no histórico.`)) return;
+    await saveSettings({ fishing: { customFish: cfg.customFish.filter((x) => x.id !== id) } });
+    setForm(EMPTY_FISH);
+    toast('Peixe removido.', 'ok');
+  }
+
+  return (
+    <>
+      <div className="grid">
+        <Card title={editing ? 'Editar peixe' : 'Criar peixe'} subtitle="Peixes com a cara do seu canal: piadas internas, membros da comunidade, o que quiser">
+          <div className="fish-form">
+            <div className="field">
+              <label className="field-label" htmlFor="fname">
+                Nome
+              </label>
+              <input id="fname" className="input" maxLength={40} placeholder="Ex.: Tilápia do Mod, Peixe-Raid, Bagre Dourado" value={form.name} onChange={(e) => set({ name: e.target.value })} />
+            </div>
+            <div className="field">
+              <span className="field-label">Raridade</span>
+              <div className="fish-rar-pick" role="radiogroup" aria-label="Raridade">
+                {FISH_RARITY_ORDER.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.rarity === r}
+                    className={form.rarity === r ? 'on' : ''}
+                    style={{ ['--rc' as string]: FISH_RARITIES[r].color }}
+                    onClick={() => set({ rarity: r, ...(form.color === FISH_RARITIES[form.rarity].color ? { color: FISH_RARITIES[r].color } : {}) })}
+                  >
+                    {FISH_RARITY_EMOJI[r]} {FISH_RARITIES[r].label}
+                  </button>
+                ))}
+              </div>
+              <small className="muted">
+                {FISH_RARITIES[form.rarity].label} vale {FISH_RARITIES[form.rarity].points} pts (mais se vier pesado).{form.rarity === 'lixo' ? ' Lixo não vale ponto: bom para piadas.' : ''}
+              </small>
+            </div>
+            <div className="fish-form-row">
+              <div className="field">
+                <label className="field-label" htmlFor="fmin">
+                  Peso mínimo (kg)
+                </label>
+                <input id="fmin" className="input" type="number" min={0.01} step={0.1} value={form.min} onChange={(e) => set({ min: Number(e.target.value) })} />
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="fmax">
+                  Peso máximo (kg)
+                </label>
+                <input id="fmax" className="input" type="number" min={0.01} step={0.1} value={form.max} onChange={(e) => set({ max: Number(e.target.value) })} />
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="fcolor">
+                  Cor
+                </label>
+                <input id="fcolor" className="input fish-color" type="color" value={form.color} onChange={(e) => set({ color: e.target.value })} />
+              </div>
+            </div>
+            <div className="field">
+              <span className="field-label">Emoji (opcional)</span>
+              <div className="fish-emojis">
+                <button type="button" className={!form.emoji ? 'on' : ''} onClick={() => set({ emoji: '' })} title="Sem emoji: usa o desenho de peixe na cor escolhida">
+                  <FishIcon f={{ rarity: form.rarity, color: form.color }} />
+                </button>
+                {EMOJIS.map((e) => (
+                  <button type="button" key={e} className={form.emoji === e ? 'on' : ''} onClick={() => set({ emoji: e })}>
+                    {e}
+                  </button>
+                ))}
+                <input className="input sm" aria-label="Outro emoji" placeholder="outro" maxLength={8} value={EMOJIS.includes(form.emoji) ? '' : form.emoji} onChange={(e) => set({ emoji: e.target.value })} />
+              </div>
+            </div>
+            <div className="fish-preview" style={{ ['--rc' as string]: FISH_RARITIES[form.rarity].color }}>
+              <FishIcon f={form} />
+              <span>
+                <b>{form.name.trim() || 'Nome do peixe'}</b>
+                <small>
+                  {FISH_RARITIES[form.rarity].label} · {kg(Math.min(form.min, form.max) || 0)}–{kg(Math.max(form.min, form.max) || 0)}
+                </small>
+              </span>
+              <code>🎣 Ana pescou {form.emoji || FISH_RARITY_EMOJI[form.rarity]} {form.name.trim() || 'Peixe'}</code>
+            </div>
+            <div className="actions">
+              <button className="btn primary" onClick={() => void saveFish()}>
+                {editing ? 'Salvar alterações' : '+ Adicionar ao lago'}
+              </button>
+              {editing && (
+                <>
+                  <button className="btn" onClick={() => setForm(EMPTY_FISH)}>
+                    Cancelar
+                  </button>
+                  <button className="btn danger" onClick={() => void removeFish(form.id)}>
+                    Excluir
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </Card>
+        <div className="col">
+          <Card title="Peixes do lago" subtitle={`${catalog.length} peixes · ${cfg.customFish.length} criados por você`}>
+            <Check checked={cfg.defaultFish} onChange={(v) => void saveSettings({ fishing: { defaultFish: v } })}>
+              Usar os {FISH_SPECIES.length} peixes padrão (água doce do Brasil e lixo do fundo do lago)
+            </Check>
+            {!cfg.defaultFish && !cfg.customFish.length && <p className="chat-error">Sem nenhum peixe criado, o lago continua com os padrão.</p>}
+            <Odds cfg={cfg} />
+            {missing.length > 0 && (
+              <p className="muted foot-note">
+                Sem peixe {missing.map((r) => FISH_RARITIES[r].label).join(', ')}: essas raridades não saem e as outras ficam mais prováveis.
+              </p>
+            )}
+          </Card>
+          {stats?.publicUrl && <PublicLinkCard url={stats.publicUrl} />}
+        </div>
+      </div>
+      <Card title="Coleção do lago" subtitle="Quantas vezes cada peixe já saiu no seu canal e o maior de cada um. Clique num peixe seu para editar.">
+        <div className="fish-grid">
+          {[...catalog]
+            .sort((a, b) => FISH_RARITY_ORDER.indexOf(b.rarity) - FISH_RARITY_ORDER.indexOf(a.rarity) || Number(!!b.custom) - Number(!!a.custom))
+            .map((f) => {
+              const n = stats?.species[f.id] ?? 0;
+              const r = FISH_RARITIES[f.rarity];
+              const rec = stats?.records[f.id];
+              const custom = cfg.customFish.find((c) => c.id === f.id);
+              const body = (
+                <>
+                  <FishIcon f={f} />
+                  <b>{f.name}</b>
+                  <small>
+                    {r.label} · {kg(f.min)}–{kg(f.max)}
+                  </small>
+                  <em>{n ? `${nf.format(n)}× · recorde ${rec ? kg(rec.kg) : '—'}` : 'ninguém pegou'}</em>
+                  {custom && <span className="fish-tag">seu</span>}
+                </>
+              );
+              return custom ? (
+                <button key={f.id} className={`fish-cell is-custom ${n ? '' : 'is-new'} ${form.id === f.id ? 'on' : ''}`} style={{ ['--rc' as string]: r.color }} onClick={() => setForm(custom)}>
+                  {body}
+                </button>
+              ) : (
+                <div key={f.id} className={`fish-cell ${n ? '' : 'is-new'}`} style={{ ['--rc' as string]: r.color }}>
+                  {body}
+                </div>
+              );
+            })}
+        </div>
+      </Card>
+    </>
+  );
+}
+
+/** Link da página pública da pescaria. */
+function PublicLinkCard({ url }: { url: string }) {
+  const { toast } = useApp();
+  return (
+    <Card title="Página pública" subtitle="Ranking, recordes e peixes para o chat ver fora da live">
+      <div className="copy-row">
+        <input className="input" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label="Link da página pública" />
+        <button
+          className="btn"
+          onClick={async () => {
+            await navigator.clipboard.writeText(url).catch(() => undefined);
+            toast('Link copiado!', 'ok');
+          }}
+        >
+          Copiar
+        </button>
+        <a className="btn" href={url} target="_blank" rel="noreferrer">
+          Abrir ↗
+        </a>
+      </div>
+      <p className="muted foot-note">O bot manda esse link quando alguém digita !ranking. Bom para colocar no painel da Twitch, no Discord e na bio.</p>
     </Card>
   );
 }
@@ -338,7 +596,7 @@ function CommandsTab() {
           </div>
           <div className="cmd">
             <kbd>!ranking</kbd>
-            <p>Top 3 da semana no chat.</p>
+            <p>Top 3 da semana no chat, com o link da página pública (ranking completo e todos os peixes).</p>
           </div>
         </div>
       </Card>

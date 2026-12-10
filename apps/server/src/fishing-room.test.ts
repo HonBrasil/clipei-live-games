@@ -1,0 +1,87 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChatEvent, ServerMessage } from '@clipei/shared';
+import { Room } from './rooms.ts';
+
+const chat = (id: string, text: string): ChatEvent => ({
+  id: Math.random().toString(36),
+  platform: 'twitch',
+  channelId: 'c1',
+  text,
+  ts: Date.now(),
+  user: { id, login: id, displayName: id, isSub: false, isVip: false, isMod: false, isBroadcaster: false },
+});
+
+function setup(mode: 'screen' | 'chat') {
+  const room = new Room('k', 'c1', 'Canal', false);
+  const msgs: ServerMessage[] = [];
+  // o que o bot fala também vai para o painel como aviso (a fila do chat é assíncrona)
+  const sent: string[] = [];
+  room.attach({
+    readyState: 1,
+    send: (raw: string) => {
+      const m = JSON.parse(raw) as ServerMessage;
+      msgs.push(m);
+      if (m.type === 'toast') sent.push(m.text);
+    },
+    on: () => {},
+  } as never);
+  room.updateSettings({ fishing: { enabled: true, mode, announce: 'nunca' } });
+  return { room, sent, msgs };
+}
+
+function run(room: Room, ms: number) {
+  for (let t = 0; t < ms; t += 100) {
+    vi.advanceTimersByTime(100);
+    room.tick();
+  }
+}
+
+describe('Pescaria na sala', () => {
+  beforeEach(() => vi.useFakeTimers({ now: Date.UTC(2026, 11, 9, 22) }));
+  afterEach(() => vi.useRealTimers());
+
+  it('só no chat: o bot conta cada pesca, juntando as que saem perto', () => {
+    const { room, sent, msgs } = setup('chat');
+    for (const n of ['ana', 'beto', 'caio']) room.handleChat(chat(n, '!pescar'));
+    run(room, 15_000);
+    const reports = sent.filter((t) => t.startsWith('🎣'));
+    expect(reports.length).toBeGreaterThanOrEqual(1);
+    expect(reports.length).toBeLessThanOrEqual(3);
+    for (const n of ['ana', 'beto', 'caio']) expect(reports.join(' ')).toContain(n);
+    // o overlay recebe o modo e não mostra o lago
+    const last = msgs.filter((m): m is Extract<ServerMessage, { type: 'fishing' }> => m.type === 'fishing').at(-1);
+    expect(last?.state.mode).toBe('chat');
+  });
+
+  it('só no chat: avisa quanto falta para lançar de novo (uma vez)', () => {
+    const { room, sent } = setup('chat');
+    room.handleChat(chat('ana', '!pescar'));
+    run(room, 12_000);
+    room.handleChat(chat('ana', '!pescar'));
+    room.handleChat(chat('ana', '!pescar'));
+    run(room, 5000);
+    expect(sent.filter((t) => t.startsWith('⏳ ana, sua linha volta em'))).toHaveLength(1);
+  });
+
+  it('só no chat: continua pescando com outro minigame na tela', () => {
+    const { room, sent } = setup('chat');
+    room.startRace();
+    expect(room.activeGame()).toBe('race');
+    room.handleChat(chat('ana', '!pescar'));
+    run(room, 12_000);
+    expect(room.fishingStats().totalCatches).toBe(1);
+    run(room, 30_000);
+    expect(sent.some((t) => t.includes('ana') && t.startsWith('🎣'))).toBe(true);
+  });
+
+  it('na tela: pausa com outro minigame e não fala cada pesca no chat', () => {
+    const { room, sent } = setup('screen');
+    room.handleChat(chat('beto', '!pescar'));
+    run(room, 12_000);
+    expect(sent.some((t) => t.includes('beto'))).toBe(false);
+    room.startRace();
+    room.handleChat(chat('caio', '!pescar'));
+    run(room, 12_000);
+    expect(room.fishingStats().totalCatches).toBe(1);
+  });
+});
