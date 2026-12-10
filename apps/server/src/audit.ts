@@ -1,4 +1,9 @@
-import { AUDIT_KEEP_DAYS, AUDIT_MAX_EVENTS, type AuditEvent, type AuditSave, type FightRecord, type GiveawayHistoryItem } from '@clipei/shared';
+import { AUDIT_KEEP_DAYS, AUDIT_MAX_EVENTS, type AuditEvent, type AuditSave, type ChallengeHistoryItem, type FightRecord, type GiveawayHistoryItem } from '@clipei/shared';
+
+/** Versão atual da importação do histórico antigo (sobe quando dá para recuperar mais coisa). */
+export const AUDIT_IMPORT_V = 2;
+/** Lances com menos de 30 min entre si contam como a mesma sessão reconstruída. */
+const SESSION_GAP = 30 * 60_000;
 
 /** Pessoas diferentes guardadas por sessão (só para contar). */
 const MAX_IDS = 3000;
@@ -21,9 +26,11 @@ export class AuditLog {
   private events: AuditEvent[] = [];
   private open = new Map<string, OpenSession>();
   dirty = false;
+  importV = 0;
 
   constructor(save?: AuditSave | null, now = Date.now()) {
     if (save?.v !== 1) return;
+    this.importV = save.importV ?? 1;
     this.events = Array.isArray(save.events) ? save.events.slice(0, AUDIT_MAX_EVENTS) : [];
     for (const [key, o] of Object.entries(save.open ?? {})) {
       const { ids, ...ev } = o;
@@ -128,10 +135,69 @@ export class AuditLog {
       events: this.events,
       open: Object.fromEntries([...this.open].map(([k, o]) => [k, { ...o.ev, ids: [...o.ids].slice(0, MAX_IDS) }])),
       seen: now,
+      importV: this.importV,
     };
   }
 
-  /** Canal que já usava a Clipei antes da auditoria: traz bosses e sorteios do histórico. */
+  /**
+   * Canal que já usava a Clipei antes da auditoria: traz o que o sistema já guardava com data.
+   * v1: bosses e sorteios. v2: desafios e sessões de pescaria e expedição reconstruídas
+   * pelo último lance/ação de cada pessoa (dados parciais).
+   */
+  importOld(old: { boss: FightRecord[]; giveaways: GiveawayHistoryItem[]; challenges: ChallengeHistoryItem[]; fishing: Record<string, number>; expedition: Record<string, number> }, before: number) {
+    if (this.importV < 1) this.importHistory(old.boss, old.giveaways);
+    if (this.importV < 2) {
+      const challenge = { done: 'cumprido', failed: 'não cumprido', timeout: 'tempo esgotado', skipped: 'pulado' } as const;
+      for (const c of old.challenges)
+        if (c.at < before) this.push({ kind: 'game', game: 'challenge', at: c.at, end: c.at, people: c.votes || undefined, detail: `${c.text} · ${challenge[c.result] ?? c.result}`, imported: true });
+      this.importSessions('fishing', old.fishing, before);
+      this.importSessions('expedition', old.expedition, before);
+    }
+    this.importV = AUDIT_IMPORT_V;
+    this.dirty = true;
+  }
+
+  /** Agrupa "última ação de cada pessoa" em sessões (lances a menos de 30 min um do outro). */
+  private importSessions(kind: 'fishing' | 'expedition', last: Record<string, number>, before: number) {
+    const real = Object.entries(last).filter(([key, at]) => at > 0 && at < before && !key.startsWith('simulator:'));
+    const test = Object.entries(last).filter(([key, at]) => at > 0 && at < before && key.startsWith('simulator:'));
+    for (const [list, isTest] of [
+      [real, false],
+      [test, true],
+    ] as const) {
+      const times = list.map(([, at]) => at).sort((a, b) => a - b);
+      let start = -1;
+      let prev = -1;
+      let n = 0;
+      const flush = () => {
+        if (start < 0) return;
+        this.push({
+          kind,
+          at: start,
+          end: prev,
+          people: n,
+          detail: 'Reconstruída pelo último lance de cada pessoa: pode ter durado mais e ter mais gente',
+          imported: true,
+          ...(isTest ? { test: true } : {}),
+        });
+      };
+      for (const t of times) {
+        if (start >= 0 && t - prev > SESSION_GAP) {
+          flush();
+          start = -1;
+        }
+        if (start < 0) {
+          start = t;
+          n = 0;
+        }
+        prev = t;
+        n++;
+      }
+      flush();
+    }
+  }
+
+  /** v1: bosses e sorteios do histórico. */
   importHistory(boss: FightRecord[], giveaways: GiveawayHistoryItem[]) {
     const result = { victory: 'Boss derrotado', escaped: 'Boss escapou', stopped: 'Encerrado antes do fim' } as const;
     for (const r of boss)

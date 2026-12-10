@@ -204,8 +204,8 @@ export function AdminAudit() {
         )}
       </Card>
       <p className="muted foot-note">
-        A auditoria começou a registrar em dezembro de 2026; antes disso só aparecem bosses e sorteios do histórico (marcados como “histórico”). Live só é detectada em canais com Twitch, Kick ou
-        YouTube conectados.
+        A auditoria registra tudo desde 10/12/2026 às 10h51. Antes disso aparece só o que o sistema já guardava (marcado como “histórico”): bosses, sorteios, desafios e sessões de pescaria e expedição
+        reconstruídas pelo último lance de cada pessoa. Duelos, corridas e os outros minigames anteriores não tinham registro. Live só é detectada em canais com Twitch, Kick ou YouTube conectados.
       </p>
     </>
   );

@@ -107,3 +107,33 @@ describe('Auditoria na sala', () => {
     expect(saves.length).toBeLessThanOrEqual(2);
   });
 });
+
+describe('Importação do histórico antigo (v2)', () => {
+  it('reconstrói sessões de pescaria pelo último lance e não repete o que já foi importado', () => {
+    const save = new AuditLog(null, T0);
+    save.importHistory([], []);
+    const old = { ...save.toSave(T0), importV: 1 };
+    const a = new AuditLog(JSON.parse(JSON.stringify(old)), T0);
+    expect(a.importV).toBe(1);
+    const day = T0 - 5 * 86_400_000;
+    a.importOld(
+      {
+        boss: [{ at: T0 - MIN, skin: 'dragao', name: 'Dragão', result: 'victory', durationMs: MIN, participants: 3, totalHits: 1, maxHp: 1, finalBlow: null, top: null }] as never,
+        giveaways: [],
+        challenges: [{ text: 'Fazer 10 flexões', result: 'done', votes: 7, at: day }],
+        fishing: { 'twitch:a': day, 'twitch:b': day + 20 * MIN, 'twitch:c': day + 45 * MIN, 'youtube:d': day + 3 * 86_400_000, 'simulator:sim-1': day + 2 * 86_400_000 },
+        expedition: {},
+      },
+      T0,
+    );
+    const list = a.list();
+    // boss não volta (já era da v1); desafio entra
+    expect(list.filter((e) => e.game === 'boss')).toHaveLength(0);
+    expect(list.find((e) => e.game === 'challenge')?.detail).toBe('Fazer 10 flexões · cumprido');
+    const fish = list.filter((e) => e.kind === 'fishing');
+    expect(fish.filter((e) => !e.test).map((e) => e.people)).toEqual([1, 3]);
+    expect(fish.find((e) => e.people === 3)).toMatchObject({ at: day, end: day + 45 * MIN });
+    expect(fish.some((e) => e.test)).toBe(true);
+    expect(a.toSave(T0).importV).toBe(2);
+  });
+});

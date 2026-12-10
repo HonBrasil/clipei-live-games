@@ -4801,6 +4801,8 @@ export interface AuditSave {
   open: Record<string, AuditEvent & { ids?: string[] }>;
   /** última vez que a sala estava viva */
   seen: number;
+  /** versão da importação do histórico antigo já feita */
+  importV?: number;
 }
 
 export const AUDIT_KEEP_DAYS = 120;

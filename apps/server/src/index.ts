@@ -46,7 +46,9 @@ import {
 } from '@clipei/shared';
 import { config, twitchConfigured } from './config.ts';
 import { auditStore, flushStore, initStore, liveStore, store, type LiveSave, type StoredChannel } from './store.ts';
-import { AuditLog } from './audit.ts';
+import { AUDIT_IMPORT_V, AuditLog } from './audit.ts';
+/** Quando a auditoria entrou no ar (10/12/2026 10:51 em Brasília): antes disso só há histórico importado. */
+const AUDIT_STARTED_AT = Date.UTC(2026, 11, 10, 13, 51);
 import * as billing from './billing.ts';
 import { ipConfigured } from './infinitepay.ts';
 import { RoomManager, type LiveRoomDump, type Room } from './rooms.ts';
@@ -571,7 +573,22 @@ function roomFor(ch: StoredChannel): Room {
   if (!room.auditBound) {
     const saved = auditStore.get(ch.id);
     room.audit = new AuditLog(saved);
-    if (!saved) room.audit.importHistory(ch.history ?? [], ch.settings?.giveaway?.history ?? []);
+    if (room.audit.importV < AUDIT_IMPORT_V) {
+      // só o que aconteceu antes da auditoria existir (o resto já está registrado)
+      const before = saved?.events.filter((e) => !e.imported).reduce((m, e) => Math.min(m, e.at), Date.now()) ?? Date.now();
+      const fish = store.getFishing(ch.id);
+      const exp = store.getExpedition(ch.id);
+      room.audit.importOld(
+        {
+          boss: ch.history ?? [],
+          giveaways: ch.settings?.giveaway?.history ?? [],
+          challenges: ch.settings?.challenge?.history ?? [],
+          fishing: Object.fromEntries(Object.entries(fish?.players ?? {}).map(([k, p]) => [k, p.lastCastAt ?? 0])),
+          expedition: Object.fromEntries(Object.entries(exp?.heroes ?? {}).map(([k, h]) => [k, h.at ?? 0])),
+        },
+        Math.min(before, AUDIT_STARTED_AT),
+      );
+    }
     room.auditLiveTracked = () => {
       const c = cur();
       return Boolean((c.tokens && twitchConfigured()) || (c.kick && kickConfigured()) || (c.youtube && youtubeConfigured()));
