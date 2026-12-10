@@ -1,5 +1,10 @@
-import type { WebSocket } from 'ws';
-import { decodeValue, dumpState, encodeValue, loadState } from './live-state.ts';
+import type { WebSocket } from "ws";
+import {
+  decodeValue,
+  dumpState,
+  encodeValue,
+  loadState,
+} from "./live-state.ts";
 import {
   AutoSpawner,
   BossGame,
@@ -51,6 +56,7 @@ import {
   parseFishingChatCommand,
   fishingCatchAnnouncement,
   fishingChatReport,
+  fishingCurseAnnouncement,
   GameLoop,
   loopNextAnnouncement,
   parseLoopChatCommand,
@@ -81,7 +87,7 @@ import {
   supportName,
   supportThanks,
   type BossEvent,
-} from '@clipei/games';
+} from "@clipei/games";
 import {
   BOSS_SKINS,
   BOSS_SKIN_IDS,
@@ -117,6 +123,8 @@ import {
   type GiveawaySnapshot,
   type ExpeditionSnapshot,
   type FishCatch,
+  type FishReward,
+  type FisherDetail,
   type ExpeditionOverview,
   type ObsTestResult,
   type ChallengeStatus,
@@ -133,8 +141,8 @@ import {
   type RoyaleSnapshot,
   type RoyaleStatus,
   ROYALE_REGION_IDS,
-} from '@clipei/shared';
-import { ChatSimulator } from './simulator.ts';
+} from "@clipei/shared";
+import { ChatSimulator } from "./simulator.ts";
 
 export type ChatSender = (text: string) => Promise<void>;
 
@@ -149,26 +157,35 @@ export interface RoomHooks {
   clipSaved?: (clips: ClipRecord[]) => void;
   historySaved?: (history: FightRecord[]) => void;
 }
-export type HpMode = 'auto' | 'fixed';
+export type HpMode = "auto" | "fixed";
 
 /** Jogos guardados na troca de servidor (cada um é recriado e recebe o estado salvo). */
-const LIVE_GAMES = ['game', 'race', 'duel', 'royale', 'kite', 'defense', 'termo', 'penalty'] as const;
+const LIVE_GAMES = [
+  "game",
+  "race",
+  "duel",
+  "royale",
+  "kite",
+  "defense",
+  "termo",
+  "penalty",
+] as const;
 type LiveGameKey = (typeof LIVE_GAMES)[number];
 /** Campos da sala que acompanham os jogos (para não anunciar de novo o que já foi anunciado). */
 const LIVE_FIELDS = [
-  'lastConfig',
-  'hpMode',
-  'challengeStatus',
-  'raceStatus',
-  'duelStatus',
-  'royaleStatus',
-  'kiteStatus',
-  'defenseStatus',
-  'defenseDangerSaid',
-  'termoStatus',
-  'termoRound',
-  'penaltyStatus',
-  'giveawayNudges',
+  "lastConfig",
+  "hpMode",
+  "challengeStatus",
+  "raceStatus",
+  "duelStatus",
+  "royaleStatus",
+  "kiteStatus",
+  "defenseStatus",
+  "defenseDangerSaid",
+  "termoStatus",
+  "termoRound",
+  "penaltyStatus",
+  "giveawayNudges",
 ] as const;
 export interface LiveRoomDump {
   v: 1;
@@ -180,7 +197,13 @@ export interface LiveRoomDump {
   fields: Record<string, unknown>;
 }
 
-const DEFAULT_CONFIG: BossConfig = { skin: 'glitchador', name: 'Glitchador', maxHp: 10_000, durationSec: 180, cooldownMs: 2000 };
+const DEFAULT_CONFIG: BossConfig = {
+  skin: "glitchador",
+  name: "Glitchador",
+  maxHp: 10_000,
+  durationSec: 180,
+  cooldownMs: 2000,
+};
 const BOT_MIN_INTERVAL_MS = 1500;
 const HELP_COOLDOWN_MS = 30_000;
 const STATUS_EVERY_MS = 3000;
@@ -197,8 +220,14 @@ const RACE_BROADCAST_MS = 200;
  * Quem tinha o boss automático ligado (e nunca mexeu no Modo Loop) passa a ter o
  * Temporizador ligado só com o Boss, no mesmo intervalo, boss e mínimo de chat.
  */
-export function migrateAutoSpawn(s: RoomSettings, saved: unknown): RoomSettings {
-  const raw = (saved ?? {}) as { loop?: unknown; autoSpawn?: { enabled?: boolean } };
+export function migrateAutoSpawn(
+  s: RoomSettings,
+  saved: unknown,
+): RoomSettings {
+  const raw = (saved ?? {}) as {
+    loop?: unknown;
+    autoSpawn?: { enabled?: boolean };
+  };
   if (raw.loop !== undefined || !raw.autoSpawn?.enabled) return s;
   const a = s.autoSpawn;
   return {
@@ -207,10 +236,10 @@ export function migrateAutoSpawn(s: RoomSettings, saved: unknown): RoomSettings 
     loop: {
       ...s.loop,
       enabled: true,
-      mode: 'timer',
+      mode: "timer",
       intervalMin: a.intervalMin,
       bossSkin: a.skin,
-      games: ['boss'],
+      games: ["boss"],
       minChatters: a.minChatters,
       onlyLive: true,
       announce: a.warn,
@@ -234,23 +263,34 @@ export class Room {
   termo: TermoGame | null = null;
   /** Desafios do Chat (sempre existe: o desafio valendo convive com os outros jogos) */
   readonly challenge = new ChallengeGame();
-  private challengeStatus: ChallengeStatus = 'idle';
+  private challengeStatus: ChallengeStatus = "idle";
   private lastChallengeAt = 0;
   private lastChallengeSay = 0;
   /** ranking da semana do Termo (o index liga ao banco) */
-  termoSave: { get: () => TermoSave | null; set: (s: TermoSave) => void } | null = null;
+  termoSave: {
+    get: () => TermoSave | null;
+    set: (s: TermoSave) => void;
+  } | null = null;
   /** Avatares do Chat: escolhas salvas (!trocar, !avatar) e nomes dos bots da Clipei. */
-  avatarSave: { get: () => AvatarSave | null; set: (s: AvatarSave) => void } | null = null;
+  avatarSave: {
+    get: () => AvatarSave | null;
+    set: (s: AvatarSave) => void;
+  } | null = null;
   avatarBots: () => string[] = () => [];
   /** Lista de quem está no chat da Twitch (só com a permissão moderator:read:chatters). */
-  chattersFetch: (() => Promise<{ id: string; login: string; name: string }[]>) | null = null;
+  chattersFetch:
+    (() => Promise<{ id: string; login: string; name: string }[]>) | null =
+    null;
   private chattersAt = 0;
   private chattersBusy = false;
   /** Último erro ao buscar quem está no chat (mostrado no painel). */
   chattersProblem: string | null = null;
   /** Moedas do canal: carteiras salvas e link da vitrine pública. */
-  walletSave: { get: () => WalletSave | null; set: (w: WalletSave) => void } | null = null;
-  shopUrl = '';
+  walletSave: {
+    get: () => WalletSave | null;
+    set: (w: WalletSave) => void;
+  } | null = null;
+  shopUrl = "";
   readonly economy = new Economy(() => this.walletSave?.get() ?? null);
   /** Sorteio do Chat. */
   readonly giveaway = new Giveaway();
@@ -267,8 +307,14 @@ export class Room {
   private lastAvatarPrune = 0;
   private lastAvatarReply = 0;
   /** Expedição do Chat: progresso salvo do canal. */
-  expeditionSave: { get: () => ExpeditionSave | null; set: (s: ExpeditionSave) => void } | null = null;
-  private readonly expReal = new ExpeditionGame(DEFAULT_SETTINGS.expedition, () => this.expeditionSave?.get() ?? null);
+  expeditionSave: {
+    get: () => ExpeditionSave | null;
+    set: (s: ExpeditionSave) => void;
+  } | null = null;
+  private readonly expReal = new ExpeditionGame(
+    DEFAULT_SETTINGS.expedition,
+    () => this.expeditionSave?.get() ?? null,
+  );
   /** Enquanto o chat simulado roda, uma expedição de teste (não mexe no progresso de verdade). */
   private expSim: ExpeditionGame | null = null;
   private lastExpBroadcast = 0;
@@ -282,7 +328,7 @@ export class Room {
   /** Modo Loop: rodízio automático de minigames. */
   readonly loop = new GameLoop();
   lastConfig: BossConfig = { ...DEFAULT_CONFIG };
-  hpMode: HpMode = 'auto';
+  hpMode: HpMode = "auto";
   readonly sockets = new Set<WebSocket>();
   readonly simulator: ChatSimulator;
   /** O simulador já acompanhou um jogo desde que foi ligado. */
@@ -309,18 +355,18 @@ export class Room {
   private lastSpawnCheck = 0;
   private lastStatusAt = 0;
   private lastRaceAt = 0;
-  private raceStatus: RaceStatus = 'idle';
-  private duelStatus: DuelStatus = 'idle';
-  private royaleStatus: RoyaleStatus = 'idle';
+  private raceStatus: RaceStatus = "idle";
+  private duelStatus: DuelStatus = "idle";
+  private royaleStatus: RoyaleStatus = "idle";
   private lastRoyaleAt = 0;
-  private kiteStatus: KiteStatus = 'idle';
-  private defenseStatus: DefenseStatus = 'idle';
-  private termoStatus: TermoStatus = 'idle';
+  private kiteStatus: KiteStatus = "idle";
+  private defenseStatus: DefenseStatus = "idle";
+  private termoStatus: TermoStatus = "idle";
   private termoRound = 0;
   private lastTermoAt = 0;
   private lastDefenseAt = 0;
   private defenseDangerSaid = false;
-  private penaltyStatus: PenaltyStatus = 'idle';
+  private penaltyStatus: PenaltyStatus = "idle";
   private lastFishingAt = 0;
   private fishingPaused = false;
   private lastRankingAt = 0;
@@ -330,7 +376,7 @@ export class Room {
   private fishChatBufAt = 0;
   private fishCooldownSaid = new Map<string, number>();
   /** Página pública da pescaria (o !ranking manda o link). */
-  fishingUrl = '';
+  fishingUrl = "";
   private lastPenaltyAt = 0;
   private lastKiteAt = 0;
 
@@ -341,7 +387,10 @@ export class Room {
     public demo: boolean,
     settings: RoomSettings = DEFAULT_SETTINGS,
   ) {
-    this.settings = migrateAutoSpawn(mergeSettings(DEFAULT_SETTINGS, settings), settings);
+    this.settings = migrateAutoSpawn(
+      mergeSettings(DEFAULT_SETTINGS, settings),
+      settings,
+    );
     this.expReal.config = this.settings.expedition;
     this.spawner = new AutoSpawner(this.settings.autoSpawn);
     this.simulator = new ChatSimulator(channelId, (e) => this.handleChat(e));
@@ -349,95 +398,192 @@ export class Room {
       const pg = this.penalty;
       if (pg?.isActive) {
         const x = Math.random();
-        if (pg.status === 'lobby') return x < 0.35 ? '!a' : x < 0.7 ? '!b' : 'chatter';
-        return x < 0.2 ? '!esq' : x < 0.35 ? '!meio' : x < 0.55 ? '!dir' : 'chatter';
+        if (pg.status === "lobby")
+          return x < 0.35 ? "!a" : x < 0.7 ? "!b" : "chatter";
+        return x < 0.2
+          ? "!esq"
+          : x < 0.35
+            ? "!meio"
+            : x < 0.55
+              ? "!dir"
+              : "chatter";
       }
       if (this.challenge.isVoting) {
         const n = this.challenge.options.length;
-        return Math.random() < 0.5 ? `!${1 + Math.floor(Math.random() * n)}` : 'chatter';
+        return Math.random() < 0.5
+          ? `!${1 + Math.floor(Math.random() * n)}`
+          : "chatter";
       }
       const tg = this.termo;
       if (tg?.isActive) {
-        if (tg.status !== 'playing' || Math.random() < 0.6) return 'chatter';
-        const pool = ['casal', 'porta', 'terra', 'sonho', 'livro', 'praia', 'campo', 'tempo', 'carro', 'nuvem', 'festa', 'plano'];
-        return Math.random() < 0.04 ? `!t ${tg.answer}` : `!t ${pool[Math.floor(Math.random() * pool.length)]}`;
+        if (tg.status !== "playing" || Math.random() < 0.6) return "chatter";
+        const pool = [
+          "casal",
+          "porta",
+          "terra",
+          "sonho",
+          "livro",
+          "praia",
+          "campo",
+          "tempo",
+          "carro",
+          "nuvem",
+          "festa",
+          "plano",
+        ];
+        return Math.random() < 0.04
+          ? `!t ${tg.answer}`
+          : `!t ${pool[Math.floor(Math.random() * pool.length)]}`;
       }
       const dg = this.defense;
       if (dg?.isActive) {
         const x = Math.random();
-        if (dg.status === 'vote') return x < 0.2 ? '!fogo' : x < 0.35 ? '!gelo' : x < 0.5 ? '!muralha' : 'chatter';
-        if (dg.status === 'lobby') return x < 0.25 ? '!arqueiro' : x < 0.45 ? '!mago' : x < 0.65 ? '!canhao' : 'chatter';
-        return x < 0.15 ? '!atk' : x < 0.2 ? '!arqueiro' : 'chatter';
+        if (dg.status === "vote")
+          return x < 0.2
+            ? "!fogo"
+            : x < 0.35
+              ? "!gelo"
+              : x < 0.5
+                ? "!muralha"
+                : "chatter";
+        if (dg.status === "lobby")
+          return x < 0.25
+            ? "!arqueiro"
+            : x < 0.45
+              ? "!mago"
+              : x < 0.65
+                ? "!canhao"
+                : "chatter";
+        return x < 0.15 ? "!atk" : x < 0.2 ? "!arqueiro" : "chatter";
       }
       const kg = this.kite;
       if (kg?.isActive) {
         const x = Math.random();
-        const models = ['', '', 'raia', 'capucheta', 'arraia', 'peixinho'];
-        if (kg.status === 'lobby') return x < 0.7 ? `!pipa ${models[Math.floor(Math.random() * models.length)]}`.trim() : 'chatter';
-        return x < 0.12 ? '!puxar' : x < 0.22 ? '!dibicar' : x < 0.34 ? '!descarregar' : x < 0.5 ? '!aparar' : 'chatter';
+        const models = ["", "", "raia", "capucheta", "arraia", "peixinho"];
+        if (kg.status === "lobby")
+          return x < 0.7
+            ? `!pipa ${models[Math.floor(Math.random() * models.length)]}`.trim()
+            : "chatter";
+        return x < 0.12
+          ? "!puxar"
+          : x < 0.22
+            ? "!dibicar"
+            : x < 0.34
+              ? "!descarregar"
+              : x < 0.5
+                ? "!aparar"
+                : "chatter";
       }
       const br = this.royale;
       if (br?.isActive) {
         const x = Math.random();
-        const place = ROYALE_REGION_IDS[Math.floor(Math.random() * ROYALE_REGION_IDS.length)];
-        if (br.status === 'lobby') return x < 0.5 ? `!cair ${place}` : x < 0.8 ? '!entrar' : 'chatter';
-        if (br.status === 'play') return x < 0.35 ? `!caixa ${place}` : x < 0.5 ? '!curar' : 'chatter';
-        return 'chatter';
+        const place =
+          ROYALE_REGION_IDS[
+            Math.floor(Math.random() * ROYALE_REGION_IDS.length)
+          ];
+        if (br.status === "lobby")
+          return x < 0.5 ? `!cair ${place}` : x < 0.8 ? "!entrar" : "chatter";
+        if (br.status === "play")
+          return x < 0.35 ? `!caixa ${place}` : x < 0.5 ? "!curar" : "chatter";
+        return "chatter";
       }
       const d = this.duel;
       if (d?.isActive) {
         const x = Math.random();
-        if (d.status === 'lobby') return x < 0.15 ? '!duelo' : 'chatter';
-        if (d.status === 'fire') return x < 0.45 ? '!bang' : x < 0.75 ? (x < 0.6 ? '!1' : '!2') : 'chatter';
-        return x < 0.03 ? '!bang' : x < 0.5 ? (x < 0.3 ? '!1' : '!2') : 'chatter';
+        if (d.status === "lobby") return x < 0.15 ? "!duelo" : "chatter";
+        if (d.status === "fire")
+          return x < 0.45
+            ? "!bang"
+            : x < 0.75
+              ? x < 0.6
+                ? "!1"
+                : "!2"
+              : "chatter";
+        return x < 0.03
+          ? "!bang"
+          : x < 0.5
+            ? x < 0.3
+              ? "!1"
+              : "!2"
+            : "chatter";
       }
       const r = this.race;
       if (!r?.isActive) {
         if (this.game?.isRunning) return undefined; // boss: !atk e !ult
         // nenhum jogo na tela: só conversa (e pesca, se a pescaria estiver ligada)
-        if (this.giveaway.status === 'open' && Math.random() < 0.3) return `!${this.giveaway.command}`;
+        if (this.giveaway.status === "open" && Math.random() < 0.3)
+          return `!${this.giveaway.command}`;
         // compras na loja só quando o streamer pede (Testar → "compram na loja")
-        if (this.settings.economy.enabled && this.simulator.status.shop && Math.random() < 0.05) {
-          const items = Economy.catalog(this.settings.economy, { fishing: this.settings.fishing.enabled });
-          if (items.length) return `!comprar ${items[Math.floor(Math.random() * items.length)].id}`;
+        if (
+          this.settings.economy.enabled &&
+          this.simulator.status.shop &&
+          Math.random() < 0.05
+        ) {
+          const items = Economy.catalog(this.settings.economy, {
+            fishing: this.settings.fishing.enabled,
+          });
+          if (items.length)
+            return `!comprar ${items[Math.floor(Math.random() * items.length)].id}`;
         }
         if (this.settings.expedition.enabled) {
           const y = Math.random();
-          if (y < 0.03) return '!skill';
-          if (y < 0.1) return `!classe ${['guerreiro', 'mago', 'arqueiro', 'clerigo', 'ladino'][Math.floor(Math.random() * 5)]}`;
+          if (y < 0.03) return "!skill";
+          if (y < 0.1)
+            return `!classe ${["guerreiro", "mago", "arqueiro", "clerigo", "ladino"][Math.floor(Math.random() * 5)]}`;
         }
         if (this.settings.avatars.enabled && this.settings.avatars.commands) {
           const y = Math.random();
-          if (y < 0.05) return '!pular';
-          if (y < 0.07) return '!dançar';
+          if (y < 0.05) return "!pular";
+          if (y < 0.07) return "!dançar";
         }
         if (this.settings.fishing.enabled) {
           const x = Math.random();
-          return x < 0.3 ? '!pescar' : x < 0.32 ? '!peixes' : 'chatter';
+          return x < 0.3 ? "!pescar" : x < 0.32 ? "!peixes" : "chatter";
         }
-        return 'chatter';
+        return "chatter";
       }
-      if (r.status === 'lobby') return Math.random() < 0.6 ? '!correr' : 'chatter';
-      return r.turboOpen && Math.random() < 0.5 ? '!turbo' : 'chatter';
+      if (r.status === "lobby")
+        return Math.random() < 0.6 ? "!correr" : "chatter";
+      return r.turboOpen && Math.random() < 0.5 ? "!turbo" : "chatter";
     };
   }
 
   /** Só um minigame por vez na tela. */
-  activeGame(): 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | null {
-    if (this.game?.isRunning) return 'boss';
-    if (this.race?.isActive) return 'race';
-    if (this.duel?.isActive) return 'duel';
-    if (this.royale?.isActive) return 'royale';
-    if (this.kite?.isActive) return 'kite';
-    if (this.penalty?.isActive) return 'penalty';
-    if (this.defense?.isActive) return 'defense';
-    if (this.termo?.isActive) return 'termo';
-    if (this.challenge.isVoting) return 'challenge';
+  activeGame():
+    | "boss"
+    | "race"
+    | "duel"
+    | "royale"
+    | "kite"
+    | "penalty"
+    | "defense"
+    | "termo"
+    | "challenge"
+    | null {
+    if (this.game?.isRunning) return "boss";
+    if (this.race?.isActive) return "race";
+    if (this.duel?.isActive) return "duel";
+    if (this.royale?.isActive) return "royale";
+    if (this.kite?.isActive) return "kite";
+    if (this.penalty?.isActive) return "penalty";
+    if (this.defense?.isActive) return "defense";
+    if (this.termo?.isActive) return "termo";
+    if (this.challenge.isVoting) return "challenge";
     return null;
   }
 
-  private busyText(busy: NonNullable<ReturnType<Room['activeGame']>>) {
-    const what = { boss: 'um boss na arena', race: 'uma corrida rolando', duel: 'um duelo rolando', royale: 'um Battle Royale rolando', kite: 'um Pipa Combate no céu', penalty: 'uma disputa de pênaltis rolando', defense: 'uma Defesa da Base rolando', termo: 'um Termo do Chat rolando', challenge: 'uma votação de desafio rolando' }[busy];
+  private busyText(busy: NonNullable<ReturnType<Room["activeGame"]>>) {
+    const what = {
+      boss: "um boss na arena",
+      race: "uma corrida rolando",
+      duel: "um duelo rolando",
+      royale: "um Battle Royale rolando",
+      kite: "um Pipa Combate no céu",
+      penalty: "uma disputa de pênaltis rolando",
+      defense: "uma Defesa da Base rolando",
+      termo: "um Termo do Chat rolando",
+      challenge: "uma votação de desafio rolando",
+    }[busy];
     return `Tem ${what}. Um jogo por vez: espere terminar.`;
   }
 
@@ -480,14 +626,18 @@ export class Room {
       overlays: this.overlayCount,
       chatters: this.activity.count(),
     });
-    if (action?.type === 'expired') {
+    if (action?.type === "expired") {
       this.updateSettings({ loop: { enabled: false } });
-      this.say('🔁 Modo Loop desligado: acabou o tempo programado pelo streamer.');
-    } else if (action?.type === 'scheduled') {
-      if (cfg.announce && action.announce) this.say(loopNextAnnouncement(action.game, action.at - now));
-    } else if (action?.type === 'warn') {
-      if (cfg.announce) this.say(loopNextAnnouncement(action.game, action.at - now));
-    } else if (action?.type === 'start') {
+      this.say(
+        "🔁 Modo Loop desligado: acabou o tempo programado pelo streamer.",
+      );
+    } else if (action?.type === "scheduled") {
+      if (cfg.announce && action.announce)
+        this.say(loopNextAnnouncement(action.game, action.at - now));
+    } else if (action?.type === "warn") {
+      if (cfg.announce)
+        this.say(loopNextAnnouncement(action.game, action.at - now));
+    } else if (action?.type === "start") {
       if (!this.loopStart(action.game)) this.loop.failed(now, action.game);
     }
     if (this.loop.dirty) this.broadcastLoop();
@@ -496,24 +646,24 @@ export class Room {
   private loopStart(game: LoopGameId): boolean {
     if (this.activeGame()) return false;
     switch (game) {
-      case 'boss':
+      case "boss":
         this.startQuick(this.settings.loop.bossSkin);
         return true;
-      case 'race':
+      case "race":
         return this.startRace().ok;
-      case 'duel':
+      case "duel":
         return this.startDuel().ok;
-      case 'royale':
+      case "royale":
         return this.startRoyale().ok;
-      case 'kite':
+      case "kite":
         return this.startKite().ok;
-      case 'penalty':
+      case "penalty":
         return this.startPenalty().ok;
-      case 'defense':
+      case "defense":
         return this.startDefense().ok;
-      case 'termo':
+      case "termo":
         return this.startTermo().ok;
-      case 'challenge':
+      case "challenge":
         return this.startChallengeVote().ok;
     }
   }
@@ -537,7 +687,7 @@ export class Room {
   }
 
   private broadcastLoop() {
-    this.broadcast({ type: 'loop', state: this.loopSnapshot() });
+    this.broadcast({ type: "loop", state: this.loopSnapshot() });
   }
 
   // ─── Pescaria da Live ──────────────────────────────────────
@@ -546,45 +696,62 @@ export class Room {
   private handleFishingChat(event: ChatEvent) {
     const mod = parseFishingChatCommand(event);
     if (mod) {
-      if (mod.type === 'shoal') {
-        if (this.settings.fishing.enabled && !this.activeGame()) this.fishingShoal();
-      } else this.updateSettings({ fishing: { enabled: mod.type === 'on' } });
+      if (mod.type === "shoal") {
+        if (this.settings.fishing.enabled && !this.activeGame())
+          this.fishingShoal();
+      } else this.updateSettings({ fishing: { enabled: mod.type === "on" } });
       return true;
     }
-    if (!this.settings.fishing.enabled || this.fishingShouldPause() || !this.entitled()) return false;
+    if (
+      !this.settings.fishing.enabled ||
+      this.fishingShouldPause() ||
+      !this.entitled()
+    )
+      return false;
     this.fishing.config = this.settings.fishing;
     this.fishing.publicUrl = this.fishingUrl;
     const action = this.fishing.handle(event);
-    if (action.type === 'none') return false;
+    if (action.type === "none") return false;
     // só no chat: sem o lago na tela, avisa (uma vez) quanto falta para lançar de novo
-    if (action.type === 'cooldown' && this.settings.fishing.mode === 'chat') {
+    if (action.type === "cooldown" && this.settings.fishing.mode === "chat") {
       const key = `${event.platform}:${event.user.id}`;
       const now = Date.now();
       if (now - (this.fishCooldownSaid.get(key) ?? 0) > 20_000) {
         this.fishCooldownSaid.set(key, now);
         if (this.fishCooldownSaid.size > 2000) this.fishCooldownSaid.clear();
-        this.say(`⏳ ${event.user.displayName}, sua linha volta em ${action.waitSec} s.`);
+        this.say(
+          `⏳ ${event.user.displayName}, sua linha volta em ${action.waitSec} s.`,
+        );
       }
     }
-    if (action.type === 'say') {
+    if (action.type === "say") {
       const key = `${event.platform}:${event.user.id}`;
       const now = Date.now();
       const isRanking = /^!(ranking|top)\b/i.test(event.text.trim());
-      if (isRanking ? now - this.lastRankingAt > 30_000 : now - (this.fishSummaryAt.get(key) ?? 0) > 60_000) {
+      if (
+        isRanking
+          ? now - this.lastRankingAt > 30_000
+          : now - (this.fishSummaryAt.get(key) ?? 0) > 60_000
+      ) {
         if (isRanking) this.lastRankingAt = now;
         else this.fishSummaryAt.set(key, now);
         this.say(action.text);
       }
     }
-    if (action.type === 'cast') this.broadcastFishing();
+    if (action.type === "cast") this.broadcastFishing();
     return true;
   }
 
   /** Cardume (botão do painel, !cardume dos mods ou raid). */
-  fishingShoal(seconds = this.settings.gameSupport.fishing.raid.p.seconds ?? 120) {
+  fishingShoal(
+    seconds = this.settings.gameSupport.fishing.raid.p.seconds ?? 120,
+  ) {
     if (!this.settings.fishing.enabled) return false;
     this.fishing.shoal(Date.now(), seconds);
-    this.say(`🐟 CARDUME NO LAGO! Por ${Math.round(seconds / 60)} min: sorte e pontos em dobro e espera pela metade. Digite !pescar!`, 'success');
+    this.say(
+      `🐟 CARDUME NO LAGO! Por ${Math.round(seconds / 60)} min: sorte e pontos em dobro e espera pela metade. Digite !pescar!`,
+      "success",
+    );
     this.broadcastFishing();
     return true;
   }
@@ -595,7 +762,7 @@ export class Room {
 
   /** No modo "na tela" a pescaria pausa quando outro minigame ocupa a tela; só no chat, ela segue. */
   private fishingShouldPause() {
-    return this.settings.fishing.mode !== 'chat' && !!this.activeGame();
+    return this.settings.fishing.mode !== "chat" && !!this.activeGame();
   }
 
   private tickFishing(now: number) {
@@ -617,27 +784,65 @@ export class Room {
       return;
     }
     if (!paused) {
-      const chatOnly = this.settings.fishing.mode === 'chat';
+      const chatOnly = this.settings.fishing.mode === "chat";
       const eco = this.settings.economy;
-      const coinEmoji = eco.enabled ? eco.emoji : '';
+      const coinEmoji = eco.enabled ? eco.emoji : "";
       for (const c of f.update(now)) {
-        // loja única: peixe também rende moedas
+        if (c.curse) {
+          // maldição: tira moedas da carteira (fixo + % do saldo) e sempre aparece no chat
+          const def = this.settings.fishing.curses.list.find(
+            (k) => k.id === c.curse!.id,
+          );
+          const bal = this.economy.get(c.key)?.c ?? 0;
+          if (eco.enabled && def && bal > 0) {
+            const lost = Math.min(
+              bal,
+              def.coins + Math.floor((bal * def.pct) / 100),
+            );
+            if (lost > 0) {
+              this.economy.adjust(c.key, -lost);
+              c.curse.lostCoins = lost;
+            }
+          }
+          this.say(fishingCurseAnnouncement(c, coinEmoji), "warning");
+          continue;
+        }
+        // loja única: peixe também rende moedas (em dobro com ouro em dobro)
         if (eco.enabled && eco.fishPct > 0 && c.points > 0 && this.earning()) {
-          const coins = Math.round((c.points * eco.fishPct) / 100);
+          const coins = Math.round(
+            ((c.points * eco.fishPct) / 100) * f.coinMultiplier(c.key, now),
+          );
           if (coins > 0) c.coins = this.economy.earn(c.key, c.name, coins, now);
         }
-        const order = ['raro', 'epico', 'lendario'];
+        const order = ["raro", "epico", "lendario"];
         const min = this.settings.fishing.announce;
-        const big = min !== 'nunca' && order.indexOf(c.rarity) >= order.indexOf(min);
-        if (chatOnly && !(big && (c.rarity === 'epico' || c.rarity === 'lendario'))) {
+        const big =
+          min !== "nunca" && order.indexOf(c.rarity) >= order.indexOf(min);
+        if (
+          chatOnly &&
+          !(big && (c.rarity === "epico" || c.rarity === "lendario"))
+        ) {
           // só no chat: cada pesca é contada (as que saem juntas vão na mesma mensagem)
           if (!this.fishChatBuf.length) this.fishChatBufAt = now;
           this.fishChatBuf.push(c);
-        } else if (big || chatOnly) this.say(fishingCatchAnnouncement(c, coinEmoji), c.rarity === 'lendario' ? 'success' : 'info');
+        } else if (big || chatOnly)
+          this.say(
+            fishingCatchAnnouncement(c, coinEmoji),
+            c.rarity === "lendario" ? "success" : "info",
+          );
       }
     }
-    if (this.fishChatBuf.length && (now - this.fishChatBufAt >= 3000 || this.fishChatBuf.length >= 5)) {
-      this.say(fishingChatReport(this.fishChatBuf, 5, this.settings.economy.enabled ? this.settings.economy.emoji : ''));
+    if (
+      this.fishChatBuf.length &&
+      (now - this.fishChatBufAt >= 3000 || this.fishChatBuf.length >= 5)
+    ) {
+      this.say(
+        fishingChatReport(
+          this.fishChatBuf,
+          5,
+          this.settings.economy.enabled ? this.settings.economy.emoji : "",
+        ),
+      );
       this.fishChatBuf = [];
     }
     if (f.dirty && now - this.lastFishingAt >= 250) this.broadcastFishing();
@@ -645,15 +850,28 @@ export class Room {
 
   private broadcastFishing() {
     this.lastFishingAt = Date.now();
-    this.broadcast({ type: 'fishing', state: this.fishing.snapshot(Date.now(), this.fishingPaused) });
+    this.broadcast({
+      type: "fishing",
+      state: this.fishing.snapshot(Date.now(), this.fishingPaused),
+    });
   }
 
   // ─── Avatares do Chat ──────────────────────────────────────
 
   private trackAvatar(event: ChatEvent) {
-    const up = this.avatars.handle(event, this.settings.avatars, Date.now(), this.avatarBots());
+    const up = this.avatars.handle(
+      event,
+      this.settings.avatars,
+      Date.now(),
+      this.avatarBots(),
+    );
     if (!up) return;
-    this.broadcast({ type: 'avatar', a: this.dress(up.a), ...(up.text ? { text: up.text } : {}), ...(up.action ? { action: up.action } : {}) });
+    this.broadcast({
+      type: "avatar",
+      a: this.dress(up.a),
+      ...(up.text ? { text: up.text } : {}),
+      ...(up.action ? { action: up.action } : {}),
+    });
     if (up.reply && Date.now() - this.lastAvatarReply > 15_000) {
       this.lastAvatarReply = Date.now();
       this.say(up.reply);
@@ -663,9 +881,14 @@ export class Room {
   /** A cada minuto, quem está no chat da Twitch vira avatar também. */
   private pollChatters(now: number) {
     const cfg = this.settings.avatars;
-    const forAvatars = cfg.enabled && cfg.lurkers && cfg.who === 'all';
+    const forAvatars = cfg.enabled && cfg.lurkers && cfg.who === "all";
     const forExpedition = this.settings.expedition.enabled;
-    if ((!forAvatars && !this.settings.economy.enabled && !forExpedition) || !this.chattersFetch || this.chattersBusy) return;
+    if (
+      (!forAvatars && !this.settings.economy.enabled && !forExpedition) ||
+      !this.chattersFetch ||
+      this.chattersBusy
+    )
+      return;
     if (now - this.chattersAt < 60_000 || this.overlayCount === 0) return;
     this.chattersAt = now;
     this.chattersBusy = true;
@@ -674,16 +897,32 @@ export class Room {
         this.chattersProblem = null;
         const now = Date.now();
         if (this.settings.economy.enabled) {
-          const bots = new Set([...this.settings.avatars.blocked, ...this.avatarBots()]);
-          for (const c of list) if (!bots.has(c.login.toLowerCase())) this.economy.present(`twitch:${c.id}`, c.name, false, now);
+          const bots = new Set([
+            ...this.settings.avatars.blocked,
+            ...this.avatarBots(),
+          ]);
+          for (const c of list)
+            if (!bots.has(c.login.toLowerCase()))
+              this.economy.present(`twitch:${c.id}`, c.name, false, now);
         }
         if (this.settings.expedition.enabled) {
           const exp = this.expedition;
-          for (const c of list) if (!this.expBlocked(c.login)) exp.present(`twitch:${c.id}`, c.name, 'twitch', now);
+          for (const c of list)
+            if (!this.expBlocked(c.login))
+              exp.present(`twitch:${c.id}`, c.name, "twitch", now);
           exp.dirty = true;
         }
-        if (forAvatars && this.avatars.syncChatters(list, 'twitch', this.settings.avatars, now, this.avatarBots()))
-          this.broadcast({ type: 'avatars', list: this.avatarList() });
+        if (
+          forAvatars &&
+          this.avatars.syncChatters(
+            list,
+            "twitch",
+            this.settings.avatars,
+            now,
+            this.avatarBots(),
+          )
+        )
+          this.broadcast({ type: "avatars", list: this.avatarList() });
       })
       .catch((err: Error) => {
         this.chattersProblem = err.message;
@@ -692,12 +931,16 @@ export class Room {
   }
 
   avatarList() {
-    return this.settings.avatars.enabled ? this.avatars.snapshot(this.settings.avatars).map((a) => this.dress(a)) : [];
+    return this.settings.avatars.enabled
+      ? this.avatars.snapshot(this.settings.avatars).map((a) => this.dress(a))
+      : [];
   }
 
   /** Coloca os itens da loja no avatar. */
   private dress(a: AvatarInfo): AvatarInfo {
-    const eq = this.settings.economy.enabled ? this.economy.equipped(a.key) : undefined;
+    const eq = this.settings.economy.enabled
+      ? this.economy.equipped(a.key)
+      : undefined;
     return eq ? { ...a, eq } : a.eq ? { ...a, eq: undefined } : a;
   }
 
@@ -721,7 +964,9 @@ export class Room {
 
   private expBlocked(login: string) {
     const l = login.toLowerCase();
-    return this.settings.avatars.blocked.includes(l) || this.avatarBots().includes(l);
+    return (
+      this.settings.avatars.blocked.includes(l) || this.avatarBots().includes(l)
+    );
   }
 
   private trackExpedition(event: ChatEvent) {
@@ -733,7 +978,11 @@ export class Room {
     // respostas com intervalo: por pessoa e no geral
     const now = Date.now();
     const key = `${event.platform}:${event.user.id}`;
-    if (now - (this.lastExpReply.get(key) ?? 0) < 20_000 || now - this.lastExpReplyAny < 3000) return;
+    if (
+      now - (this.lastExpReply.get(key) ?? 0) < 20_000 ||
+      now - this.lastExpReplyAny < 3000
+    )
+      return;
     this.lastExpReply.set(key, now);
     if (this.lastExpReply.size > 2000) this.lastExpReply.clear();
     this.lastExpReplyAny = now;
@@ -743,8 +992,14 @@ export class Room {
   /** Visual de cada herói: o mesmo dos Avatares do Chat (classe, !trocar e itens da loja). */
   private expLook = (key: string) => {
     const saved = this.avatarSave?.get()?.[key];
-    const eq = this.settings.economy.enabled ? this.economy.equipped(key) : undefined;
-    return { look: saved?.c ?? null, variant: saved?.v ?? 0, ...(eq ? { eq } : {}) };
+    const eq = this.settings.economy.enabled
+      ? this.economy.equipped(key)
+      : undefined;
+    return {
+      look: saved?.c ?? null,
+      variant: saved?.v ?? 0,
+      ...(eq ? { eq } : {}),
+    };
   };
 
   expeditionSnapshot(): ExpeditionSnapshot {
@@ -754,7 +1009,7 @@ export class Room {
   broadcastExpedition() {
     this.lastExpBroadcast = Date.now();
     this.expedition.dirty = false;
-    this.broadcast({ type: 'expedition', state: this.expeditionSnapshot() });
+    this.broadcast({ type: "expedition", state: this.expeditionSnapshot() });
   }
 
   private tickExpedition(now: number) {
@@ -762,12 +1017,23 @@ export class Room {
     const exp = this.expedition;
     if (!cfg.enabled && !exp.dirty) return;
     const simulating = exp === this.expSim;
-    const running = cfg.enabled && this.entitled() && (simulating || !cfg.onlyLive || this.isLive());
+    const running =
+      cfg.enabled &&
+      this.entitled() &&
+      (simulating || !cfg.onlyLive || this.isLive());
     const res = exp.tick(now, running);
     for (const t of res.say) this.say(t);
-    if (res.coins.length && this.earning()) for (const c of res.coins) this.economy.earn(c.key, c.name, c.amount, now);
-    if (exp.dirty && now - this.lastExpBroadcast >= 500) this.broadcastExpedition();
-    if (!simulating && this.expReal.saveDirty && now - this.lastExpSave > 30_000) this.saveExpeditionNow();
+    if (res.coins.length && this.earning())
+      for (const c of res.coins)
+        this.economy.earn(c.key, c.name, c.amount, now);
+    if (exp.dirty && now - this.lastExpBroadcast >= 500)
+      this.broadcastExpedition();
+    if (
+      !simulating &&
+      this.expReal.saveDirty &&
+      now - this.lastExpSave > 30_000
+    )
+      this.saveExpeditionNow();
   }
 
   saveExpeditionNow() {
@@ -779,18 +1045,28 @@ export class Room {
 
   expeditionOverview(): ExpeditionOverview {
     const exp = this.expedition;
-    return { state: this.expeditionSnapshot(), heroes: exp.heroRows(100), totalHeroes: exp.heroCount(), hall: exp.hall() };
+    return {
+      state: this.expeditionSnapshot(),
+      heroes: exp.heroRows(100),
+      totalHeroes: exp.heroCount(),
+      hall: exp.hall(),
+    };
   }
 
   setExpeditionPaused(paused: boolean) {
     this.expedition.setPaused(paused);
-    this.say(paused ? '⏸️ Expedição pausada pelo streamer.' : '▶️ A expedição seguiu viagem!');
+    this.say(
+      paused
+        ? "⏸️ Expedição pausada pelo streamer."
+        : "▶️ A expedição seguiu viagem!",
+    );
     this.broadcastExpedition();
   }
 
-  resetExpedition(scope: 'season' | 'all') {
+  resetExpedition(scope: "season" | "all") {
     const exp = this.expedition;
-    if (scope === 'season') for (const t of exp.resetSeason(Date.now())) this.say(t);
+    if (scope === "season")
+      for (const t of exp.resetSeason(Date.now())) this.say(t);
     else exp.resetAll(Date.now());
     if (exp === this.expReal) this.saveExpeditionNow();
     this.broadcastExpedition();
@@ -799,58 +1075,273 @@ export class Room {
   // ─── Moedas e Loja ─────────────────────────────────────────
 
   /** Itens da pescaria comprados na loja: o efeito vale na hora. */
-  private useFishingItem(key: string, name: string, id: string): { ok: true; text: string } | { ok: false; text: string } {
+  private useFishingItem(
+    key: string,
+    name: string,
+    id: string,
+  ): { ok: true; text: string } | { ok: false; text: string } {
     const f = this.fishing;
-    if (!this.settings.fishing.enabled) return { ok: false, text: '🎣 A pescaria está desligada agora.' };
-    if (this.fishingShouldPause()) return { ok: false, text: '🎣 A pescaria está pausada até o minigame terminar.' };
+    if (!this.settings.fishing.enabled)
+      return { ok: false, text: "🎣 A pescaria está desligada agora." };
+    if (this.fishingShouldPause())
+      return {
+        ok: false,
+        text: "🎣 A pescaria está pausada até o minigame terminar.",
+      };
     f.config = this.settings.fishing;
     const now = Date.now();
     switch (id) {
-      case 'linha-turbo': {
-        if (f.isCasting(key)) return { ok: false, text: `🎣 ${name}, sua linha já está na água!` };
+      case "linha-turbo": {
+        if (f.isCasting(key))
+          return { ok: false, text: `🎣 ${name}, sua linha já está na água!` };
         const r = f.cast(key, name, undefined, now, true);
-        if (r.type !== 'cast') return { ok: false, text: `🎣 ${name}, não deu para lançar agora.` };
+        if (r.type !== "cast")
+          return { ok: false, text: `🎣 ${name}, não deu para lançar agora.` };
         this.broadcastFishing();
-        return { ok: true, text: `⚡ ${name} usou a Linha turbo e lançou na hora!` };
+        return {
+          ok: true,
+          text: `⚡ ${name} usou a Linha turbo e lançou na hora!`,
+        };
       }
-      case 'isca-rara': {
-        const p = f.applyItem(key, name, 'bait', now);
-        return { ok: true, text: `🪱 ${name} colocou a Isca rara: ${p.luckCasts} lançamentos com mais chance de peixe raro!` };
+      case "isca-rara": {
+        const p = f.applyItem(key, name, "bait", now);
+        return {
+          ok: true,
+          text: `🪱 ${name} colocou a Isca rara: ${p.luckCasts} lançamentos com mais chance de peixe raro!`,
+        };
       }
-      case 'vara-de-ouro': {
-        f.applyItem(key, name, 'rod', now);
-        return { ok: true, text: `🎣✨ ${name} pegou a Vara de ouro: 30 min com o dobro de chance de peixe raro!` };
+      case "vara-de-ouro": {
+        f.applyItem(key, name, "rod", now);
+        return {
+          ok: true,
+          text: `🎣✨ ${name} pegou a Vara de ouro: 30 min com o dobro de chance de peixe raro!`,
+        };
       }
-      case 'cardume': {
-        if (f.shoalActive) return { ok: false, text: `🐟 ${name}, já tem cardume no lago agora. Aproveita e !pescar!` };
+      case "amuleto": {
+        if (!this.settings.fishing.curses.enabled)
+          return {
+            ok: false,
+            text: "🧿 As maldições estão desligadas neste canal: não precisa de amuleto!",
+          };
+        f.applyItem(key, name, "shield", now, 30);
+        return {
+          ok: true,
+          text: `🧿 ${name} pendurou o Amuleto: 30 min protegido das maldições!`,
+        };
+      }
+      case "cardume": {
+        if (f.shoalActive)
+          return {
+            ok: false,
+            text: `🐟 ${name}, já tem cardume no lago agora. Aproveita e !pescar!`,
+          };
         this.fishingShoal(120);
-        return { ok: true, text: `🐟 ${name} chamou um cardume para todo mundo!` };
+        return {
+          ok: true,
+          text: `🐟 ${name} chamou um cardume para todo mundo!`,
+        };
       }
       default:
-        return { ok: false, text: '🛒 Esse item não está disponível agora.' };
+        return { ok: false, text: "🛒 Esse item não está disponível agora." };
     }
   }
 
+  /**
+   * Resgate de uma recompensa de pontos do canal da pescaria.
+   * Devolve false (e os pontos voltam) quando não dá para usar agora.
+   */
+  handleFishReward(e: SupportEvent, r: FishReward): boolean {
+    const done = (ok: boolean, text?: string) => {
+      if (text) this.say(text, ok ? "success" : "info");
+      this.hooks.redemption?.(e, ok);
+      if (ok) this.broadcastFishing();
+      return ok;
+    };
+    if (!e.user) return done(false);
+    const key = `${e.platform}:${e.user.id}`;
+    const name = e.user.name;
+    const f = this.fishing;
+    f.config = this.settings.fishing;
+    if (!this.settings.fishing.enabled || !this.entitled())
+      return done(
+        false,
+        `🎣 ${name}, a pescaria está desligada agora: seus pontos voltaram.`,
+      );
+    if (this.fishingShouldPause())
+      return done(
+        false,
+        `🎣 ${name}, a pescaria está pausada até o minigame terminar: seus pontos voltaram.`,
+      );
+    const now = Date.now();
+    const eco = this.settings.economy;
+    switch (r.type) {
+      case "gold":
+        if (r.scope === "all") {
+          f.goldAll(now, r.minutes);
+          return done(
+            true,
+            `🪙 ${name} resgatou OURO EM DOBRO para todo mundo: moedas da pesca valem o dobro por ${r.minutes} min! !pescar`,
+          );
+        }
+        f.applyItem(key, name, "gold", now, r.minutes);
+        return done(
+          true,
+          `🪙 ${name} resgatou ouro em dobro: suas moedas da pesca valem o dobro por ${r.minutes} min!`,
+        );
+      case "luck":
+        f.applyItem(key, name, "rod", now, r.minutes);
+        return done(
+          true,
+          `🎣✨ ${name} pegou a Vara de ouro: ${r.minutes} min com o dobro de chance de peixe raro!`,
+        );
+      case "bait":
+        f.applyItem(key, name, "bait", now, r.amount);
+        return done(
+          true,
+          `🪱 ${name} colocou a Isca rara: ${r.amount} lançamentos com mais chance de peixe raro!`,
+        );
+      case "turbo": {
+        if (f.isCasting(key))
+          return done(
+            false,
+            `🎣 ${name}, sua linha já está na água: seus pontos voltaram.`,
+          );
+        const res = f.cast(key, name, e.user.color, now, true);
+        return res.type === "cast"
+          ? done(true, `⚡ ${name} lançou a linha na hora!`)
+          : done(false);
+      }
+      case "shoal":
+        this.fishingShoal(r.minutes * 60);
+        return done(true);
+      case "points2x":
+        f.applyItem(key, name, "points", now, r.minutes);
+        return done(
+          true,
+          `🏆 ${name} resgatou pontos em dobro na pesca por ${r.minutes} min!`,
+        );
+      case "coins":
+        if (!eco.enabled)
+          return done(
+            false,
+            `🪙 ${name}, a loja está desligada: seus pontos voltaram.`,
+          );
+        this.economy.earn(key, name, r.amount, now);
+        return done(
+          true,
+          `💰 ${name} trocou pontos do canal por ${r.amount.toLocaleString("pt-BR")} ${eco.emoji} ${eco.currency}!`,
+        );
+      case "shield":
+        if (!this.settings.fishing.curses.enabled)
+          return done(
+            false,
+            `🧿 ${name}, as maldições estão desligadas: seus pontos voltaram.`,
+          );
+        f.applyItem(key, name, "shield", now, r.minutes);
+        return done(
+          true,
+          `🧿 ${name} pendurou o Amuleto: ${r.minutes} min protegido das maldições!`,
+        );
+    }
+  }
+
+  // ─── Gestão dos pescadores (painel) ────────────────────────
+
+  fishers(query = "") {
+    return this.fishing.fishers(query, 50);
+  }
+
+  fisherDetail(key: string): FisherDetail | null {
+    const d = this.fishing.fisherByKey(key);
+    if (!d) return null;
+    const w = this.economy.get(key);
+    return {
+      ...d,
+      key,
+      platform: key.split(":")[0],
+      coins: this.settings.economy.enabled ? (w?.c ?? 0) : null,
+    };
+  }
+
+  adjustFisher(
+    key: string,
+    change: {
+      points?: number;
+      species?: { id: string; delta: number };
+      reset?: "week" | "all";
+      coins?: number;
+    },
+  ) {
+    if (change.coins) {
+      if (!this.economy.get(key))
+        this.economy.earn(
+          key,
+          this.fishing.fisherByKey(key)?.name ?? key,
+          0,
+          Date.now(),
+        );
+      if (change.coins > 0)
+        this.economy.earn(
+          key,
+          this.fishing.fisherByKey(key)?.name ?? key,
+          Math.round(change.coins),
+          Date.now(),
+        );
+      else this.economy.adjust(key, Math.round(change.coins));
+      this.saveWalletsNow();
+    }
+    this.fishing.adjustFisher(key, change);
+    this.broadcastFishing();
+    return this.fisherDetail(key);
+  }
+
   private earning() {
-    return this.settings.economy.enabled && (!this.settings.economy.onlyLive || this.isLive());
+    return (
+      this.settings.economy.enabled &&
+      (!this.settings.economy.onlyLive || this.isLive())
+    );
   }
 
   private trackEconomy(event: ChatEvent) {
     const login = event.user.login.toLowerCase();
-    if (this.settings.avatars.blocked.includes(login) || this.avatarBots().includes(login)) return;
+    if (
+      this.settings.avatars.blocked.includes(login) ||
+      this.avatarBots().includes(login)
+    )
+      return;
     // chat simulado: espectadores de teste ganham um troco para mostrar a loja funcionando
-    if (event.platform === 'simulator' && this.simulator.status.shop && !this.economy.get(`simulator:${event.user.id}`)) this.economy.earn(`simulator:${event.user.id}`, event.user.displayName, 3000, Date.now());
-    const res = this.economy.handle(event, this.settings.economy, Date.now(), this.earning(), this.shopUrl, {
-      fishing: this.settings.fishing.enabled,
-      consume: (key, name, item) => this.useFishingItem(key, name, item.id),
-    });
+    if (
+      event.platform === "simulator" &&
+      this.simulator.status.shop &&
+      !this.economy.get(`simulator:${event.user.id}`)
+    )
+      this.economy.earn(
+        `simulator:${event.user.id}`,
+        event.user.displayName,
+        3000,
+        Date.now(),
+      );
+    const res = this.economy.handle(
+      event,
+      this.settings.economy,
+      Date.now(),
+      this.earning(),
+      this.shopUrl,
+      {
+        fishing: this.settings.fishing.enabled,
+        curses:
+          this.settings.fishing.enabled && this.settings.fishing.curses.enabled,
+        consume: (key, name, item) => this.useFishingItem(key, name, item.id),
+      },
+    );
     if (res.reply && Date.now() - this.lastShopSay > 1500) {
       this.lastShopSay = Date.now();
       this.say(res.reply);
     }
     if (res.equipChanged && this.settings.avatars.enabled) {
       const a = this.avatars.list.get(res.equipChanged);
-      if (a) this.broadcast({ type: 'avatar', a: this.dress(a), action: 'jump' });
+      if (a)
+        this.broadcast({ type: "avatar", a: this.dress(a), action: "jump" });
     }
   }
 
@@ -860,7 +1351,8 @@ export class Room {
       this.lastWatchPay = now;
       if (this.earning()) {
         // quem está na tela como avatar também conta como presente
-        for (const a of this.avatars.list.values()) this.economy.present(a.key, a.name, a.sub, now);
+        for (const a of this.avatars.list.values())
+          this.economy.present(a.key, a.name, a.sub, now);
         this.economy.payWatchers(cfg, now);
       }
     }
@@ -872,7 +1364,7 @@ export class Room {
   }
 
   broadcastAvatars() {
-    this.broadcast({ type: 'avatars', list: this.avatarList() });
+    this.broadcast({ type: "avatars", list: this.avatarList() });
   }
 
   // ─── Sorteio do Chat ───────────────────────────────────────
@@ -880,13 +1372,21 @@ export class Room {
   startGiveaway(prize: string, patch: Partial<GiveawayConfig> = {}) {
     const { history: _h, ...defaults } = patch;
     void _h;
-    if (Object.keys(defaults).length) this.updateSettings({ giveaway: defaults });
+    if (Object.keys(defaults).length)
+      this.updateSettings({ giveaway: defaults });
     const cfg = this.settings.giveaway;
     const err = this.giveaway.open(prize, cfg, Date.now());
     if (err) return { ok: false as const, error: err };
     this.giveawayNudges.clear();
     const eco = this.settings.economy;
-    this.say(giveawayOpenAnnouncement(this.giveaway.prize, cfg, eco.enabled ? eco.currency : null), 'success');
+    this.say(
+      giveawayOpenAnnouncement(
+        this.giveaway.prize,
+        cfg,
+        eco.enabled ? eco.currency : null,
+      ),
+      "success",
+    );
     this.broadcastGiveaway();
     return { ok: true as const };
   }
@@ -899,7 +1399,7 @@ export class Room {
   }
 
   drawGiveaway() {
-    const wasOpen = this.giveaway.status === 'open';
+    const wasOpen = this.giveaway.status === "open";
     const err = this.giveaway.draw(Date.now());
     if (err) return { ok: false as const, error: err };
     if (wasOpen) this.sayGiveawayClosed();
@@ -910,15 +1410,24 @@ export class Room {
   /** O ganhador não vale: sorteia outro. */
   rerollGiveaway() {
     const w = this.giveaway.current;
-    if (this.giveaway.rejectCurrent() && w) this.say(`🎲 Sorteando de novo (${w.name} ficou de fora)…`);
+    if (this.giveaway.rejectCurrent() && w)
+      this.say(`🎲 Sorteando de novo (${w.name} ficou de fora)…`);
     return this.drawGiveaway();
   }
 
   finishGiveaway() {
     const item = this.giveaway.finish(Date.now());
     if (!item) return false;
-    this.updateSettings({ giveaway: { history: [item, ...this.settings.giveaway.history].slice(0, 20) } });
-    if (item.winners.length) this.say(`🏁 Sorteio encerrado! ${item.winners.length === 1 ? 'Ganhador' : 'Ganhadores'}: ${item.winners.join(', ')}. Valeu, chat!`, 'success');
+    this.updateSettings({
+      giveaway: {
+        history: [item, ...this.settings.giveaway.history].slice(0, 20),
+      },
+    });
+    if (item.winners.length)
+      this.say(
+        `🏁 Sorteio encerrado! ${item.winners.length === 1 ? "Ganhador" : "Ganhadores"}: ${item.winners.join(", ")}. Valeu, chat!`,
+        "success",
+      );
     this.broadcastGiveaway();
     return true;
   }
@@ -936,45 +1445,69 @@ export class Room {
 
   private broadcastGiveaway() {
     this.lastGiveawayAt = Date.now();
-    this.broadcast({ type: 'giveaway', state: this.giveaway.snapshot(Date.now()) });
+    this.broadcast({
+      type: "giveaway",
+      state: this.giveaway.snapshot(Date.now()),
+    });
   }
 
   private sayGiveawayClosed() {
     const g = this.giveaway;
-    this.say(`🔒 Inscrições do sorteio encerradas! ${g.entryCount} ${g.entryCount === 1 ? 'pessoa' : 'pessoas'} (${g.ticketCount} ingressos). Hora da roleta!`);
+    this.say(
+      `🔒 Inscrições do sorteio encerradas! ${g.entryCount} ${g.entryCount === 1 ? "pessoa" : "pessoas"} (${g.ticketCount} ingressos). Hora da roleta!`,
+    );
   }
 
   private tickGiveaway(now: number) {
     const g = this.giveaway;
     if (!g.isActive) return;
     // lembretes: na metade e no último minuto
-    if (g.status === 'open' && g.endsAt) {
+    if (g.status === "open" && g.endsAt) {
       const left = g.endsAt - now;
       const total = this.settings.giveaway.minutes * 60_000;
-      if (total >= 4 * 60_000 && left <= total / 2 && !this.giveawayNudges.has('half')) {
-        this.giveawayNudges.add('half');
-        this.say(`🎁 Sorteio de ${g.prize} rolando: digite !${g.command} para entrar! Já são ${g.entryCount}.`);
+      if (
+        total >= 4 * 60_000 &&
+        left <= total / 2 &&
+        !this.giveawayNudges.has("half")
+      ) {
+        this.giveawayNudges.add("half");
+        this.say(
+          `🎁 Sorteio de ${g.prize} rolando: digite !${g.command} para entrar! Já são ${g.entryCount}.`,
+        );
       }
-      if (total > 90_000 && left <= 60_000 && !this.giveawayNudges.has('last')) {
-        this.giveawayNudges.add('last');
+      if (
+        total > 90_000 &&
+        left <= 60_000 &&
+        !this.giveawayNudges.has("last")
+      ) {
+        this.giveawayNudges.add("last");
         this.say(`⏳ Último minuto para entrar no sorteio: !${g.command}`);
       }
     }
     g.update(now);
     for (const ev of g.events) {
-      if (ev === 'closed') this.sayGiveawayClosed();
-      if (ev === 'revealed') {
+      if (ev === "closed") this.sayGiveawayClosed();
+      if (ev === "revealed") {
         const w = g.current;
         if (!w) continue;
         const claim = this.settings.giveaway.claimSec;
-        this.say(claim > 0 ? `🎉 Parabéns @${w.name}! Você ganhou: ${g.prize}! Responda aqui no chat em ${claim}s para confirmar.` : `🎉 Parabéns @${w.name}! Você ganhou: ${g.prize}!`, 'success');
+        this.say(
+          claim > 0
+            ? `🎉 Parabéns @${w.name}! Você ganhou: ${g.prize}! Responda aqui no chat em ${claim}s para confirmar.`
+            : `🎉 Parabéns @${w.name}! Você ganhou: ${g.prize}!`,
+          "success",
+        );
         // o avatar do ganhador comemora
         const a = this.avatars.list.get(w.key);
-        if (a && this.settings.avatars.enabled) this.broadcast({ type: 'avatar', a: this.dress(a), action: 'dance' });
+        if (a && this.settings.avatars.enabled)
+          this.broadcast({ type: "avatar", a: this.dress(a), action: "dance" });
       }
-      if (ev === 'claim-expired') {
+      if (ev === "claim-expired") {
         const w = g.current;
-        if (w) this.say(`⏰ ${w.name} não respondeu a tempo. Dá para sortear de novo.`);
+        if (w)
+          this.say(
+            `⏰ ${w.name} não respondeu a tempo. Dá para sortear de novo.`,
+          );
       }
     }
     if (g.dirty && now - this.lastGiveawayAt >= 250) this.broadcastGiveaway();
@@ -984,29 +1517,41 @@ export class Room {
     const g = this.giveaway;
     const cmd = parseCommand(event.text);
     // comandos de mod: !sorteio sortear | fechar | denovo | encerrar | cancelar
-    if (cmd?.name === 'sorteio' && cmd.args.length && (event.user.isMod || event.user.isBroadcaster)) {
+    if (
+      cmd?.name === "sorteio" &&
+      cmd.args.length &&
+      (event.user.isMod || event.user.isBroadcaster)
+    ) {
       const a = cmd.args[0].toLowerCase();
-      if (a === 'sortear' || a === 'girar') this.drawGiveaway();
-      else if (a === 'fechar') this.closeGiveaway();
-      else if (a === 'denovo' || a === 'outro') this.rerollGiveaway();
-      else if (a === 'encerrar' || a === 'fim') this.finishGiveaway();
-      else if (a === 'cancelar') this.cancelGiveaway();
+      if (a === "sortear" || a === "girar") this.drawGiveaway();
+      else if (a === "fechar") this.closeGiveaway();
+      else if (a === "denovo" || a === "outro") this.rerollGiveaway();
+      else if (a === "encerrar" || a === "fim") this.finishGiveaway();
+      else if (a === "cancelar") this.cancelGiveaway();
       return;
     }
     if (!g.isActive) return;
-    const spend = this.settings.economy.enabled ? (key: string, amount: number) => this.economy.spend(key, amount) : undefined;
+    const spend = this.settings.economy.enabled
+      ? (key: string, amount: number) => this.economy.spend(key, amount)
+      : undefined;
     const r = g.handle(event, Date.now(), spend);
     const now = Date.now();
-    if (r.type === 'claimed') {
-      this.say(`✅ ${r.winner.name} confirmou! ${g.missing > 0 ? 'Bora para o próximo ganhador.' : 'Parabéns!'}`, 'success');
+    if (r.type === "claimed") {
+      this.say(
+        `✅ ${r.winner.name} confirmou! ${g.missing > 0 ? "Bora para o próximo ganhador." : "Parabéns!"}`,
+        "success",
+      );
       this.broadcastGiveaway();
-    } else if ((r.type === 'denied' || r.type === 'status') && now - this.lastGiveawaySay > 8000) {
+    } else if (
+      (r.type === "denied" || r.type === "status") &&
+      now - this.lastGiveawaySay > 8000
+    ) {
       this.lastGiveawaySay = now;
-      if (r.type === 'denied') this.say(`🎟️ ${r.name}, ${r.reason}.`);
+      if (r.type === "denied") this.say(`🎟️ ${r.name}, ${r.reason}.`);
       else
         this.say(
-          g.status === 'open'
-            ? `🎁 Sorteio de ${g.prize}: digite !${g.command} para entrar (${g.entryCount} ${g.entryCount === 1 ? 'pessoa' : 'pessoas'} até agora).`
+          g.status === "open"
+            ? `🎁 Sorteio de ${g.prize}: digite !${g.command} para entrar (${g.entryCount} ${g.entryCount === 1 ? "pessoa" : "pessoas"} até agora).`
             : `🎁 Sorteio de ${g.prize}: inscrições encerradas.`,
         );
     }
@@ -1025,7 +1570,12 @@ export class Room {
   startChallengeVote(pick?: string[] | null) {
     const busy = this.activeGame();
     if (busy) return { ok: false as const, error: this.busyText(busy) };
-    if (this.challenge.status === 'active') return { ok: false as const, error: 'Tem um desafio valendo. Marque cumprido ou falhou antes de abrir outra votação.' };
+    if (this.challenge.status === "active")
+      return {
+        ok: false as const,
+        error:
+          "Tem um desafio valendo. Marque cumprido ou falhou antes de abrir outra votação.",
+      };
     this.challenge.support = this.settings.gameSupport.challenge;
     const err = this.challenge.openVote(this.settings.challenge, pick ?? null);
     if (err) return { ok: false as const, error: err };
@@ -1035,37 +1585,58 @@ export class Room {
 
   /** Começa um desafio direto, sem votação. */
   startChallengeDirect(id: string) {
-    if (this.challenge.isVoting || this.challenge.status === 'active') return { ok: false as const, error: 'Já tem um desafio rolando.' };
+    if (this.challenge.isVoting || this.challenge.status === "active")
+      return { ok: false as const, error: "Já tem um desafio rolando." };
     const item = this.settings.challenge.list.find((c) => c.id === id);
-    if (!item) return { ok: false as const, error: 'Desafio não encontrado.' };
+    if (!item) return { ok: false as const, error: "Desafio não encontrado." };
     this.challenge.startDirect(item);
     this.afterChallengeUpdate();
     return { ok: true as const };
   }
 
-  finishChallenge(result: ChallengeHistoryItem['result']) {
+  finishChallenge(result: ChallengeHistoryItem["result"]) {
     if (!this.challenge.finish(result)) return false;
     this.afterChallengeUpdate();
     return true;
   }
 
   challengeSnapshot(): ChallengeSnapshot | null {
-    return this.challenge.status === 'idle' ? null : this.challenge.snapshot();
+    return this.challenge.status === "idle" ? null : this.challenge.snapshot();
   }
 
   /** !sugerir: guarda para o streamer aprovar no painel. */
   private addSuggestion(text: string, name: string) {
     const c = this.settings.challenge;
-    const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    if (c.list.some((i) => norm(i.text) === norm(text)) || c.pending.some((p) => norm(p.text) === norm(text))) return 'dup';
-    if (c.pending.length >= 30) return 'full';
-    this.updateSettings({ challenge: { pending: [...c.pending, { id: `s${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, text, name, at: Date.now() }] } });
-    return 'ok';
+    const norm = (t: string) =>
+      t
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    if (
+      c.list.some((i) => norm(i.text) === norm(text)) ||
+      c.pending.some((p) => norm(p.text) === norm(text))
+    )
+      return "dup";
+    if (c.pending.length >= 30) return "full";
+    this.updateSettings({
+      challenge: {
+        pending: [
+          ...c.pending,
+          {
+            id: `s${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`,
+            text,
+            name,
+            at: Date.now(),
+          },
+        ],
+      },
+    });
+    return "ok";
   }
 
   private broadcastChallenge() {
     this.lastChallengeAt = Date.now();
-    this.broadcast({ type: 'challenge', state: this.challenge.snapshot() });
+    this.broadcast({ type: "challenge", state: this.challenge.snapshot() });
   }
 
   private afterChallengeUpdate() {
@@ -1074,15 +1645,41 @@ export class Room {
     const next = g.status;
     this.challengeStatus = next;
     if (prev !== next) {
-      if (next === 'vote') {
-        this.say(challengeVoteAnnouncement(g.options.map((o) => ({ text: o.item.text, minutes: o.item.minutes })), this.settings.challenge.voteSec));
+      if (next === "vote") {
+        this.say(
+          challengeVoteAnnouncement(
+            g.options.map((o) => ({
+              text: o.item.text,
+              minutes: o.item.minutes,
+            })),
+            this.settings.challenge.voteSec,
+          ),
+        );
         this.spawner.fightStarted();
       }
-      if (next === 'active' && g.current) this.say(challengeStartAnnouncement(g.current.item.text, g.current.item.minutes, g.current.votes), 'success');
-      if (prev === 'vote' && next !== 'vote') this.spawner.fightEnded();
-      if (next === 'done' && g.finished) {
-        this.say(challengeResultAnnouncement(g.finished.text, g.finished.result), g.finished.result === 'done' ? 'success' : 'warning');
-        this.updateSettings({ challenge: { history: [g.finished, ...this.settings.challenge.history].slice(0, 15) } });
+      if (next === "active" && g.current)
+        this.say(
+          challengeStartAnnouncement(
+            g.current.item.text,
+            g.current.item.minutes,
+            g.current.votes,
+          ),
+          "success",
+        );
+      if (prev === "vote" && next !== "vote") this.spawner.fightEnded();
+      if (next === "done" && g.finished) {
+        this.say(
+          challengeResultAnnouncement(g.finished.text, g.finished.result),
+          g.finished.result === "done" ? "success" : "warning",
+        );
+        this.updateSettings({
+          challenge: {
+            history: [g.finished, ...this.settings.challenge.history].slice(
+              0,
+              15,
+            ),
+          },
+        });
         g.finished = null;
       }
       this.broadcastStatus();
@@ -1096,10 +1693,14 @@ export class Room {
     const busy = this.activeGame();
     if (busy) return { ok: false as const, error: this.busyText(busy) };
     if (patch) this.updateSettings({ termo: patch });
-    this.termo = new TermoGame(this.settings.termo, this.termoSave?.get() ?? null, (s) => this.termoSave?.set(s));
+    this.termo = new TermoGame(
+      this.settings.termo,
+      this.termoSave?.get() ?? null,
+      (s) => this.termoSave?.set(s),
+    );
     this.termo.support = this.settings.gameSupport.termo;
     this.termo.start();
-    this.termoStatus = 'playing';
+    this.termoStatus = "playing";
     this.termoRound = 1;
     this.spawner.fightStarted();
     this.hooks.fightStarted?.();
@@ -1123,19 +1724,27 @@ export class Room {
   }
 
   termoSnapshot(): TermoSnapshot | null {
-    return this.termo && this.termo.status !== 'idle' ? this.termo.snapshot(Date.now(), true) : null;
+    return this.termo && this.termo.status !== "idle"
+      ? this.termo.snapshot(Date.now(), true)
+      : null;
   }
 
   termoWeek() {
-    const g = this.termo ?? new TermoGame(this.settings.termo, this.termoSave?.get() ?? null);
+    const g =
+      this.termo ??
+      new TermoGame(this.settings.termo, this.termoSave?.get() ?? null);
     const save = g.saveData;
-    return { week: g.weekTop(10), lastWeek: save?.lastWeekTop ?? [], totalWords: save?.totalWords ?? 0 };
+    return {
+      week: g.weekTop(10),
+      lastWeek: save?.lastWeekTop ?? [],
+      totalWords: save?.totalWords ?? 0,
+    };
   }
 
   private broadcastTermo() {
     if (!this.termo) return;
     this.lastTermoAt = Date.now();
-    this.broadcast({ type: 'termo', state: this.termo.snapshot() });
+    this.broadcast({ type: "termo", state: this.termo.snapshot() });
   }
 
   private afterTermoUpdate() {
@@ -1145,15 +1754,30 @@ export class Room {
     const next = g.status;
     if (prev === next && this.termoRound === g.round) return;
     this.termoStatus = next;
-    if (prev === 'playing' && next !== 'playing' && next !== 'stopped') {
-      if (g.winner) this.say(termoWinAnnouncement(g.winner.name, g.answer, g.winner.points, g.round, g.config.rounds), 'success');
-      else this.say(termoTimeoutAnnouncement(g.answer, g.round, g.config.rounds));
+    if (prev === "playing" && next !== "playing" && next !== "stopped") {
+      if (g.winner)
+        this.say(
+          termoWinAnnouncement(
+            g.winner.name,
+            g.answer,
+            g.winner.points,
+            g.round,
+            g.config.rounds,
+          ),
+          "success",
+        );
+      else
+        this.say(termoTimeoutAnnouncement(g.answer, g.round, g.config.rounds));
     }
-    if (next === 'playing' && this.termoRound !== g.round) this.say(`🔤 Palavra ${g.round} de ${g.config.rounds}! Chute com !t e a palavra.`);
+    if (next === "playing" && this.termoRound !== g.round)
+      this.say(
+        `🔤 Palavra ${g.round} de ${g.config.rounds}! Chute com !t e a palavra.`,
+      );
     this.termoRound = g.round;
-    if (next === 'finished' || next === 'stopped') {
-      if (next === 'finished') this.say(termoResultAnnouncement(g.scores(3)), 'success');
-      else this.say('🔤 Termo do Chat encerrado pelo streamer.', 'warning');
+    if (next === "finished" || next === "stopped") {
+      if (next === "finished")
+        this.say(termoResultAnnouncement(g.scores(3)), "success");
+      else this.say("🔤 Termo do Chat encerrado pelo streamer.", "warning");
       this.spawner.fightEnded();
       this.hooks.fightEnded?.();
     }
@@ -1170,10 +1794,10 @@ export class Room {
     this.defense = new DefenseGame(this.settings.defense);
     this.defense.support = this.settings.gameSupport.defense;
     this.defense.open();
-    this.defenseStatus = 'lobby';
+    this.defenseStatus = "lobby";
     this.spawner.fightStarted();
     this.hooks.fightStarted?.();
-    this.broadcast({ type: 'incoming', at: null, serverNow: Date.now() });
+    this.broadcast({ type: "incoming", at: null, serverNow: Date.now() });
     this.say(defenseOpenAnnouncement(this.defense.config));
     this.broadcastDefense();
     this.broadcastStatus();
@@ -1181,7 +1805,7 @@ export class Room {
   }
 
   defenseGo() {
-    if (this.defense?.status !== 'lobby') return false;
+    if (this.defense?.status !== "lobby") return false;
     this.defense.startNow();
     this.afterDefenseUpdate();
     return true;
@@ -1195,38 +1819,61 @@ export class Room {
   }
 
   defenseSnapshot(): DefenseSnapshot | null {
-    return this.defense && this.defense.status !== 'idle' ? this.defense.snapshot(Date.now(), true) : null;
+    return this.defense && this.defense.status !== "idle"
+      ? this.defense.snapshot(Date.now(), true)
+      : null;
   }
 
   private broadcastDefense() {
     if (!this.defense) return;
     this.lastDefenseAt = Date.now();
-    this.broadcast({ type: 'defense', state: this.defense.snapshot() });
+    this.broadcast({ type: "defense", state: this.defense.snapshot() });
   }
 
   private afterDefenseUpdate() {
     const g = this.defense;
     if (!g) return;
-    if (g.status === 'wave' && g.danger && !this.defenseDangerSaid) {
+    if (g.status === "wave" && g.danger && !this.defenseDangerSaid) {
       this.defenseDangerSaid = true;
-      this.say(`⚠️ A base está com ${Math.round((g.baseHp / g.baseMax) * 100)}% de vida! Tiro forte com !atk, AGORA!`, 'warning');
+      this.say(
+        `⚠️ A base está com ${Math.round((g.baseHp / g.baseMax) * 100)}% de vida! Tiro forte com !atk, AGORA!`,
+        "warning",
+      );
     }
     const prev = this.defenseStatus;
     const next = g.status;
     if (prev === next) return;
     this.defenseStatus = next;
-    if (next === 'wave') this.defenseDangerSaid = false;
-    if (prev === 'lobby' && next === 'wave') this.say(defenseStartAnnouncement(g.size, g.config.waves));
-    if (prev === 'wave' && next === 'vote') this.say(defenseVoteAnnouncement(g.wave, g.config.waves, g.baseHp, g.baseMax));
-    if (prev === 'vote' && next === 'wave' && g.lastUpgrade) this.say(defenseUpgradeAnnouncement(g.lastUpgrade, g.wave));
-    if (next === 'finished' || next === 'stopped') {
-      if (next === 'finished' && g.result) {
-        this.say(defenseResultAnnouncement(g.result, g.wave, g.config.waves, g.kills, g.mvp(1)[0] ?? null), g.result === 'won' ? 'success' : 'warning');
-        if (g.result === 'won') this.clipVictory(`Defesa da Base · ${g.config.waves} ondas`);
-      } else if (prev === 'lobby' && g.humans === 0) {
-        this.say('🏰 Ninguém virou torre dessa vez. Fica para a próxima!', 'warning');
+    if (next === "wave") this.defenseDangerSaid = false;
+    if (prev === "lobby" && next === "wave")
+      this.say(defenseStartAnnouncement(g.size, g.config.waves));
+    if (prev === "wave" && next === "vote")
+      this.say(
+        defenseVoteAnnouncement(g.wave, g.config.waves, g.baseHp, g.baseMax),
+      );
+    if (prev === "vote" && next === "wave" && g.lastUpgrade)
+      this.say(defenseUpgradeAnnouncement(g.lastUpgrade, g.wave));
+    if (next === "finished" || next === "stopped") {
+      if (next === "finished" && g.result) {
+        this.say(
+          defenseResultAnnouncement(
+            g.result,
+            g.wave,
+            g.config.waves,
+            g.kills,
+            g.mvp(1)[0] ?? null,
+          ),
+          g.result === "won" ? "success" : "warning",
+        );
+        if (g.result === "won")
+          this.clipVictory(`Defesa da Base · ${g.config.waves} ondas`);
+      } else if (prev === "lobby" && g.humans === 0) {
+        this.say(
+          "🏰 Ninguém virou torre dessa vez. Fica para a próxima!",
+          "warning",
+        );
       } else {
-        this.say('🏰 Defesa da Base encerrada pelo streamer.', 'warning');
+        this.say("🏰 Defesa da Base encerrada pelo streamer.", "warning");
       }
       this.spawner.fightEnded();
       this.hooks.fightEnded?.();
@@ -1243,10 +1890,10 @@ export class Room {
     if (patch) this.updateSettings({ penalty: patch });
     this.penalty = new PenaltyGame(this.settings.penalty);
     this.penalty.open();
-    this.penaltyStatus = 'lobby';
+    this.penaltyStatus = "lobby";
     this.spawner.fightStarted();
     this.hooks.fightStarted?.();
-    this.broadcast({ type: 'incoming', at: null, serverNow: Date.now() });
+    this.broadcast({ type: "incoming", at: null, serverNow: Date.now() });
     this.say(penaltyOpenAnnouncement(this.penalty.config));
     this.broadcastPenalty();
     this.broadcastStatus();
@@ -1254,7 +1901,7 @@ export class Room {
   }
 
   penaltyGo() {
-    if (this.penalty?.status !== 'lobby') return false;
+    if (this.penalty?.status !== "lobby") return false;
     this.penalty.startNow();
     this.afterPenaltyUpdate();
     return true;
@@ -1268,13 +1915,15 @@ export class Room {
   }
 
   penaltySnapshot(): PenaltySnapshot | null {
-    return this.penalty && this.penalty.status !== 'idle' ? this.penalty.snapshot(Date.now(), true) : null;
+    return this.penalty && this.penalty.status !== "idle"
+      ? this.penalty.snapshot(Date.now(), true)
+      : null;
   }
 
   private broadcastPenalty() {
     if (!this.penalty) return;
     this.lastPenaltyAt = Date.now();
-    this.broadcast({ type: 'penalty', state: this.penalty.snapshot() });
+    this.broadcast({ type: "penalty", state: this.penalty.snapshot() });
   }
 
   private afterPenaltyUpdate() {
@@ -1284,15 +1933,28 @@ export class Room {
     const next = g.status;
     if (prev === next) return;
     this.penaltyStatus = next;
-    if (prev === 'lobby' && next === 'vote') this.say(penaltyStartAnnouncement(g.config));
-    if (next === 'finished' || next === 'stopped') {
-      if (next === 'finished') {
-        this.say(penaltyResultAnnouncement(g.teamName(g.winner), g.scoreline, g.config, g.mvp), 'success');
-        if (g.winner !== null) this.clipVictory(`Pênaltis · ${g.teamName(g.winner)}`);
-      } else if (prev === 'lobby') {
-        this.say('⚽ Ninguém escolheu time dessa vez. Fica para a próxima!', 'warning');
+    if (prev === "lobby" && next === "vote")
+      this.say(penaltyStartAnnouncement(g.config));
+    if (next === "finished" || next === "stopped") {
+      if (next === "finished") {
+        this.say(
+          penaltyResultAnnouncement(
+            g.teamName(g.winner),
+            g.scoreline,
+            g.config,
+            g.mvp,
+          ),
+          "success",
+        );
+        if (g.winner !== null)
+          this.clipVictory(`Pênaltis · ${g.teamName(g.winner)}`);
+      } else if (prev === "lobby") {
+        this.say(
+          "⚽ Ninguém escolheu time dessa vez. Fica para a próxima!",
+          "warning",
+        );
       } else {
-        this.say('⚽ Disputa de pênaltis encerrada pelo streamer.', 'warning');
+        this.say("⚽ Disputa de pênaltis encerrada pelo streamer.", "warning");
       }
       this.spawner.fightEnded();
       this.hooks.fightEnded?.();
@@ -1309,10 +1971,10 @@ export class Room {
     if (patch) this.updateSettings({ kite: patch });
     this.kite = new KiteGame(this.settings.kite);
     this.kite.open();
-    this.kiteStatus = 'lobby';
+    this.kiteStatus = "lobby";
     this.spawner.fightStarted();
     this.hooks.fightStarted?.();
-    this.broadcast({ type: 'incoming', at: null, serverNow: Date.now() });
+    this.broadcast({ type: "incoming", at: null, serverNow: Date.now() });
     this.say(kiteOpenAnnouncement(this.kite.config));
     this.broadcastKite();
     this.broadcastStatus();
@@ -1320,7 +1982,7 @@ export class Room {
   }
 
   kiteGo() {
-    if (this.kite?.status !== 'lobby') return false;
+    if (this.kite?.status !== "lobby") return false;
     this.kite.startNow();
     this.afterKiteUpdate();
     return true;
@@ -1334,13 +1996,15 @@ export class Room {
   }
 
   kiteSnapshot(): KiteSnapshot | null {
-    return this.kite && this.kite.status !== 'idle' ? this.kite.snapshot(Date.now(), true) : null;
+    return this.kite && this.kite.status !== "idle"
+      ? this.kite.snapshot(Date.now(), true)
+      : null;
   }
 
   private broadcastKite() {
     if (!this.kite) return;
     this.lastKiteAt = Date.now();
-    this.broadcast({ type: 'kite', state: this.kite.snapshot() });
+    this.broadcast({ type: "kite", state: this.kite.snapshot() });
   }
 
   private afterKiteUpdate() {
@@ -1350,15 +2014,28 @@ export class Room {
     const next = g.status;
     if (prev === next) return;
     this.kiteStatus = next;
-    if (prev === 'lobby' && next === 'play') this.say(kiteStartAnnouncement(g.size, g.config.durationSec));
-    if (next === 'finished' || next === 'stopped') {
-      if (next === 'finished') {
-        this.say(kiteResultAnnouncement(g.nameOf(g.winner), g.winner === null ? 0 : g.cutsOf(g.winner), g.winReason, g.topAparador()), 'success');
-        if (g.winner !== null) this.clipVictory(`Pipa Combate · ${g.nameOf(g.winner)}`);
-      } else if (prev === 'lobby' && g.humans === 0) {
-        this.say('🪁 Ninguém soltou pipa dessa vez. Fica para a próxima!', 'warning');
+    if (prev === "lobby" && next === "play")
+      this.say(kiteStartAnnouncement(g.size, g.config.durationSec));
+    if (next === "finished" || next === "stopped") {
+      if (next === "finished") {
+        this.say(
+          kiteResultAnnouncement(
+            g.nameOf(g.winner),
+            g.winner === null ? 0 : g.cutsOf(g.winner),
+            g.winReason,
+            g.topAparador(),
+          ),
+          "success",
+        );
+        if (g.winner !== null)
+          this.clipVictory(`Pipa Combate · ${g.nameOf(g.winner)}`);
+      } else if (prev === "lobby" && g.humans === 0) {
+        this.say(
+          "🪁 Ninguém soltou pipa dessa vez. Fica para a próxima!",
+          "warning",
+        );
       } else {
-        this.say('🪁 Pipa Combate encerrado pelo streamer.', 'warning');
+        this.say("🪁 Pipa Combate encerrado pelo streamer.", "warning");
       }
       this.spawner.fightEnded();
       this.hooks.fightEnded?.();
@@ -1375,10 +2052,10 @@ export class Room {
     if (patch) this.updateSettings({ royale: patch });
     this.royale = new RoyaleGame(this.settings.royale);
     this.royale.open();
-    this.royaleStatus = 'lobby';
+    this.royaleStatus = "lobby";
     this.spawner.fightStarted();
     this.hooks.fightStarted?.();
-    this.broadcast({ type: 'incoming', at: null, serverNow: Date.now() });
+    this.broadcast({ type: "incoming", at: null, serverNow: Date.now() });
     this.say(royaleOpenAnnouncement(this.royale.config));
     this.broadcastRoyale();
     this.broadcastStatus();
@@ -1386,7 +2063,7 @@ export class Room {
   }
 
   royaleGo() {
-    if (this.royale?.status !== 'lobby') return false;
+    if (this.royale?.status !== "lobby") return false;
     this.royale.startNow();
     this.afterRoyaleUpdate();
     return true;
@@ -1400,13 +2077,15 @@ export class Room {
   }
 
   royaleSnapshot(): RoyaleSnapshot | null {
-    return this.royale && this.royale.status !== 'idle' ? this.royale.snapshot(Date.now(), true) : null;
+    return this.royale && this.royale.status !== "idle"
+      ? this.royale.snapshot(Date.now(), true)
+      : null;
   }
 
   private broadcastRoyale() {
     if (!this.royale) return;
     this.lastRoyaleAt = Date.now();
-    this.broadcast({ type: 'royale', state: this.royale.snapshot() });
+    this.broadcast({ type: "royale", state: this.royale.snapshot() });
   }
 
   private afterRoyaleUpdate() {
@@ -1416,15 +2095,27 @@ export class Room {
     const next = g.status;
     if (prev === next) return;
     this.royaleStatus = next;
-    if (prev === 'lobby' && next === 'drop') this.say(royaleStartAnnouncement(g.size));
-    if (next === 'finished' || next === 'stopped') {
-      if (next === 'finished') {
-        this.say(royaleResultAnnouncement(g.nameOf(g.winner), g.winner === null ? 0 : g.killsOf(g.winner), g.size), 'success');
-        if (g.winner !== null) this.clipVictory(`Battle Royale · ${g.nameOf(g.winner)}`);
-      } else if (prev === 'lobby' && g.humans === 0) {
-        this.say('🪂 Ninguém embarcou dessa vez. Fica para a próxima!', 'warning');
+    if (prev === "lobby" && next === "drop")
+      this.say(royaleStartAnnouncement(g.size));
+    if (next === "finished" || next === "stopped") {
+      if (next === "finished") {
+        this.say(
+          royaleResultAnnouncement(
+            g.nameOf(g.winner),
+            g.winner === null ? 0 : g.killsOf(g.winner),
+            g.size,
+          ),
+          "success",
+        );
+        if (g.winner !== null)
+          this.clipVictory(`Battle Royale · ${g.nameOf(g.winner)}`);
+      } else if (prev === "lobby" && g.humans === 0) {
+        this.say(
+          "🪂 Ninguém embarcou dessa vez. Fica para a próxima!",
+          "warning",
+        );
       } else {
-        this.say('🪂 Battle Royale encerrado pelo streamer.', 'warning');
+        this.say("🪂 Battle Royale encerrado pelo streamer.", "warning");
       }
       this.spawner.fightEnded();
       this.hooks.fightEnded?.();
@@ -1441,10 +2132,10 @@ export class Room {
     if (patch) this.updateSettings({ duel: patch });
     this.duel = new DuelGame(this.settings.duel);
     this.duel.open();
-    this.duelStatus = 'lobby';
+    this.duelStatus = "lobby";
     this.spawner.fightStarted();
     this.hooks.fightStarted?.();
-    this.broadcast({ type: 'incoming', at: null, serverNow: Date.now() });
+    this.broadcast({ type: "incoming", at: null, serverNow: Date.now() });
     this.say(duelOpenAnnouncement(this.duel.config));
     this.broadcastDuel();
     this.broadcastStatus();
@@ -1459,12 +2150,14 @@ export class Room {
   }
 
   duelSnapshot(): DuelSnapshot | null {
-    return this.duel && this.duel.status !== 'idle' ? this.duel.snapshot(Date.now(), true) : null;
+    return this.duel && this.duel.status !== "idle"
+      ? this.duel.snapshot(Date.now(), true)
+      : null;
   }
 
   private broadcastDuel() {
     if (!this.duel) return;
-    this.broadcast({ type: 'duel', state: this.duel.snapshot() });
+    this.broadcast({ type: "duel", state: this.duel.snapshot() });
   }
 
   private afterDuelUpdate() {
@@ -1475,16 +2168,32 @@ export class Room {
     if (prev !== next) {
       this.duelStatus = next;
       const [a, b] = d.duelists;
-      if (prev === 'lobby' && next === 'intro') this.say(duelStartAnnouncement(a, b, d.config.cheer, d.config.cheerSec));
-      if (next === 'finished' || next === 'stopped') {
-        if (next === 'finished') {
+      if (prev === "lobby" && next === "intro")
+        this.say(
+          duelStartAnnouncement(a, b, d.config.cheer, d.config.cheerSec),
+        );
+      if (next === "finished" || next === "stopped") {
+        if (next === "finished") {
           const w = d.winner;
-          this.say(duelResultAnnouncement(w === null ? null : d.duelists[w], w === null ? null : d.duelists[1 - w], d.score, d.config.bestOf), 'success');
+          this.say(
+            duelResultAnnouncement(
+              w === null ? null : d.duelists[w],
+              w === null ? null : d.duelists[1 - w],
+              d.score,
+              d.config.bestOf,
+            ),
+            "success",
+          );
           if (w !== null) this.clipVictory(`Duelo · ${a} x ${b}`);
-        } else if (prev === 'lobby') {
-          this.say(a ? `🌵 Ninguém aceitou o desafio de ${a}. Fica para a próxima!` : '🌵 Ninguém apareceu para o duelo dessa vez.', 'warning');
+        } else if (prev === "lobby") {
+          this.say(
+            a
+              ? `🌵 Ninguém aceitou o desafio de ${a}. Fica para a próxima!`
+              : "🌵 Ninguém apareceu para o duelo dessa vez.",
+            "warning",
+          );
         } else {
-          this.say('🌵 Duelo encerrado pelo streamer.', 'warning');
+          this.say("🌵 Duelo encerrado pelo streamer.", "warning");
         }
         this.spawner.fightEnded();
         this.hooks.fightEnded?.();
@@ -1499,16 +2208,22 @@ export class Room {
   /** Abre as inscrições com a configuração salva (ou a enviada). */
   startRace(patch?: Partial<RaceConfig>) {
     const busy = this.activeGame();
-    if (busy && busy !== 'race') return { ok: false as const, error: this.busyText(busy) };
+    if (busy && busy !== "race")
+      return { ok: false as const, error: this.busyText(busy) };
     if (patch) this.updateSettings({ race: patch });
     this.race?.stop();
     this.race = new RaceGame(this.settings.race);
     this.race.open();
-    this.raceStatus = 'lobby';
+    this.raceStatus = "lobby";
     this.spawner.fightStarted();
     this.hooks.fightStarted?.();
-    this.broadcast({ type: 'incoming', at: null, serverNow: Date.now() });
-    this.say(raceOpenAnnouncement(this.race.config, RACE_TRACKS[this.race.config.track].name));
+    this.broadcast({ type: "incoming", at: null, serverNow: Date.now() });
+    this.say(
+      raceOpenAnnouncement(
+        this.race.config,
+        RACE_TRACKS[this.race.config.track].name,
+      ),
+    );
     this.broadcastRace();
     this.broadcastStatus();
     return { ok: true as const, config: this.race.config };
@@ -1516,7 +2231,7 @@ export class Room {
 
   /** Fecha as inscrições e larga agora. */
   raceGo() {
-    if (this.race?.status !== 'lobby') return false;
+    if (this.race?.status !== "lobby") return false;
     this.race.startNow();
     this.afterRaceUpdate();
     return true;
@@ -1530,13 +2245,15 @@ export class Room {
   }
 
   raceSnapshot(): RaceSnapshot | null {
-    return this.race && this.race.status !== 'idle' ? this.race.snapshot(Date.now(), true) : null;
+    return this.race && this.race.status !== "idle"
+      ? this.race.snapshot(Date.now(), true)
+      : null;
   }
 
   private broadcastRace() {
     if (!this.race) return;
     this.lastRaceAt = Date.now();
-    this.broadcast({ type: 'race', state: this.race.snapshot() });
+    this.broadcast({ type: "race", state: this.race.snapshot() });
   }
 
   /** Mudanças de fase: anúncios do bot, clip, fim de jogo. */
@@ -1547,15 +2264,19 @@ export class Room {
     const next = r.status;
     if (prev === next) return;
     this.raceStatus = next;
-    if (prev === 'lobby' && next === 'running') this.say(raceStartAnnouncement(r.pilots));
-    if (next === 'finished' || next === 'stopped') {
-      if (next === 'finished') {
-        this.say(raceResultAnnouncement(r.podium(), r.humans), 'success');
+    if (prev === "lobby" && next === "running")
+      this.say(raceStartAnnouncement(r.pilots));
+    if (next === "finished" || next === "stopped") {
+      if (next === "finished") {
+        this.say(raceResultAnnouncement(r.podium(), r.humans), "success");
         this.clipVictory(`Corrida · ${RACE_TRACKS[r.config.track].name}`);
-      } else if (prev === 'lobby' && r.humans === 0) {
-        this.say('🏁 Ninguém entrou na corrida dessa vez. Bora de novo daqui a pouco? !correr', 'warning');
+      } else if (prev === "lobby" && r.humans === 0) {
+        this.say(
+          "🏁 Ninguém entrou na corrida dessa vez. Bora de novo daqui a pouco? !correr",
+          "warning",
+        );
       } else {
-        this.say('🏁 Corrida encerrada pelo streamer.', 'warning');
+        this.say("🏁 Corrida encerrada pelo streamer.", "warning");
       }
       this.spawner.fightEnded();
       this.hooks.fightEnded?.();
@@ -1570,12 +2291,15 @@ export class Room {
   startBoss(config: BossConfig, hpMode: HpMode = this.hpMode) {
     this.game?.stop();
     this.hpMode = hpMode;
-    const cfg = { ...config, maxHp: hpMode === 'auto' ? this.autoHp(config) : config.maxHp };
+    const cfg = {
+      ...config,
+      maxHp: hpMode === "auto" ? this.autoHp(config) : config.maxHp,
+    };
     this.lastConfig = cfg;
     this.game = new BossGame(cfg);
     this.spawner.fightStarted();
     this.hooks.fightStarted?.();
-    this.broadcast({ type: 'incoming', at: null, serverNow: Date.now() });
+    this.broadcast({ type: "incoming", at: null, serverNow: Date.now() });
     this.dispatch(this.game.start());
     this.broadcastSnapshot();
     this.broadcastStatus();
@@ -1583,9 +2307,13 @@ export class Room {
   }
 
   /** Invoca reaproveitando a última configuração (chat de mods e boss automático). */
-  startQuick(skin?: BossSkinId | 'random') {
-    const chosen = skin === 'random' ? pickOther(this.lastConfig.skin) : (skin ?? this.lastConfig.skin);
-    const keepName = !skin && this.lastConfig.name !== BOSS_SKINS[this.lastConfig.skin].name;
+  startQuick(skin?: BossSkinId | "random") {
+    const chosen =
+      skin === "random"
+        ? pickOther(this.lastConfig.skin)
+        : (skin ?? this.lastConfig.skin);
+    const keepName =
+      !skin && this.lastConfig.name !== BOSS_SKINS[this.lastConfig.skin].name;
     return this.startBoss({
       ...this.lastConfig,
       skin: chosen,
@@ -1599,8 +2327,14 @@ export class Room {
     this.broadcastSnapshot();
   }
 
-  autoHp(config: Pick<BossConfig, 'cooldownMs' | 'durationSec'> = this.lastConfig) {
-    return autoBossHp({ activeChatters: this.activity.count(), cooldownMs: config.cooldownMs, durationSec: config.durationSec });
+  autoHp(
+    config: Pick<BossConfig, "cooldownMs" | "durationSec"> = this.lastConfig,
+  ) {
+    return autoBossHp({
+      activeChatters: this.activity.count(),
+      cooldownMs: config.cooldownMs,
+      durationSec: config.durationSec,
+    });
   }
 
   handleChat(event: ChatEvent) {
@@ -1612,14 +2346,22 @@ export class Room {
 
     const loopCmd = parseLoopChatCommand(event);
     if (loopCmd) {
-      if (loopCmd.type === 'skip') {
-        if (!this.settings.loop.enabled) this.say('🔁 O Modo Loop está desligado. Use !loop ligar.');
-        else if (!this.loopSkip()) this.say('🔁 Tem um jogo rolando: o próximo abre quando ele terminar.');
+      if (loopCmd.type === "skip") {
+        if (!this.settings.loop.enabled)
+          this.say("🔁 O Modo Loop está desligado. Use !loop ligar.");
+        else if (!this.loopSkip())
+          this.say(
+            "🔁 Tem um jogo rolando: o próximo abre quando ele terminar.",
+          );
       } else {
-        const on = loopCmd.type === 'on';
+        const on = loopCmd.type === "on";
         if (on !== this.settings.loop.enabled) {
           this.updateSettings({ loop: { enabled: on } });
-          this.say(on ? '🔁 Modo Loop ligado! Os minigames vão se revezar sozinhos.' : '🔁 Modo Loop desligado.');
+          this.say(
+            on
+              ? "🔁 Modo Loop ligado! Os minigames vão se revezar sozinhos."
+              : "🔁 Modo Loop desligado.",
+          );
         }
       }
       return;
@@ -1627,12 +2369,12 @@ export class Room {
 
     const raceCmd = parseRaceChatCommand(event);
     if (raceCmd) {
-      if (raceCmd.type === 'help') {
+      if (raceCmd.type === "help") {
         if (Date.now() - this.lastHelpAt > HELP_COOLDOWN_MS) {
           this.lastHelpAt = Date.now();
-          this.say(raceHelpText(this.race?.status ?? 'idle'));
+          this.say(raceHelpText(this.race?.status ?? "idle"));
         }
-      } else if (raceCmd.type === 'start') {
+      } else if (raceCmd.type === "start") {
         if (this.entitled() && !this.activeGame()) this.startRace();
       } else {
         this.stopRace();
@@ -1641,12 +2383,12 @@ export class Room {
     }
     const duelCmd = parseDuelChatCommand(event);
     if (duelCmd) {
-      if (duelCmd.type === 'help') {
+      if (duelCmd.type === "help") {
         if (Date.now() - this.lastHelpAt > HELP_COOLDOWN_MS) {
           this.lastHelpAt = Date.now();
-          this.say(duelHelpText(this.duel?.status ?? 'idle'));
+          this.say(duelHelpText(this.duel?.status ?? "idle"));
         }
-      } else if (duelCmd.type === 'start') {
+      } else if (duelCmd.type === "start") {
         if (this.entitled() && !this.activeGame()) this.startDuel();
       } else {
         this.stopDuel();
@@ -1656,12 +2398,17 @@ export class Room {
     if (this.handleFishingChat(event)) return;
     const penCmd = parsePenaltyChatCommand(event);
     if (penCmd) {
-      if (penCmd.type === 'help') {
+      if (penCmd.type === "help") {
         if (Date.now() - this.lastHelpAt > HELP_COOLDOWN_MS) {
           this.lastHelpAt = Date.now();
-          this.say(penaltyHelpText(this.penalty?.status ?? 'idle', this.penalty?.config ?? this.settings.penalty));
+          this.say(
+            penaltyHelpText(
+              this.penalty?.status ?? "idle",
+              this.penalty?.config ?? this.settings.penalty,
+            ),
+          );
         }
-      } else if (penCmd.type === 'start') {
+      } else if (penCmd.type === "start") {
         if (this.entitled() && !this.activeGame()) this.startPenalty();
       } else {
         this.stopPenalty();
@@ -1674,32 +2421,38 @@ export class Room {
     }
     const chCmd = parseChallengeChatCommand(event);
     if (chCmd) {
-      if (chCmd.type === 'vote') {
+      if (chCmd.type === "vote") {
         if (this.entitled()) this.startChallengeVote();
-      } else if (chCmd.type === 'done') this.finishChallenge('done');
-      else if (chCmd.type === 'failed') this.finishChallenge('failed');
-      else this.finishChallenge('skipped');
+      } else if (chCmd.type === "done") this.finishChallenge("done");
+      else if (chCmd.type === "failed") this.finishChallenge("failed");
+      else this.finishChallenge("skipped");
       return;
     }
     {
       const act = this.challenge.handle(event, this.settings.challenge);
-      if (act.type === 'voted') return;
-      if (act.type === 'suggest') {
+      if (act.type === "voted") return;
+      if (act.type === "suggest") {
         const r = this.addSuggestion(act.text, act.name);
         if (Date.now() - this.lastChallengeSay > 8000) {
           this.lastChallengeSay = Date.now();
-          this.say(r === 'ok' ? `🎯 Valeu, ${act.name}! Sugestão enviada para o streamer avaliar.` : r === 'dup' ? `🎯 ${act.name}, esse desafio já está na lista.` : '🎯 A caixa de sugestões está cheia. Tente mais tarde!');
+          this.say(
+            r === "ok"
+              ? `🎯 Valeu, ${act.name}! Sugestão enviada para o streamer avaliar.`
+              : r === "dup"
+                ? `🎯 ${act.name}, esse desafio já está na lista.`
+                : "🎯 A caixa de sugestões está cheia. Tente mais tarde!",
+          );
         }
         return;
       }
-      if (act.type === 'status') {
+      if (act.type === "status") {
         if (Date.now() - this.lastChallengeSay > 8000) {
           this.lastChallengeSay = Date.now();
           const c = this.challenge;
           this.say(
-            c.status === 'active' && c.current
-              ? `🎯 Desafio valendo: "${c.current.item.text}"${c.endsAt ? ` (faltam ${Math.max(1, Math.ceil((c.endsAt - Date.now()) / 60_000))} min)` : ''}.`
-              : `🎯 Nenhum desafio valendo agora.${this.settings.challenge.suggestions !== 'off' ? ` Sugira um com !sugerir${this.settings.challenge.suggestions === 'subs' ? ' (subs)' : ''}.` : ''}`,
+            c.status === "active" && c.current
+              ? `🎯 Desafio valendo: "${c.current.item.text}"${c.endsAt ? ` (faltam ${Math.max(1, Math.ceil((c.endsAt - Date.now()) / 60_000))} min)` : ""}.`
+              : `🎯 Nenhum desafio valendo agora.${this.settings.challenge.suggestions !== "off" ? ` Sugira um com !sugerir${this.settings.challenge.suggestions === "subs" ? " (subs)" : ""}.` : ""}`,
           );
         }
         return;
@@ -1708,14 +2461,14 @@ export class Room {
     }
     const termoCmd = parseTermoChatCommand(event);
     if (termoCmd) {
-      if (termoCmd.type === 'help') {
+      if (termoCmd.type === "help") {
         if (Date.now() - this.lastHelpAt > HELP_COOLDOWN_MS) {
           this.lastHelpAt = Date.now();
           this.say(termoHelpText());
         }
-      } else if (termoCmd.type === 'start') {
+      } else if (termoCmd.type === "start") {
         if (this.entitled() && !this.activeGame()) this.startTermo();
-      } else if (termoCmd.type === 'skip') this.skipTermo();
+      } else if (termoCmd.type === "skip") this.skipTermo();
       else this.stopTermo();
       return;
     }
@@ -1726,14 +2479,14 @@ export class Room {
     }
     const defCmd = parseDefenseChatCommand(event);
     if (defCmd) {
-      if (defCmd.type === 'help') {
+      if (defCmd.type === "help") {
         if (Date.now() - this.lastHelpAt > HELP_COOLDOWN_MS) {
           this.lastHelpAt = Date.now();
-          this.say(defenseHelpText(this.defense?.status ?? 'idle'));
+          this.say(defenseHelpText(this.defense?.status ?? "idle"));
         }
-      } else if (defCmd.type === 'start') {
+      } else if (defCmd.type === "start") {
         if (this.entitled() && !this.activeGame()) this.startDefense();
-      } else if (defCmd.type === 'go') {
+      } else if (defCmd.type === "go") {
         this.defenseGo();
       } else {
         this.stopDefense();
@@ -1746,12 +2499,12 @@ export class Room {
     }
     const kiteCmd = parseKiteChatCommand(event);
     if (kiteCmd) {
-      if (kiteCmd.type === 'help') {
+      if (kiteCmd.type === "help") {
         if (Date.now() - this.lastHelpAt > HELP_COOLDOWN_MS) {
           this.lastHelpAt = Date.now();
-          this.say(kiteHelpText(this.kite?.status ?? 'idle'));
+          this.say(kiteHelpText(this.kite?.status ?? "idle"));
         }
-      } else if (kiteCmd.type === 'start') {
+      } else if (kiteCmd.type === "start") {
         if (this.entitled() && !this.activeGame()) this.startKite();
       } else {
         this.stopKite();
@@ -1764,12 +2517,12 @@ export class Room {
     }
     const brCmd = parseRoyaleChatCommand(event);
     if (brCmd) {
-      if (brCmd.type === 'help') {
+      if (brCmd.type === "help") {
         if (Date.now() - this.lastHelpAt > HELP_COOLDOWN_MS) {
           this.lastHelpAt = Date.now();
-          this.say(royaleHelpText(this.royale?.status ?? 'idle'));
+          this.say(royaleHelpText(this.royale?.status ?? "idle"));
         }
-      } else if (brCmd.type === 'start') {
+      } else if (brCmd.type === "start") {
         if (this.entitled() && !this.activeGame()) this.startRoyale();
       } else {
         this.stopRoyale();
@@ -1792,14 +2545,24 @@ export class Room {
 
     const cmd = parseBossChatCommand(event);
     if (cmd) {
-      if (cmd.type === 'help') {
+      if (cmd.type === "help") {
         if (Date.now() - this.lastHelpAt > HELP_COOLDOWN_MS) {
           this.lastHelpAt = Date.now();
           this.say(bossHelpText(!!this.game?.isRunning));
         }
-      } else if (cmd.type === 'start') {
-        if (this.entitled() && !this.race?.isActive && !this.duel?.isActive && !this.royale?.isActive && !this.kite?.isActive && !this.penalty?.isActive && !this.defense?.isActive && !this.termo?.isActive) this.startQuick(cmd.skin);
-      } else if (cmd.type === 'stop') {
+      } else if (cmd.type === "start") {
+        if (
+          this.entitled() &&
+          !this.race?.isActive &&
+          !this.duel?.isActive &&
+          !this.royale?.isActive &&
+          !this.kite?.isActive &&
+          !this.penalty?.isActive &&
+          !this.defense?.isActive &&
+          !this.termo?.isActive
+        )
+          this.startQuick(cmd.skin);
+      } else if (cmd.type === "stop") {
         this.stopBoss();
       }
       return;
@@ -1813,36 +2576,69 @@ export class Room {
     // Expedição do Chat: apoio vira Fúria (convive com qualquer minigame)
     if (this.settings.expedition.enabled) {
       const sec = this.expedition.support(e, Date.now());
-      if (sec > 0 && !this.activeGame() && this.settings.expedition.announce !== 'off')
-        this.say(`🔥 ${e.user?.name ?? 'Alguém'} deu Fúria para a expedição: dano x2 por ${sec >= 60 ? `${Math.round(sec / 60)} min` : `${sec} s`}!`);
+      if (
+        sec > 0 &&
+        !this.activeGame() &&
+        this.settings.expedition.announce !== "off"
+      )
+        this.say(
+          `🔥 ${e.user?.name ?? "Alguém"} deu Fúria para a expedição: dano x2 por ${sec >= 60 ? `${Math.round(sec / 60)} min` : `${sec} s`}!`,
+        );
     }
     // moedas de bônus para quem apoiou
     if (this.settings.economy.enabled && e.user) {
       const eco = this.settings.economy;
-      const bonus = e.kind === 'sub' || e.kind === 'gift' ? eco.subBonus * Math.max(1, e.kind === 'gift' ? e.amount : 1) : e.kind === 'bits' ? Math.floor((e.amount / 100) * eco.bitsPer100) : 0;
-      if (bonus > 0 && this.economy.earn(`${e.platform}:${e.user.id}`, e.user.name, bonus, Date.now()))
-        this.say(`${eco.emoji} ${e.user.name} ganhou ${bonus.toLocaleString('pt-BR')} ${eco.currency} pelo apoio! Gaste na !loja.`);
+      const bonus =
+        e.kind === "sub" || e.kind === "gift"
+          ? eco.subBonus * Math.max(1, e.kind === "gift" ? e.amount : 1)
+          : e.kind === "bits"
+            ? Math.floor((e.amount / 100) * eco.bitsPer100)
+            : 0;
+      if (
+        bonus > 0 &&
+        this.economy.earn(
+          `${e.platform}:${e.user.id}`,
+          e.user.name,
+          bonus,
+          Date.now(),
+        )
+      )
+        this.say(
+          `${eco.emoji} ${e.user.name} ganhou ${bonus.toLocaleString("pt-BR")} ${eco.currency} pelo apoio! Gaste na !loja.`,
+        );
     }
     // votação de desafio na tela; ou, sem outro jogo, desafio valendo (raid) e sub liberando sugestão
     const ch = this.challenge;
     const otherGame = this.activeGame() && !ch.isVoting;
     if (
       ch.isVoting ||
-      (!otherGame && !this.game?.isRunning && ((e.kind === 'raid' && ch.status === 'active') || ((e.kind === 'sub' || e.kind === 'gift') && this.settings.challenge.suggestions !== 'off')))
+      (!otherGame &&
+        !this.game?.isRunning &&
+        ((e.kind === "raid" && ch.status === "active") ||
+          ((e.kind === "sub" || e.kind === "gift") &&
+            this.settings.challenge.suggestions !== "off")))
     ) {
       ch.support = this.settings.gameSupport.challenge;
       const res = ch.special(e);
       if (res.applied) {
-        const icon = e.kind === 'raid' ? '⏱️' : e.kind === 'sub' || e.kind === 'gift' ? '💡' : '🗳️';
-        this.say(`${icon} ${supportName(e)} (${supportLabel(e).replace('golpe especial', 'pontos do canal')}): ${res.effect}!`, 'success');
-        if (e.kind === 'points') this.hooks.redemption?.(e, true);
+        const icon =
+          e.kind === "raid"
+            ? "⏱️"
+            : e.kind === "sub" || e.kind === "gift"
+              ? "💡"
+              : "🗳️";
+        this.say(
+          `${icon} ${supportName(e)} (${supportLabel(e).replace("golpe especial", "pontos do canal")}): ${res.effect}!`,
+          "success",
+        );
+        if (e.kind === "points") this.hooks.redemption?.(e, true);
         this.broadcastChallenge();
         return { applied: true, damage: 0 };
       }
       if (ch.isVoting) {
-        if (e.kind === 'points') this.hooks.redemption?.(e, false);
+        if (e.kind === "points") this.hooks.redemption?.(e, false);
         const thanks = supportThanks(e);
-        if (thanks && e.kind !== 'points') this.say(thanks);
+        if (thanks && e.kind !== "points") this.say(thanks);
         return { applied: false, damage: 0 };
       }
     }
@@ -1850,14 +2646,24 @@ export class Room {
       this.penalty.support = this.settings.gameSupport.penalty;
       const res = this.penalty.special(e);
       if (!res.applied) {
-        if (e.kind === 'points') this.hooks.redemption?.(e, false);
+        if (e.kind === "points") this.hooks.redemption?.(e, false);
         const thanks = supportThanks(e);
-        if (thanks && e.kind !== 'points') this.say(thanks);
+        if (thanks && e.kind !== "points") this.say(thanks);
         return { applied: false, damage: 0 };
       }
-      const icon = e.kind === 'points' ? '🧢' : e.kind === 'bits' ? '🎯' : e.kind === 'raid' ? '📣' : '🧤';
-      this.say(`${icon} ${supportName(e)} (${supportLabel(e).replace('golpe especial', 'pontos do canal')}): ${res.effect}!`, 'success');
-      if (e.kind === 'points') this.hooks.redemption?.(e, true);
+      const icon =
+        e.kind === "points"
+          ? "🧢"
+          : e.kind === "bits"
+            ? "🎯"
+            : e.kind === "raid"
+              ? "📣"
+              : "🧤";
+      this.say(
+        `${icon} ${supportName(e)} (${supportLabel(e).replace("golpe especial", "pontos do canal")}): ${res.effect}!`,
+        "success",
+      );
+      if (e.kind === "points") this.hooks.redemption?.(e, true);
       this.broadcastPenalty();
       return { applied: true, damage: 0 };
     }
@@ -1865,14 +2671,22 @@ export class Room {
       this.termo.support = this.settings.gameSupport.termo;
       const res = this.termo.special(e);
       if (!res.applied) {
-        if (e.kind === 'points') this.hooks.redemption?.(e, false);
+        if (e.kind === "points") this.hooks.redemption?.(e, false);
         const thanks = supportThanks(e);
-        if (thanks && e.kind !== 'points') this.say(thanks);
+        if (thanks && e.kind !== "points") this.say(thanks);
         return { applied: false, damage: 0 };
       }
-      const icon = e.kind === 'raid' ? '⏱️' : e.kind === 'sub' || e.kind === 'gift' ? '⚡' : '💡';
-      this.say(`${icon} ${supportName(e)} (${supportLabel(e).replace('golpe especial', 'pontos do canal')}): ${res.effect}!`, 'success');
-      if (e.kind === 'points') this.hooks.redemption?.(e, true);
+      const icon =
+        e.kind === "raid"
+          ? "⏱️"
+          : e.kind === "sub" || e.kind === "gift"
+            ? "⚡"
+            : "💡";
+      this.say(
+        `${icon} ${supportName(e)} (${supportLabel(e).replace("golpe especial", "pontos do canal")}): ${res.effect}!`,
+        "success",
+      );
+      if (e.kind === "points") this.hooks.redemption?.(e, true);
       this.broadcastTermo();
       return { applied: true, damage: 0 };
     }
@@ -1880,14 +2694,24 @@ export class Room {
       this.defense.support = this.settings.gameSupport.defense;
       const res = this.defense.special(e);
       if (!res.applied) {
-        if (e.kind === 'points') this.hooks.redemption?.(e, false);
+        if (e.kind === "points") this.hooks.redemption?.(e, false);
         const thanks = supportThanks(e);
-        if (thanks && e.kind !== 'points') this.say(thanks);
+        if (thanks && e.kind !== "points") this.say(thanks);
         return { applied: false, damage: 0 };
       }
-      const icon = e.kind === 'points' ? '🗼' : e.kind === 'bits' ? '☄️' : e.kind === 'raid' ? '⚔️' : '🦸';
-      this.say(`${icon} ${supportName(e)} (${supportLabel(e).replace('golpe especial', 'pontos do canal')}): ${res.effect}!`, 'success');
-      if (e.kind === 'points') this.hooks.redemption?.(e, true);
+      const icon =
+        e.kind === "points"
+          ? "🗼"
+          : e.kind === "bits"
+            ? "☄️"
+            : e.kind === "raid"
+              ? "⚔️"
+              : "🦸";
+      this.say(
+        `${icon} ${supportName(e)} (${supportLabel(e).replace("golpe especial", "pontos do canal")}): ${res.effect}!`,
+        "success",
+      );
+      if (e.kind === "points") this.hooks.redemption?.(e, true);
       this.broadcastDefense();
       return { applied: true, damage: 0 };
     }
@@ -1895,14 +2719,24 @@ export class Room {
       this.kite.support = this.settings.gameSupport.kite;
       const res = this.kite.special(e);
       if (!res.applied) {
-        if (e.kind === 'points') this.hooks.redemption?.(e, false);
+        if (e.kind === "points") this.hooks.redemption?.(e, false);
         const thanks = supportThanks(e);
-        if (thanks && e.kind !== 'points') this.say(thanks);
+        if (thanks && e.kind !== "points") this.say(thanks);
         return { applied: false, damage: 0 };
       }
-      const icon = e.kind === 'points' ? '🎏' : e.kind === 'bits' ? '💎' : e.kind === 'raid' ? '🌪️' : '👑';
-      this.say(`${icon} ${supportName(e)} (${supportLabel(e).replace('golpe especial', 'pontos do canal')}): ${res.effect}!`, 'success');
-      if (e.kind === 'points') this.hooks.redemption?.(e, true);
+      const icon =
+        e.kind === "points"
+          ? "🎏"
+          : e.kind === "bits"
+            ? "💎"
+            : e.kind === "raid"
+              ? "🌪️"
+              : "👑";
+      this.say(
+        `${icon} ${supportName(e)} (${supportLabel(e).replace("golpe especial", "pontos do canal")}): ${res.effect}!`,
+        "success",
+      );
+      if (e.kind === "points") this.hooks.redemption?.(e, true);
       this.broadcastKite();
       return { applied: true, damage: 0 };
     }
@@ -1910,14 +2744,24 @@ export class Room {
       this.royale.support = this.settings.gameSupport.royale;
       const res = this.royale.special(e);
       if (!res.applied) {
-        if (e.kind === 'points') this.hooks.redemption?.(e, false);
+        if (e.kind === "points") this.hooks.redemption?.(e, false);
         const thanks = supportThanks(e);
-        if (thanks && e.kind !== 'points') this.say(thanks);
+        if (thanks && e.kind !== "points") this.say(thanks);
         return { applied: false, damage: 0 };
       }
-      const icon = e.kind === 'points' ? '🩹' : e.kind === 'bits' ? '🦺' : e.kind === 'raid' ? '💣' : '📦';
-      this.say(`${icon} ${supportName(e)} (${supportLabel(e).replace('golpe especial', 'pontos do canal')}): ${res.effect}!`, 'success');
-      if (e.kind === 'points') this.hooks.redemption?.(e, true);
+      const icon =
+        e.kind === "points"
+          ? "🩹"
+          : e.kind === "bits"
+            ? "🦺"
+            : e.kind === "raid"
+              ? "💣"
+              : "📦";
+      this.say(
+        `${icon} ${supportName(e)} (${supportLabel(e).replace("golpe especial", "pontos do canal")}): ${res.effect}!`,
+        "success",
+      );
+      if (e.kind === "points") this.hooks.redemption?.(e, true);
       this.broadcastRoyale();
       return { applied: true, damage: 0 };
     }
@@ -1925,14 +2769,17 @@ export class Room {
       this.duel.support = this.settings.gameSupport.duel;
       const res = this.duel.special(e);
       if (!res.applied) {
-        if (e.kind === 'points') this.hooks.redemption?.(e, false);
+        if (e.kind === "points") this.hooks.redemption?.(e, false);
         const thanks = supportThanks(e);
-        if (thanks && e.kind !== 'points') this.say(thanks);
+        if (thanks && e.kind !== "points") this.say(thanks);
         return { applied: false, damage: 0 };
       }
-      const icon = e.kind === 'points' ? '🎯' : e.kind === 'bits' ? '🦺' : '✨';
-      this.say(`${icon} ${supportName(e)} (${supportLabel(e).replace('golpe especial', 'pontos do canal')}): ${res.effect}!`, 'success');
-      if (e.kind === 'points') this.hooks.redemption?.(e, true);
+      const icon = e.kind === "points" ? "🎯" : e.kind === "bits" ? "🦺" : "✨";
+      this.say(
+        `${icon} ${supportName(e)} (${supportLabel(e).replace("golpe especial", "pontos do canal")}): ${res.effect}!`,
+        "success",
+      );
+      if (e.kind === "points") this.hooks.redemption?.(e, true);
       this.afterDuelUpdate();
       return { applied: true, damage: 0 };
     }
@@ -1940,36 +2787,55 @@ export class Room {
       this.race.support = this.settings.gameSupport.race;
       const res = this.race.special(e);
       if (!res.applied) {
-        if (e.kind === 'points') this.hooks.redemption?.(e, false);
+        if (e.kind === "points") this.hooks.redemption?.(e, false);
         return { applied: false, damage: 0 };
       }
-      const icon = e.kind === 'points' ? '🛡️' : e.kind === 'raid' ? '🌬️' : '🚀';
-      this.say(`${icon} ${supportName(e)} (${supportLabel(e).replace('golpe especial', 'pontos do canal')}): ${res.effect}!`, 'success');
-      if (e.kind === 'points') this.hooks.redemption?.(e, true);
+      const icon = e.kind === "points" ? "🛡️" : e.kind === "raid" ? "🌬️" : "🚀";
+      this.say(
+        `${icon} ${supportName(e)} (${supportLabel(e).replace("golpe especial", "pontos do canal")}): ${res.effect}!`,
+        "success",
+      );
+      if (e.kind === "points") this.hooks.redemption?.(e, true);
       this.broadcastRace();
       return { applied: true, damage: 0 };
     }
     const damage = supportDamage(e, this.settings.support);
     const running = !!this.game?.isRunning;
-    if (!running && this.settings.fishing.enabled && !this.fishingShouldPause()) {
+    if (
+      !running &&
+      this.settings.fishing.enabled &&
+      !this.fishingShouldPause()
+    ) {
       this.fishing.support = this.settings.gameSupport.fishing;
       const res = this.fishing.special(e);
       if (res.applied) {
-        const icon = e.kind === 'points' ? '🎣' : e.kind === 'bits' ? '🪱' : e.kind === 'raid' ? '🐟' : '🏆';
-        this.say(`${icon} ${supportName(e)} (${supportLabel(e).replace('golpe especial', 'pontos do canal')}): ${res.effect}!`, 'success');
-        if (e.kind === 'points') this.hooks.redemption?.(e, true);
+        const icon =
+          e.kind === "points"
+            ? "🎣"
+            : e.kind === "bits"
+              ? "🪱"
+              : e.kind === "raid"
+                ? "🐟"
+                : "🏆";
+        this.say(
+          `${icon} ${supportName(e)} (${supportLabel(e).replace("golpe especial", "pontos do canal")}): ${res.effect}!`,
+          "success",
+        );
+        if (e.kind === "points") this.hooks.redemption?.(e, true);
         this.broadcastFishing();
         return { applied: true, damage: 0 };
       }
     }
     if (damage === null || !running) {
-      if (e.kind === 'points') this.hooks.redemption?.(e, false); // devolve os pontos
+      if (e.kind === "points") this.hooks.redemption?.(e, false); // devolve os pontos
       const thanks = running ? null : supportThanks(e);
       if (thanks) this.say(thanks);
       return { applied: false, damage: 0 };
     }
     const events = this.game!.special({
-      id: e.user ? `${e.platform}:${e.user.id}` : `${e.platform}:anon:${e.kind}`,
+      id: e.user
+        ? `${e.platform}:${e.user.id}`
+        : `${e.platform}:anon:${e.kind}`,
       name: supportName(e),
       color: e.user?.color,
       platform: e.platform,
@@ -1978,8 +2844,8 @@ export class Room {
       label: supportLabel(e),
       amount: e.amount,
     });
-    this.say(supportAnnouncement(e, damage, this.lastConfig.name), 'success');
-    if (e.kind === 'points') this.hooks.redemption?.(e, true);
+    this.say(supportAnnouncement(e, damage, this.lastConfig.name), "success");
+    if (e.kind === "points") this.hooks.redemption?.(e, true);
     this.dispatch(events);
     return { applied: true, damage };
   }
@@ -1989,7 +2855,11 @@ export class Room {
     if (!this.settings.clip.enabled) return;
     const bossName = title;
     if (!this.hooks.createClip) {
-      this.broadcast({ type: 'toast', text: '🎬 (simulação) O clip da vitória seria criado agora na Twitch.', tone: 'info' });
+      this.broadcast({
+        type: "toast",
+        text: "🎬 (simulação) O clip da vitória seria criado agora na Twitch.",
+        tone: "info",
+      });
       return;
     }
     // espera a explosão acontecer: o clip da Twitch pega os segundos anteriores ao pedido
@@ -1999,12 +2869,26 @@ export class Room {
         const clip: ClipRecord = { id, url, bossName, createdAt: Date.now() };
         this.clips = [clip, ...this.clips].slice(0, 20);
         this.hooks.clipSaved?.(this.clips);
-        this.broadcast({ type: 'clip', clip });
-        if (this.settings.clip.postInChat) this.say(bossName.startsWith('Corrida') ? `🎬 Clip da chegada: ${url}` : `🎬 Clip da vitória contra ${bossName}: ${url}`);
-        else this.broadcast({ type: 'toast', text: `🎬 Clip criado: ${url}`, tone: 'success' });
+        this.broadcast({ type: "clip", clip });
+        if (this.settings.clip.postInChat)
+          this.say(
+            bossName.startsWith("Corrida")
+              ? `🎬 Clip da chegada: ${url}`
+              : `🎬 Clip da vitória contra ${bossName}: ${url}`,
+          );
+        else
+          this.broadcast({
+            type: "toast",
+            text: `🎬 Clip criado: ${url}`,
+            tone: "success",
+          });
       } catch (err) {
         console.warn(`[clip] ${this.name}:`, (err as Error).message);
-        this.broadcast({ type: 'toast', text: '🎬 Não deu para criar o clip (a live precisa estar no ar).', tone: 'warning' });
+        this.broadcast({
+          type: "toast",
+          text: "🎬 Não deu para criar o clip (a live precisa estar no ar).",
+          tone: "warning",
+        });
       }
     }, 4000);
   }
@@ -2016,7 +2900,11 @@ export class Room {
     if (this.penalty?.isActive) {
       this.penalty.update(now);
       if (this.penalty.status !== this.penaltyStatus) this.afterPenaltyUpdate();
-      else if (this.penalty.dirty && now - this.lastPenaltyAt >= RACE_BROADCAST_MS) this.broadcastPenalty();
+      else if (
+        this.penalty.dirty &&
+        now - this.lastPenaltyAt >= RACE_BROADCAST_MS
+      )
+        this.broadcastPenalty();
     }
     if (now - this.lastAvatarPrune > 10_000) {
       this.lastAvatarPrune = now;
@@ -2026,21 +2914,33 @@ export class Room {
     this.tickEconomy(now);
     this.tickGiveaway(now);
     this.tickExpedition(now);
-    if (this.challenge.status !== 'idle') {
+    if (this.challenge.status !== "idle") {
       this.challenge.update(now);
-      if (this.challenge.status !== this.challengeStatus) this.afterChallengeUpdate();
-      else if (this.challenge.dirty && now - this.lastChallengeAt >= 250) this.broadcastChallenge();
+      if (this.challenge.status !== this.challengeStatus)
+        this.afterChallengeUpdate();
+      else if (this.challenge.dirty && now - this.lastChallengeAt >= 250)
+        this.broadcastChallenge();
     }
     if (this.termo?.isActive) {
       this.termo.update(now);
-      if (this.termo.status !== this.termoStatus || this.termo.round !== this.termoRound) this.afterTermoUpdate();
-      else if (this.termo.dirty && now - this.lastTermoAt >= RACE_BROADCAST_MS) this.broadcastTermo();
+      if (
+        this.termo.status !== this.termoStatus ||
+        this.termo.round !== this.termoRound
+      )
+        this.afterTermoUpdate();
+      else if (this.termo.dirty && now - this.lastTermoAt >= RACE_BROADCAST_MS)
+        this.broadcastTermo();
       else if (now - this.lastTermoAt >= 1000) this.broadcastTermo();
     }
     if (this.defense?.isActive) {
       this.defense.update(now);
-      if (this.defense.status !== this.defenseStatus || (this.defense.danger && !this.defenseDangerSaid)) this.afterDefenseUpdate();
-      else if (now - this.lastDefenseAt >= RACE_BROADCAST_MS) this.broadcastDefense();
+      if (
+        this.defense.status !== this.defenseStatus ||
+        (this.defense.danger && !this.defenseDangerSaid)
+      )
+        this.afterDefenseUpdate();
+      else if (now - this.lastDefenseAt >= RACE_BROADCAST_MS)
+        this.broadcastDefense();
     }
     if (this.kite?.isActive) {
       this.kite.update(now);
@@ -2050,11 +2950,13 @@ export class Room {
     if (this.royale?.isActive) {
       this.royale.update(now);
       if (this.royale.status !== this.royaleStatus) this.afterRoyaleUpdate();
-      else if (now - this.lastRoyaleAt >= RACE_BROADCAST_MS) this.broadcastRoyale();
+      else if (now - this.lastRoyaleAt >= RACE_BROADCAST_MS)
+        this.broadcastRoyale();
     }
     if (this.duel?.isActive) {
       this.duel.update(now);
-      if (this.duel.dirty || this.duel.status !== this.duelStatus) this.afterDuelUpdate();
+      if (this.duel.dirty || this.duel.status !== this.duelStatus)
+        this.afterDuelUpdate();
     }
     if (this.race?.isActive) {
       this.race.update(now);
@@ -2071,7 +2973,8 @@ export class Room {
       this.tickLoop(now);
       this.tickSimulator(now);
     }
-    if (now - this.lastStatusAt >= STATUS_EVERY_MS && this.sockets.size) this.broadcastStatus();
+    if (now - this.lastStatusAt >= STATUS_EVERY_MS && this.sockets.size)
+      this.broadcastStatus();
   }
 
   private checkAutoSpawn() {
@@ -2084,11 +2987,17 @@ export class Room {
     });
     if (!signal) return;
     const skin = this.spawner.skin;
-    if (signal.type === 'warn') {
-      this.say(incomingAnnouncement(skin === 'random' ? null : BOSS_SKINS[skin].name));
-      this.broadcast({ type: 'incoming', at: signal.at, serverNow: Date.now() });
-    } else if (signal.type === 'postponed') {
-      this.broadcast({ type: 'incoming', at: null, serverNow: Date.now() });
+    if (signal.type === "warn") {
+      this.say(
+        incomingAnnouncement(skin === "random" ? null : BOSS_SKINS[skin].name),
+      );
+      this.broadcast({
+        type: "incoming",
+        at: signal.at,
+        serverNow: Date.now(),
+      });
+    } else if (signal.type === "postponed") {
+      this.broadcast({ type: "incoming", at: null, serverNow: Date.now() });
     } else {
       this.startQuick(skin);
     }
@@ -2104,32 +3013,42 @@ export class Room {
   updateSettings(patch: unknown) {
     this.settings = mergeSettings(this.settings, patch);
     this.spawner.configure(this.settings.autoSpawn);
-    if (patch && typeof patch === 'object' && 'loop' in patch) {
+    if (patch && typeof patch === "object" && "loop" in patch) {
       const lp = (patch as { loop?: Record<string, unknown> }).loop ?? {};
       // mudou o ritmo: agenda de novo com o valor novo
-      if (['mode', 'intervalMin', 'gapSec', 'games', 'order'].some((k) => k in lp)) this.loop.clearSchedule();
+      if (
+        ["mode", "intervalMin", "gapSec", "games", "order"].some((k) => k in lp)
+      )
+        this.loop.clearSchedule();
       this.loop.dirty = true;
     }
-    if (patch && typeof patch === 'object' && 'economy' in patch) this.broadcast({ type: 'avatars', list: this.avatarList() });
-    if (patch && typeof patch === 'object' && 'avatars' in patch) {
+    if (patch && typeof patch === "object" && "economy" in patch)
+      this.broadcast({ type: "avatars", list: this.avatarList() });
+    if (patch && typeof patch === "object" && "avatars" in patch) {
       if (!this.settings.avatars.enabled) this.avatars.clear();
       // ligou ou mudou quem aparece: busca quem está no chat já
       this.chattersAt = 0;
-      if (!this.settings.avatars.lurkers || this.settings.avatars.who !== 'all') this.avatars.syncChatters([], 'twitch', this.settings.avatars, Date.now());
-      this.broadcast({ type: 'avatars', list: this.avatarList() });
+      if (!this.settings.avatars.lurkers || this.settings.avatars.who !== "all")
+        this.avatars.syncChatters(
+          [],
+          "twitch",
+          this.settings.avatars,
+          Date.now(),
+        );
+      this.broadcast({ type: "avatars", list: this.avatarList() });
     }
-    if (patch && typeof patch === 'object' && 'expedition' in patch) {
+    if (patch && typeof patch === "object" && "expedition" in patch) {
       this.expReal.config = this.settings.expedition;
       if (this.expSim) this.expSim.config = this.settings.expedition;
       this.chattersAt = 0;
       this.broadcastExpedition();
     }
-    if (patch && typeof patch === 'object' && 'fishing' in patch) {
+    if (patch && typeof patch === "object" && "fishing" in patch) {
       // posição, fundo e ranking mudam na hora no OBS
       this.fishing.config = this.settings.fishing;
       this.fishing.dirty = true;
     }
-    this.broadcast({ type: 'settings', settings: this.settings });
+    this.broadcast({ type: "settings", settings: this.settings });
     this.broadcastStatus();
     this.onSettingsChange?.(this.settings);
     return this.settings;
@@ -2137,7 +3056,9 @@ export class Room {
 
   /** OBS (overlays) conectados agora. */
   get overlayCount() {
-    return [...this.sockets].filter((ws) => !this.panels.has(ws) && ws.readyState === 1).length;
+    return [...this.sockets].filter(
+      (ws) => !this.panels.has(ws) && ws.readyState === 1,
+    ).length;
   }
 
   // ─── Estado salvo (troca de servidor no deploy) ────────────
@@ -2150,7 +3071,7 @@ export class Room {
 
   /** Foto do que está rolando na sala, em JSON, para outra instância do servidor continuar. */
   dumpLive(): LiveRoomDump {
-    const games: LiveRoomDump['games'] = {};
+    const games: LiveRoomDump["games"] = {};
     for (const k of LIVE_GAMES) {
       const g = this[k];
       if (g) games[k] = dumpState(g);
@@ -2178,22 +3099,41 @@ export class Room {
       royale: () => new RoyaleGame(this.settings.royale),
       kite: () => new KiteGame(this.settings.kite),
       defense: () => new DefenseGame(this.settings.defense),
-      termo: () => new TermoGame(this.settings.termo, this.termoSave?.get() ?? null, (s) => this.termoSave?.set(s)),
+      termo: () =>
+        new TermoGame(this.settings.termo, this.termoSave?.get() ?? null, (s) =>
+          this.termoSave?.set(s),
+        ),
       penalty: () => new PenaltyGame(this.settings.penalty),
     };
     for (const k of LIVE_GAMES) {
       const data = d.games[k];
-      (this as Record<LiveGameKey, unknown>)[k] = data ? loadState(make[k](), data, shift) : null;
+      (this as Record<LiveGameKey, unknown>)[k] = data
+        ? loadState(make[k](), data, shift)
+        : null;
     }
     loadState(this.challenge, d.challenge, shift);
     loadState(this.giveaway, d.giveaway, shift);
     loadState(this.loop, d.loop, shift);
     loadState(this.activity, d.activity, shift);
-    for (const k of LIVE_FIELDS) if (k in d.fields) (this as Record<string, unknown>)[k] = decodeValue(d.fields[k], shift);
+    for (const k of LIVE_FIELDS)
+      if (k in d.fields)
+        (this as Record<string, unknown>)[k] = decodeValue(d.fields[k], shift);
     // tudo vai de novo para o OBS e o painel
     this.lastSnapshot = null;
-    for (const g of [this.game, this.race, this.duel, this.royale, this.kite, this.defense, this.termo, this.penalty, this.challenge, this.giveaway, this.loop])
-      if (g && 'dirty' in g) (g as { dirty: boolean }).dirty = true;
+    for (const g of [
+      this.game,
+      this.race,
+      this.duel,
+      this.royale,
+      this.kite,
+      this.defense,
+      this.termo,
+      this.penalty,
+      this.challenge,
+      this.giveaway,
+      this.loop,
+    ])
+      if (g && "dirty" in g) (g as { dirty: boolean }).dirty = true;
     if (this.game) this.broadcastSnapshot();
     for (const ws of this.sockets) if (ws.readyState === 1) this.sendState(ws);
     this.broadcastStatus();
@@ -2206,7 +3146,9 @@ export class Room {
       autoHp: this.autoHp(),
       nextAutoAt: this.settings.loop.enabled ? null : this.spawner.nextAt,
       live: this.isLive(),
-      overlays: [...this.sockets].filter((ws) => !this.panels.has(ws) && ws.readyState === 1).length,
+      overlays: [...this.sockets].filter(
+        (ws) => !this.panels.has(ws) && ws.readyState === 1,
+      ).length,
       game: this.activeGame(),
       simulating: this.simulator.status.running,
       serverNow: Date.now(),
@@ -2214,14 +3156,19 @@ export class Room {
   }
 
   testSound() {
-    this.broadcast({ type: 'sfx-test' });
+    this.broadcast({ type: "sfx-test" });
   }
 
-  private obsTests = new Map<string, { replies: ObsTestReply[]; expected: number; done: () => void }>();
+  private obsTests = new Map<
+    string,
+    { replies: ObsTestReply[]; expected: number; done: () => void }
+  >();
 
   /** Manda o aviso de teste para as fontes do OBS e espera as respostas (até 3 s). */
   testObs(): Promise<ObsTestResult> {
-    const targets = [...this.sockets].filter((ws) => !this.panels.has(ws) && ws.readyState === 1);
+    const targets = [...this.sockets].filter(
+      (ws) => !this.panels.has(ws) && ws.readyState === 1,
+    );
     const id = Math.random().toString(36).slice(2, 10);
     const replies: ObsTestReply[] = [];
     if (!targets.length) return Promise.resolve({ sources: 0, replies });
@@ -2232,37 +3179,58 @@ export class Room {
         resolve({ sources: targets.length, replies });
       };
       const timer = setTimeout(finish, 3000);
-      this.obsTests.set(id, { replies, expected: targets.length, done: finish });
-      for (const ws of targets) this.send(ws, { type: 'obs-test', id });
+      this.obsTests.set(id, {
+        replies,
+        expected: targets.length,
+        done: finish,
+      });
+      for (const ws of targets) this.send(ws, { type: "obs-test", id });
     });
   }
 
   private onClientMessage(raw: unknown) {
-    let msg: { type?: string; id?: string; obs?: unknown; width?: unknown; height?: unknown; active?: unknown };
+    let msg: {
+      type?: string;
+      id?: string;
+      obs?: unknown;
+      width?: unknown;
+      height?: unknown;
+      active?: unknown;
+    };
     try {
       msg = JSON.parse(String(raw));
     } catch {
       return;
     }
-    if (msg.type !== 'obs-pong' || typeof msg.id !== 'string') return;
+    if (msg.type !== "obs-pong" || typeof msg.id !== "string") return;
     const t = this.obsTests.get(msg.id);
     if (!t) return;
-    const n = (v: unknown) => Math.max(0, Math.min(10_000, Math.round(Number(v)) || 0));
-    t.replies.push({ obs: msg.obs === true, width: n(msg.width), height: n(msg.height), active: typeof msg.active === 'boolean' ? msg.active : null });
+    const n = (v: unknown) =>
+      Math.max(0, Math.min(10_000, Math.round(Number(v)) || 0));
+    t.replies.push({
+      obs: msg.obs === true,
+      width: n(msg.width),
+      height: n(msg.height),
+      active: typeof msg.active === "boolean" ? msg.active : null,
+    });
     if (t.replies.length >= t.expected) t.done();
   }
 
   // ─── Conexões ──────────────────────────────────────────────
 
   /** kind "panel" = painel do streamer (não conta como OBS conectado). */
-  attach(ws: WebSocket, kind: 'overlay' | 'panel' = 'overlay') {
+  attach(ws: WebSocket, kind: "overlay" | "panel" = "overlay") {
     this.sockets.add(ws);
-    if (kind === 'panel') this.panels.add(ws);
+    if (kind === "panel") this.panels.add(ws);
     else setTimeout(() => this.broadcastStatus(), 50);
-    this.send(ws, { type: 'hello', channel: { name: this.name, demo: this.demo } });
+    this.send(ws, {
+      type: "hello",
+      channel: { name: this.name, demo: this.demo },
+    });
     this.sendState(ws);
-    if (kind === 'overlay') ws.on('message', (raw) => this.onClientMessage(raw));
-    ws.on('close', () => {
+    if (kind === "overlay")
+      ws.on("message", (raw) => this.onClientMessage(raw));
+    ws.on("close", () => {
       this.sockets.delete(ws);
       if (!this.panels.has(ws)) this.broadcastStatus();
     });
@@ -2270,32 +3238,39 @@ export class Room {
 
   /** Tudo o que a tela precisa para desenhar o momento atual. */
   private sendState(ws: WebSocket) {
-    this.send(ws, { type: 'settings', settings: this.settings });
-    this.send(ws, { type: 'room', status: this.status() });
+    this.send(ws, { type: "settings", settings: this.settings });
+    this.send(ws, { type: "room", status: this.status() });
     const state = this.currentSnapshot();
-    if (state) this.send(ws, { type: 'boss', state: { ...state, recentHits: [] } });
+    if (state)
+      this.send(ws, { type: "boss", state: { ...state, recentHits: [] } });
     const race = this.raceSnapshot();
-    if (race) this.send(ws, { type: 'race', state: race });
+    if (race) this.send(ws, { type: "race", state: race });
     const duel = this.duelSnapshot();
-    if (duel) this.send(ws, { type: 'duel', state: duel });
+    if (duel) this.send(ws, { type: "duel", state: duel });
     const br = this.royaleSnapshot();
-    if (br) this.send(ws, { type: 'royale', state: br });
+    if (br) this.send(ws, { type: "royale", state: br });
     const kite = this.kiteSnapshot();
-    if (kite) this.send(ws, { type: 'kite', state: kite });
+    if (kite) this.send(ws, { type: "kite", state: kite });
     const chs = this.challengeSnapshot();
-    if (chs) this.send(ws, { type: 'challenge', state: chs });
-    if (this.settings.avatars.enabled) this.send(ws, { type: 'avatars', list: this.avatarList() });
+    if (chs) this.send(ws, { type: "challenge", state: chs });
+    if (this.settings.avatars.enabled)
+      this.send(ws, { type: "avatars", list: this.avatarList() });
     const gs = this.giveawaySnapshot();
-    if (gs) this.send(ws, { type: 'giveaway', state: gs });
+    if (gs) this.send(ws, { type: "giveaway", state: gs });
     const tm = this.termoSnapshot();
-    if (tm) this.send(ws, { type: 'termo', state: tm });
+    if (tm) this.send(ws, { type: "termo", state: tm });
     const def = this.defenseSnapshot();
-    if (def) this.send(ws, { type: 'defense', state: def });
+    if (def) this.send(ws, { type: "defense", state: def });
     const pen = this.penaltySnapshot();
-    if (pen) this.send(ws, { type: 'penalty', state: pen });
-    if (this.settings.fishing.enabled) this.send(ws, { type: 'fishing', state: this.fishing.snapshot(Date.now(), this.fishingPaused) });
-    this.send(ws, { type: 'loop', state: this.loopSnapshot() });
-    if (this.settings.expedition.enabled) this.send(ws, { type: 'expedition', state: this.expeditionSnapshot() });
+    if (pen) this.send(ws, { type: "penalty", state: pen });
+    if (this.settings.fishing.enabled)
+      this.send(ws, {
+        type: "fishing",
+        state: this.fishing.snapshot(Date.now(), this.fishingPaused),
+      });
+    this.send(ws, { type: "loop", state: this.loopSnapshot() });
+    if (this.settings.expedition.enabled)
+      this.send(ws, { type: "expedition", state: this.expeditionSnapshot() });
   }
 
   currentSnapshot(): BossSnapshot | null {
@@ -2311,20 +3286,21 @@ export class Room {
 
   /** Pagamento aprovado/estornado: avisa o painel para recarregar a assinatura. */
   billingChanged() {
-    for (const ws of this.sockets) if (this.panels.has(ws)) this.send(ws, { type: 'billing' });
+    for (const ws of this.sockets)
+      if (this.panels.has(ws)) this.send(ws, { type: "billing" });
     this.broadcastStatus();
   }
 
   private broadcastStatus() {
     this.lastStatusAt = Date.now();
-    this.broadcast({ type: 'room', status: this.status() });
+    this.broadcast({ type: "room", status: this.status() });
   }
 
   private broadcastSnapshot() {
     if (!this.game) return;
     const state = this.game.snapshot();
     this.lastSnapshot = state;
-    this.broadcast({ type: 'boss', state });
+    this.broadcast({ type: "boss", state });
   }
 
   private send(ws: WebSocket, msg: ServerMessage) {
@@ -2333,21 +3309,35 @@ export class Room {
 
   private dispatch(events: BossEvent[]) {
     for (const event of events) {
-      if (event.type === 'victory' || event.type === 'escaped' || event.type === 'stopped') {
+      if (
+        event.type === "victory" ||
+        event.type === "escaped" ||
+        event.type === "stopped"
+      ) {
         this.spawner.fightEnded();
         this.hooks.fightEnded?.();
         this.broadcastStatus();
       }
-      if (event.type === 'victory') this.clipVictory();
-      if (event.type === 'victory' || event.type === 'escaped' || event.type === 'stopped') this.recordFight(event.type);
+      if (event.type === "victory") this.clipVictory();
+      if (
+        event.type === "victory" ||
+        event.type === "escaped" ||
+        event.type === "stopped"
+      )
+        this.recordFight(event.type);
       const text = bossAnnouncement(event, this.lastConfig.name);
       if (!text) continue;
-      const tone = event.type === 'victory' ? 'success' : event.type === 'escaped' ? 'warning' : 'info';
+      const tone =
+        event.type === "victory"
+          ? "success"
+          : event.type === "escaped"
+            ? "warning"
+            : "info";
       this.say(text, tone);
     }
   }
 
-  private recordFight(result: FightRecord['result']) {
+  private recordFight(result: FightRecord["result"]) {
     if (!this.game) return;
     const snap = this.game.snapshot();
     this.lastSnapshot = { ...snap, recentHits: [] };
@@ -2365,12 +3355,12 @@ export class Room {
     };
     this.history = [rec, ...this.history].slice(0, 30);
     this.hooks.historySaved?.(this.history);
-    this.broadcast({ type: 'boss', state: snap });
+    this.broadcast({ type: "boss", state: snap });
   }
 
   /** Mensagem do bot: vai para o chat (se conectado) e para o log do painel. */
-  private say(text: string, tone: 'info' | 'success' | 'warning' = 'info') {
-    this.broadcast({ type: 'toast', text, tone });
+  private say(text: string, tone: "info" | "success" | "warning" = "info") {
+    this.broadcast({ type: "toast", text, tone });
     this.queueBotMessage(text);
   }
 
@@ -2378,7 +3368,8 @@ export class Room {
   private queueBotMessage(text: string) {
     if (!this.sendChat || !this.settings.bot.speak) return;
     this.botQueue.push(text);
-    if (this.botQueue.length > 4) this.botQueue.splice(0, this.botQueue.length - 4);
+    if (this.botQueue.length > 4)
+      this.botQueue.splice(0, this.botQueue.length - 4);
     void this.drainBotQueue();
   }
 
@@ -2390,7 +3381,10 @@ export class Room {
       try {
         await this.sendChat(text);
       } catch (err) {
-        console.warn(`[bot] falha ao enviar no canal ${this.name}:`, (err as Error).message);
+        console.warn(
+          `[bot] falha ao enviar no canal ${this.name}:`,
+          (err as Error).message,
+        );
       }
       await new Promise((r) => setTimeout(r, BOT_MIN_INTERVAL_MS));
     }
@@ -2414,13 +3408,19 @@ export class RoomManager {
     }, 100);
   }
 
-  ensure(key: string, channelId: string, name: string, demo = false, settings?: RoomSettings) {
+  ensure(
+    key: string,
+    channelId: string,
+    name: string,
+    demo = false,
+    settings?: RoomSettings,
+  ) {
     let room = this.byChannel.get(channelId);
     if (room && room.key !== key) {
       // chave do overlay foi regenerada
       this.byKey.delete(room.key);
       room.key = key;
-      for (const ws of room.sockets) ws.close(4001, 'overlay key changed');
+      for (const ws of room.sockets) ws.close(4001, "overlay key changed");
     }
     if (!room) {
       room = new Room(key, channelId, name, demo, settings);

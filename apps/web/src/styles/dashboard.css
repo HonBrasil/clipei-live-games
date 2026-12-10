@@ -4192,3 +4192,453 @@ button.fish-cell.on {
     grid-column: 1 / -1;
   }
 }
+
+/* ─── Pescaria: maldições, pescadores e pontos do canal ───── */
+.range {
+  width: 100%;
+  accent-color: #9b5de5;
+}
+.range-legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.curse-rules {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+.curse-rules li.warn {
+  color: var(--yellow);
+}
+.curse-nums {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.curse-preview {
+  margin: 8px 0 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(155, 93, 229, 0.35);
+  background: linear-gradient(135deg, rgba(155, 93, 229, 0.14), rgba(155, 93, 229, 0.03));
+}
+.curse-preview p {
+  margin: 4px 0 2px;
+  font-size: 15px;
+}
+.curse-preview-tag {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #c9a7ff;
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.curse-list,
+.reward-list,
+.player-list,
+.player-fish {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.curse-list li {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color 0.15s, background 0.15s;
+}
+.curse-list li.on,
+.reward-list li.on {
+  border-color: #9b5de5;
+  background: rgba(155, 93, 229, 0.08);
+}
+.curse-list li > div:nth-child(2),
+.reward-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.curse-list small,
+.reward-info small,
+.player-name small,
+.player-pts small,
+.player-fish small {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.curse-emoji {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 24px;
+  background: radial-gradient(circle, rgba(155, 93, 229, 0.35), rgba(155, 93, 229, 0.08));
+}
+.curse-actions,
+.reward-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* pescadores */
+.players-grid {
+  align-items: start;
+}
+.player-list {
+  margin-top: 10px;
+  max-height: 560px;
+  overflow: auto;
+}
+.player-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.player-list button:hover {
+  border-color: var(--border-strong);
+}
+.player-list button.on {
+  border-color: var(--accent);
+  background: rgba(255, 31, 45, 0.08);
+}
+.player-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.player-name,
+.player-pts {
+  display: grid;
+  min-width: 0;
+}
+.player-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-pts {
+  text-align: right;
+}
+.player-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.player-stats div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+}
+.player-stats small {
+  color: var(--text-3);
+  font-size: 12px;
+}
+.player-stats b {
+  font: 800 20px var(--font-display);
+}
+.player-adjust {
+  display: grid;
+  gap: 8px;
+}
+.adjust-row {
+  display: grid;
+  grid-template-columns: 110px minmax(70px, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+}
+.adjust-row > span {
+  font-weight: 700;
+  font-size: 14px;
+}
+.sub-h {
+  margin: 18px 0 8px;
+  font: 700 14px var(--font);
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.player-fish {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.player-fish li {
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--rc) 35%, transparent);
+  background: color-mix(in srgb, var(--rc) 7%, transparent);
+}
+.player-fish li > span:nth-child(2) {
+  display: grid;
+  min-width: 0;
+}
+.player-fish b {
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-fish .fish-emoji {
+  font-size: 22px;
+  text-align: center;
+}
+.danger-zone {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-strong);
+}
+.empty-hint {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 18px 10px;
+  text-align: center;
+  color: var(--text-2);
+}
+.empty-hint > span {
+  font-size: 38px;
+  opacity: 0.8;
+}
+.empty-hint p {
+  max-width: 420px;
+  margin: 0;
+}
+
+/* pontos do canal */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(145, 70, 255, 0.45);
+  background: linear-gradient(135deg, rgba(145, 70, 255, 0.16), rgba(145, 70, 255, 0.04));
+}
+.notice p {
+  margin: 0;
+}
+.reward-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+}
+.reward-tpl {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--rw) 35%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--rw) 16%, transparent), transparent 70%);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+.reward-tpl:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--rw);
+}
+.reward-tpl.on {
+  border-color: var(--rw);
+  box-shadow: 0 0 0 1px var(--rw), 0 8px 24px -10px var(--rw);
+}
+.reward-tpl:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.reward-tpl small {
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.reward-tpl-emoji {
+  font-size: 26px;
+}
+.reward-form {
+  display: grid;
+  gap: 6px;
+}
+.tw-reward-preview {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 170px;
+  margin: 8px auto 4px;
+  padding: 14px 12px 12px;
+  border-radius: 10px;
+  background: #18181b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+.tw-reward-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  font-size: 30px;
+  background: var(--rw);
+}
+.tw-reward-preview b {
+  font-size: 13px;
+  line-height: 1.25;
+  word-break: break-word;
+}
+.tw-reward-cost {
+  padding: 2px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.1);
+}
+.reward-list li {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--rw);
+  background: rgba(255, 255, 255, 0.02);
+}
+.reward-list li.is-off {
+  opacity: 0.6;
+}
+.reward-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  font-size: 24px;
+  background: color-mix(in srgb, var(--rw) 80%, #000);
+}
+.reward-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.rw-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-2);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rw-chip.ok {
+  color: var(--green);
+  background: rgba(47, 227, 138, 0.1);
+}
+.rw-chip.err {
+  color: #ffc2ce;
+  background: rgba(255, 77, 109, 0.14);
+}
+@media (max-width: 720px) {
+  .reward-list li,
+  .curse-list li {
+    grid-template-columns: 40px 1fr;
+  }
+  .reward-actions,
+  .curse-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+  .adjust-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .adjust-row > span {
+    grid-column: 1 / -1;
+  }
+  .player-stats b {
+    font-size: 16px;
+  }
+}
+.pfish-curses {
+  margin-top: 30px;
+}
+.pfish-curse-odds {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #d4b8ff;
+  background: rgba(155, 93, 229, 0.16);
+}
+.pfish-curse-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+.pfish-curse-list li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 14px 10px;
+  border-radius: var(--radius-sm);
+  text-align: center;
+  border: 1px solid rgba(155, 93, 229, 0.35);
+  background: radial-gradient(circle at 50% 0%, rgba(155, 93, 229, 0.22), rgba(155, 93, 229, 0.03) 70%);
+}
+.pfish-curse-list li > span {
+  font-size: 32px;
+}
+.pfish-curse-list small {
+  color: var(--text-3);
+}
