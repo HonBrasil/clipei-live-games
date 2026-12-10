@@ -1,6 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { SHOP_ITEMS, SHOP_RARITY, SHOP_SLOTS, shopPrice, type EconomyConfig, type ShopItem, type ShopSlot, type WalletRow } from '@clipei/shared';
+import {
+  BET_GAMES,
+  REWARD_GAMES,
+  SHOP_ITEMS,
+  SHOP_RARITY,
+  SHOP_SLOTS,
+  shopPrice,
+  type BetGameId,
+  type BetsConfig,
+  type EconomyConfig,
+  type GameRewardsConfig,
+  type RewardGameId,
+  type ShopItem,
+  type ShopSlot,
+  type WalletRow,
+} from '@clipei/shared';
 import { api, nf } from '../api.ts';
 import { Card, Check, Options, Switch } from '../components/ui.tsx';
 import { ShopItemArt } from '../components/ShopItemArt.tsx';
@@ -40,7 +55,8 @@ export function ShopPage() {
             Moedas e <span>Loja</span>
           </h1>
           <p>
-            Uma moeda só para todos os minigames: seu chat ganha {cfg.emoji} {cfg.currency} assistindo, conversando, apoiando, pescando e na Expedição, e gasta em chapéus, pets, capas e efeitos para o avatar e em iscas e varas para a pescaria. Tudo pelo chat, com !comprar.
+            Uma moeda só para todos os minigames: seu chat ganha {cfg.emoji} {cfg.currency} assistindo, conversando, apoiando, pescando e na Expedição, e gasta em chapéus, pets, capas e efeitos para o
+            avatar e em iscas e varas para a pescaria. Tudo pelo chat, com !comprar.
           </p>
         </div>
         <div className="shop-hero">
@@ -194,7 +210,13 @@ function EarnTab() {
           </div>
           <div className="field">
             <span className="field-label">Subs ganham</span>
-            <Options tight name="submul" value={cfg.subMultiplier} onChange={(v) => set({ subMultiplier: v })} options={[1, 2, 3].map((v) => ({ value: v, label: v === 1 ? 'Igual' : `${v}× mais` }))} />
+            <Options
+              tight
+              name="submul"
+              value={cfg.subMultiplier}
+              onChange={(v) => set({ subMultiplier: v })}
+              options={[1, 2, 3].map((v) => ({ value: v, label: v === 1 ? 'Igual' : `${v}× mais` }))}
+            />
           </div>
           <div className="av-checks">
             <Check checked={cfg.onlyLive} onChange={(v) => set({ onlyLive: v })}>
@@ -204,9 +226,13 @@ function EarnTab() {
               Espectadores podem doar entre si (!doar @fulano 50)
             </Check>
           </div>
-          <p className="muted foot-note">"Assistindo" conta quem está no chat: na Twitch, até quem não fala (com a permissão de ver quem está no chat); na Kick e no YouTube, quem falou nos últimos minutos.</p>
+          <p className="muted foot-note">
+            "Assistindo" conta quem está no chat: na Twitch, até quem não fala (com a permissão de ver quem está no chat); na Kick e no YouTube, quem falou nos últimos minutos.
+          </p>
         </Card>
         <MinigamesEarnCard />
+        <GameRewardsCard />
+        <BetsCard />
       </div>
     </div>
   );
@@ -225,7 +251,11 @@ function MinigamesEarnCard() {
           <span className="earn-ico">🎣</span>
           <div>
             <b>Pescaria</b>
-            <small>{fishing.enabled ? `Cada peixe dá ${cfg.fishPct}% dos pontos em ${cfg.currency} (comum ≈ ${Math.round((10 * cfg.fishPct) / 100)}, lendário ≈ ${Math.round((500 * cfg.fishPct) / 100)}). Iscas e varas à venda na loja.` : 'Desligada. Ligue para o chat ganhar moedas pescando e comprar iscas e varas.'}</small>
+            <small>
+              {fishing.enabled
+                ? `Cada peixe dá ${cfg.fishPct}% dos pontos em ${cfg.currency} (comum ≈ ${Math.round((10 * cfg.fishPct) / 100)}, lendário ≈ ${Math.round((500 * cfg.fishPct) / 100)}). Iscas e varas à venda na loja.`
+                : 'Desligada. Ligue para o chat ganhar moedas pescando e comprar iscas e varas.'}
+            </small>
           </div>
           {fishing.enabled ? (
             <NumField label="% dos pontos" value={cfg.fishPct} min={0} max={500} suffix="%" onSave={(v) => saveSettings({ economy: { fishPct: v } })} />
@@ -246,6 +276,105 @@ function MinigamesEarnCard() {
           </Link>
         </div>
       </div>
+    </Card>
+  );
+}
+
+const REWARD_LABEL: Record<RewardGameId, string> = {
+  boss: '👾 Boss',
+  race: '🏁 Corrida',
+  duel: '🤠 Duelo',
+  royale: '🪂 Royale',
+  kite: '🪁 Pipa',
+  penalty: '⚽ Pênaltis',
+  defense: '🏰 Defesa',
+  termo: '🔤 Termo',
+};
+
+/** Prêmios em moedas no fim de cada minigame. */
+function GameRewardsCard() {
+  const { me, saveSettings } = useApp();
+  const eco = me!.settings.economy;
+  const r = eco.rewards;
+  const set = (p: Partial<GameRewardsConfig>) => saveSettings({ economy: { rewards: { ...r, ...p } } });
+  const toggle = (g: RewardGameId) => set({ off: r.off.includes(g) ? r.off.filter((x) => x !== g) : [...r.off, g] });
+  return (
+    <Card
+      title="Prêmios dos minigames"
+      subtitle={`No fim de cada partida, quem foi bem ganha ${eco.currency}`}
+      right={<Switch label="Prêmios ligados" checked={r.enabled} onChange={(v) => set({ enabled: v })} />}
+    >
+      <div className={`reward-grid ${r.enabled ? '' : 'is-off'}`}>
+        <NumField label="🥇 1º lugar" value={r.first} min={0} max={100000} onSave={(v) => set({ first: v })} />
+        <NumField label="🥈 2º lugar" value={r.second} min={0} max={100000} onSave={(v) => set({ second: v })} />
+        <NumField label="🥉 3º lugar" value={r.third} min={0} max={100000} onSave={(v) => set({ third: v })} />
+        <NumField label="🤝 Time vencedor" value={r.team} min={0} max={100000} onSave={(v) => set({ team: v })} help="Cada um (Pênaltis, Defesa)" />
+        <NumField label="💥 Golpe final" value={r.finalBlow} min={0} max={100000} onSave={(v) => set({ finalBlow: v })} help="Boss, soma ao lugar" />
+        <NumField label="🎮 Participar" value={r.play} min={0} max={100000} onSave={(v) => set({ play: v })} help="Quem jogou e não levou outro" />
+      </div>
+      <div className="field">
+        <span className="field-label">Minigames que pagam</span>
+        <div className="reward-games" role="group" aria-label="Minigames que pagam prêmio">
+          {REWARD_GAMES.map((g) => (
+            <button key={g} type="button" aria-pressed={!r.off.includes(g)} className={`chip-toggle ${r.off.includes(g) ? '' : 'on'}`} onClick={() => toggle(g)}>
+              {REWARD_LABEL[g]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="muted foot-note">
+        Boss: top 3 de dano (se o boss cair). Termo: top 3 de pontos. Duelo: só o vencedor. Robôs da Clipei não ganham.{' '}
+        {eco.onlyLive ? 'Como as moedas só rendem com a live no ar, os prêmios também.' : ''}
+      </p>
+    </Card>
+  );
+}
+
+/** Palpites da torcida com moedas. */
+function BetsCard() {
+  const { me, saveSettings } = useApp();
+  const eco = me!.settings.economy;
+  const b = eco.bets;
+  const set = (p: Partial<BetsConfig>) => saveSettings({ economy: { bets: { ...b, ...p } } });
+  const toggle = (g: BetGameId) => set({ off: b.off.includes(g) ? b.off.filter((x) => x !== g) : [...b.off, g] });
+  const label: Record<BetGameId, string> = { duel: '🤠 Duelo', penalty: '⚽ Pênaltis', race: '🏁 Corrida' };
+  return (
+    <Card
+      title="Palpites da torcida"
+      subtitle="Quem só assiste também joga: palpita com moedas em quem vai ganhar"
+      right={<Switch label="Palpites ligados" checked={b.enabled} onChange={(v) => set({ enabled: v })} />}
+    >
+      <div className="bets-how">
+        <div>
+          <b>1. Abre</b>
+          <span>
+            No Duelo (na encarada, 15 s), nos Pênaltis e na Corrida (nas inscrições): <kbd>!palpite 1 100</kbd>, <kbd>!palpite b 50</kbd> ou <kbd>!palpite nome 200</kbd>.
+          </span>
+        </div>
+        <div>
+          <b>2. Fecha</b>
+          <span>Quando o jogo começa. Dá para aumentar o valor no mesmo lado; trocar de lado, não.</span>
+        </div>
+        <div>
+          <b>3. Divide</b>
+          <span>Quem acertou divide o bolo inteiro, na proporção do que colocou. Se ninguém acertar, o bolo some. Cancelado ou CPU venceu: devolve tudo.</span>
+        </div>
+      </div>
+      <div className={`reward-grid two ${b.enabled ? '' : 'is-off'}`}>
+        <NumField label="Mínimo por palpite" value={b.min} min={1} max={100000} suffix={eco.emoji} onSave={(v) => set({ min: v })} />
+        <NumField label="Máximo por pessoa" value={b.max} min={1} max={1000000} suffix={eco.emoji} onSave={(v) => set({ max: v })} />
+      </div>
+      <div className="field">
+        <span className="field-label">Minigames com palpites</span>
+        <div className="reward-games" role="group" aria-label="Minigames com palpites">
+          {BET_GAMES.map((g) => (
+            <button key={g} type="button" aria-pressed={!b.off.includes(g)} className={`chip-toggle ${b.off.includes(g) ? '' : 'on'}`} onClick={() => toggle(g)}>
+              {label[g]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="muted foot-note">As moedas não valem dinheiro e não podem ser compradas: o palpite é só diversão entre o chat.</p>
     </Card>
   );
 }
@@ -280,7 +409,9 @@ function ItemsTab() {
         )}
       </div>
       {(slot === 'pesca' || slot === 'all') && !me!.settings.fishing.enabled && (
-        <p className="muted foot-note">🎣 Os itens de pescaria só aparecem para o chat com a <Link to="/app/jogos/fishing">Pescaria</Link> ligada.</p>
+        <p className="muted foot-note">
+          🎣 Os itens de pescaria só aparecem para o chat com a <Link to="/app/jogos/fishing">Pescaria</Link> ligada.
+        </p>
       )}
       <div className="shop-grid">
         {items.map((i) => (
@@ -439,6 +570,10 @@ function CommandsTab() {
     ['!topmoedas', `Os 5 com mais ${cfg.currency}.`],
   ];
   if (cfg.gifts) rows.push(['!doar @fulano 50', `Dá ${cfg.currency} para outra pessoa.`]);
+  if (cfg.bets.enabled) {
+    rows.push(['!palpite 1 100', `Palpita ${cfg.currency} em quem vai ganhar (Duelo: 1 ou 2; Pênaltis: a ou b; Corrida: nome do piloto).`]);
+    rows.push(['!palpite b tudo', `Coloca tudo o que dá (até o máximo de ${cfg.bets.max}).`]);
+  }
   return (
     <div className="grid">
       <Card title="Para o chat">

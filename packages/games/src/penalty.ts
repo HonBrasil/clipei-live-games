@@ -15,6 +15,7 @@ import {
   type PenaltyStatus,
   type SupportEvent,
 } from '@clipei/shared';
+import { isBotKey, type GameResults } from './results.ts';
 
 /**
  * Disputa de Pênaltis: o chat se divide em dois times (!a / !b).
@@ -94,6 +95,16 @@ export class PenaltyGame {
   get isActive() {
     return this.status !== 'idle' && this.status !== 'finished' && this.status !== 'stopped';
   }
+  /** Resultado para prêmios e palpites: o time vencedor inteiro. */
+  results(): GameResults {
+    const humans = [...this.members.values()].filter((m) => !m.bot && !isBotKey(m.id));
+    return {
+      ranked: [],
+      team: this.status === 'finished' && this.winner !== null ? humans.filter((m) => m.team === this.winner).map((m) => ({ key: m.id, name: m.name })) : [],
+      players: humans.map((m) => ({ key: m.id, name: m.name })),
+    };
+  }
+
   get humans() {
     return [...this.members.values()].filter((m) => !m.bot).length;
   }

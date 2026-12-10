@@ -1783,6 +1783,95 @@ export interface EconomyConfig {
   items: Record<string, { price?: number; off?: boolean }>;
   /** Pescaria: cada peixe dá esta % dos pontos dele em moedas (0 = nada). */
   fishPct: number;
+  /** Prêmios em moedas no fim dos minigames. */
+  rewards: GameRewardsConfig;
+  /** Palpites da torcida com moedas (Duelo, Pênaltis, Corrida). */
+  bets: BetsConfig;
+}
+
+/** Minigames que pagam prêmio em moedas. */
+export type RewardGameId = 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo';
+export const REWARD_GAMES: RewardGameId[] = ['boss', 'race', 'duel', 'royale', 'kite', 'penalty', 'defense', 'termo'];
+
+export interface GameRewardsConfig {
+  enabled: boolean;
+  /** 1º, 2º e 3º lugar (Boss: top 3 de dano; Termo: top 3 de pontos; Duelo: só o vencedor). */
+  first: number;
+  second: number;
+  third: number;
+  /** Cada pessoa do time vencedor (Pênaltis e Defesa da Base). */
+  team: number;
+  /** Golpe final no boss (soma ao prêmio de colocação). */
+  finalBlow: number;
+  /** Todo mundo que jogou e não levou outro prêmio. */
+  play: number;
+  /** Minigames sem prêmio. */
+  off: RewardGameId[];
+}
+
+export type BetGameId = 'duel' | 'penalty' | 'race';
+export const BET_GAMES: BetGameId[] = ['duel', 'penalty', 'race'];
+
+export interface BetsConfig {
+  enabled: boolean;
+  /** Máximo por palpite. */
+  max: number;
+  /** Mínimo por palpite. */
+  min: number;
+  /** Minigames sem palpites. */
+  off: BetGameId[];
+}
+
+export const DEFAULT_GAME_REWARDS: GameRewardsConfig = { enabled: true, first: 100, second: 50, third: 25, team: 40, finalBlow: 30, play: 5, off: [] };
+export const DEFAULT_BETS: BetsConfig = { enabled: true, max: 500, min: 10, off: [] };
+
+export function normalizeGameRewards(p: Partial<GameRewardsConfig> | undefined): GameRewardsConfig {
+  const d = DEFAULT_GAME_REWARDS;
+  const n = (v: unknown, def: number) => {
+    const x = Math.round(Number(v));
+    return Number.isFinite(x) ? Math.max(0, Math.min(100_000, x)) : def;
+  };
+  return {
+    enabled: p?.enabled !== false,
+    first: n(p?.first, d.first),
+    second: n(p?.second, d.second),
+    third: n(p?.third, d.third),
+    team: n(p?.team, d.team),
+    finalBlow: n(p?.finalBlow, d.finalBlow),
+    play: n(p?.play, d.play),
+    off: (Array.isArray(p?.off) ? p.off : []).filter((g): g is RewardGameId => (REWARD_GAMES as string[]).includes(g)),
+  };
+}
+
+export function normalizeBets(p: Partial<BetsConfig> | undefined): BetsConfig {
+  const n = (v: unknown, min: number, max: number, def: number) => {
+    const x = Math.round(Number(v));
+    return Number.isFinite(x) ? Math.max(min, Math.min(max, x)) : def;
+  };
+  const min = n(p?.min, 1, 100_000, DEFAULT_BETS.min);
+  return {
+    enabled: p?.enabled !== false,
+    min,
+    max: Math.max(min, n(p?.max, 1, 1_000_000, DEFAULT_BETS.max)),
+    off: (Array.isArray(p?.off) ? p.off : []).filter((g): g is BetGameId => (BET_GAMES as string[]).includes(g)),
+  };
+}
+
+/** Palpites abertos ou resolvidos de um minigame (tela e painel). */
+export interface BetsSnapshot {
+  game: BetGameId;
+  status: 'open' | 'closed' | 'settled' | 'refunded';
+  options: { id: string; label: string; pool: number; people: number }[];
+  pool: number;
+  /** Fecha em (ms) — null quando fecha junto com o início do jogo. */
+  closesAt: number | null;
+  /** Opção vencedora (settled). */
+  winner: string | null;
+  /** Maiores ganhos (settled). */
+  top: { name: string; won: number }[];
+  currency: string;
+  emoji: string;
+  serverNow: number;
 }
 
 export function normalizeEconomyConfig(p: Partial<EconomyConfig> | undefined, base?: EconomyConfig): EconomyConfig {
@@ -1822,6 +1911,9 @@ export function normalizeEconomyConfig(p: Partial<EconomyConfig> | undefined, ba
     gifts: p?.gifts !== false,
     items,
     fishPct: n(p?.fishPct, 0, 500, 50),
+    // patch parcial (ex.: só o 1º lugar) não apaga o resto
+    rewards: normalizeGameRewards({ ...(base?.rewards ?? {}), ...(p?.rewards ?? {}) }),
+    bets: normalizeBets({ ...(base?.bets ?? {}), ...(p?.bets ?? {}) }),
   };
 }
 
@@ -2177,6 +2269,7 @@ export interface RoomStatus {
 
 export type ServerMessage =
   | { type: 'hello'; channel: { name: string; demo: boolean } }
+  | { type: 'bets'; state: BetsSnapshot | null }
   | { type: 'boss'; state: BossSnapshot }
   | { type: 'race'; state: RaceSnapshot }
   | { type: 'duel'; state: DuelSnapshot }
@@ -2339,7 +2432,7 @@ export const GAMES: GameInfo[] = [
     tagline: 'O chat inteiro na pista',
     description: 'Cada pessoa vira um piloto num circuito visto de cima. Obstáculos na pista, janelas de turbo e apoios que viram foguetes e cascas de banana.',
     status: 'active',
-    commands: ['!correr', '!turbo'],
+    commands: ['!correr', '!turbo', '!palpite'],
   },
   {
     id: 'duel',
@@ -2347,7 +2440,7 @@ export const GAMES: GameInfo[] = [
     tagline: 'X1 no velho oeste',
     description: 'Os dois primeiros que digitarem !duelo se encaram na rua do saloon. No FOGO!, quem sacar primeiro atira, mas pode errar. A torcida e os apoios ajudam.',
     status: 'active',
-    commands: ['!duelo', '!bang', '!1', '!2'],
+    commands: ['!duelo', '!bang', '!1', '!2', '!palpite'],
   },
   {
     id: 'royale',
@@ -2371,7 +2464,7 @@ export const GAMES: GameInfo[] = [
     tagline: 'Time contra time',
     description: 'O chat se divide em dois times. Quem bate vota o canto, quem defende vota o pulo do goleiro. Cinco cobranças cada e morte súbita.',
     status: 'active',
-    commands: ['!a', '!b', '!esq', '!meio', '!dir'],
+    commands: ['!a', '!b', '!esq', '!meio', '!dir', '!palpite'],
   },
   {
     id: 'defense',

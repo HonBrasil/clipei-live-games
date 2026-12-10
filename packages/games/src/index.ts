@@ -19,3 +19,5 @@ export * from './avatars.ts';
 export * from './economy.ts';
 export * from './giveaway.ts';
 export * from './expedition.ts';
+export * from './results.ts';
+export * from './bets.ts';

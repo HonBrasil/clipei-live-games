@@ -11,6 +11,7 @@ import {
   defaultGameSupport,
   supportRule,
 } from '@clipei/shared';
+import { isBotKey, type GameResults } from './results.ts';
 
 /**
  * Duelo no velho oeste (X1 ou melhor de 3).
@@ -85,12 +86,30 @@ export class DuelGame {
   get isActive() {
     return !['idle', 'finished', 'stopped'].includes(this.status);
   }
+  /** Resultado para prêmios e palpites. */
+  results(): GameResults {
+    const humans = this.players.filter((p) => !isBotKey(p.id));
+    const w = this.status === 'finished' && this.winner !== null ? this.players[this.winner] : null;
+    return {
+      ranked: w && !isBotKey(w.id) ? [{ key: w.id, name: w.name, place: 1 }] : [],
+      team: [],
+      players: humans.map((p) => ({ key: p.id, name: p.name })),
+    };
+  }
+
+  /** Ids dos duelistas (na ordem 1 e 2). */
+  get duelistKeys() {
+    return this.players.map((p) => p.id);
+  }
+
   get duelists() {
     return this.players.map((p) => p.name);
   }
+  /** Encarada mínima (a sala aumenta quando há palpites abertos). */
+  minIntroMs = 0;
   /** Encarada: o tempo de torcida (se ligada) ou só a apresentação dos nomes. */
   get introMs() {
-    return this.config.cheer ? Math.max(DUEL_INTRO_MS, this.config.cheerSec * 1000) : DUEL_INTRO_MS;
+    return Math.max(this.minIntroMs, this.config.cheer ? Math.max(DUEL_INTRO_MS, this.config.cheerSec * 1000) : DUEL_INTRO_MS);
   }
   get target() {
     return this.config.bestOf === 3 ? 2 : 1;

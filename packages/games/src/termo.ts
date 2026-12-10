@@ -16,6 +16,7 @@ import {
 } from '@clipei/shared';
 import { TERMO_ANSWERS, TERMO_DISPLAY, TERMO_VALID_RAW } from './termo-words.ts';
 import { fishingWeek } from './fishing.ts';
+import { isBotKey, type GameResults } from './results.ts';
 
 /**
  * Termo do Chat: a palavra secreta de 5 letras (estilo Termo/Wordle).
@@ -323,6 +324,23 @@ export class TermoGame {
   }
 
   // ─── Placar ────────────────────────────────────────────────
+
+  /** Resultado para prêmios: os 3 com mais pontos na partida. */
+  results(): GameResults {
+    const all = [...this.players.values()].filter((p) => !isBotKey(p.key));
+    return {
+      ranked:
+        this.status === 'finished'
+          ? all
+              .filter((p) => p.points > 0)
+              .sort((a, b) => b.points - a.points || b.wins - a.wins)
+              .slice(0, 3)
+              .map((p, i) => ({ key: p.key, name: p.name, place: i + 1 }))
+          : [],
+      team: [],
+      players: all.map((p) => ({ key: p.key, name: p.name })),
+    };
+  }
 
   scores(n = 5): TermoScoreRow[] {
     return [...this.players.values()]

@@ -89,10 +89,12 @@ describe('Pescaria na sala', () => {
     const { room, sent } = setup('chat');
     room.updateSettings({ economy: { enabled: true, onlyLive: false, fishPct: 100 } });
     room.handleChat(chat('ana', '!pescar'));
-    run(room, 12_000);
+    // a fisgada tem tempo aleatório e o relatório sai em lote; lixo não mostra moedas na mensagem
+    const reported = () => sent.some((t) => t.includes('🪙') || t.includes('veio…'));
+    for (let i = 0; i < 6 && !reported(); i++) run(room, 5_000);
     const coins = room.economy.get('twitch:ana')!.c;
     expect(coins).toBeGreaterThan(0);
-    expect(sent.some((t) => t.includes('🪙'))).toBe(true);
+    expect(reported()).toBe(true);
     room.economy.earn('twitch:ana', 'ana', 5000, Date.now());
     room.handleChat(chat('ana', '!comprar isca rara'));
     run(room, 3000);
@@ -103,4 +105,3 @@ describe('Pescaria na sala', () => {
     expect(room.economy.get('twitch:ana')!.c).toBe(coins + 5000 - 150 - 60);
   });
 });
-

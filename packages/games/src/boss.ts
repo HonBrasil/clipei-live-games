@@ -10,6 +10,7 @@ import {
   type Platform,
   type SupportKind,
 } from '@clipei/shared';
+import { isBotKey, type GameResults } from './results.ts';
 
 /**
  * Boss coletivo — o chat inteiro ataca um boss com uma barra de vida única.
@@ -222,6 +223,25 @@ export class BossGame {
       return [{ type: 'escaped', hpLeft: this.hp, top: this.leaderboard(3), participants: this.players.size }];
     }
     return [];
+  }
+
+  /** Resultado para prêmios: boss derrotado = top 3 de dano e golpe final. */
+  results(): GameResults {
+    const all = [...this.players.entries()].filter(([k]) => !isBotKey(k));
+    const won = this.status === 'victory';
+    const fb = won ? all.find(([, p]) => p.name === this.finalBlow) : undefined;
+    return {
+      ranked: won
+        ? all
+            .filter(([, p]) => p.damage > 0)
+            .sort((a, b) => b[1].damage - a[1].damage)
+            .slice(0, 3)
+            .map(([key, p], i) => ({ key, name: p.name, place: i + 1 }))
+        : [],
+      team: [],
+      players: all.map(([key, p]) => ({ key, name: p.name })),
+      finalBlow: fb ? { key: fb[0], name: fb[1].name } : null,
+    };
   }
 
   leaderboard(limit = 5): LeaderboardEntry[] {

@@ -4993,3 +4993,76 @@ button.fish-cell.on {
     font-size: 10px;
   }
 }
+
+/* Moedas: prêmios dos minigames e palpites */
+.reward-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+  transition: opacity 0.15s;
+}
+.reward-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.reward-grid.is-off {
+  opacity: 0.5;
+}
+.reward-games {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip-toggle {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-3);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: line-through;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.chip-toggle.on {
+  border-color: rgba(245, 183, 0, 0.55);
+  background: rgba(245, 183, 0, 0.12);
+  color: var(--text);
+  text-decoration: none;
+}
+.bets-how {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.bets-how > div {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+}
+.bets-how b {
+  color: #ffd34d;
+}
+.bets-how span {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.bets-how kbd {
+  font-size: 11.5px;
+}
+@media (max-width: 720px) {
+  .reward-grid,
+  .bets-how {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bets-how {
+    grid-template-columns: 1fr;
+  }
+}

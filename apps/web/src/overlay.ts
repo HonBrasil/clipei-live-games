@@ -2,6 +2,8 @@ import './styles/overlay.css';
 import { mountOverlay } from './overlay-view.ts';
 import { connectRoom } from './ws.ts';
 import { showObsTest, obsInfo } from './obs-test.ts';
+import { BetsWidget } from './bets-widget.ts';
+const bets = new BetsWidget();
 import type { RoomSettings, RouteGameId, ServerMessage } from '@clipei/shared';
 
 // ─── Parâmetros da URL ───────────────────────────────────────
@@ -92,6 +94,7 @@ const room = connectRoom(
   params.get('key') ?? 'demo',
   (msg) => {
     if (msg.type === 'room') setWatermark(!!msg.status.watermark);
+    if (msg.type === 'bets') bets.render(msg.state);
     if (!allowed(msg.type)) return;
     if (msg.type === 'boss') view.render(msg.state);
     if (msg.type === 'race') view.renderRace(msg.state);

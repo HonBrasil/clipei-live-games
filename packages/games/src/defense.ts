@@ -24,6 +24,7 @@ import {
   type GameSupportConfig,
   type SupportEvent,
 } from '@clipei/shared';
+import { isBotKey, type GameResults } from './results.ts';
 
 /**
  * Defesa da Base: monstros andam por uma estrada da direita até a base, na esquerda.
@@ -163,6 +164,13 @@ export class DefenseGame {
   get isActive() {
     return this.status === 'lobby' || this.status === 'wave' || this.status === 'vote';
   }
+  /** Resultado para prêmios: base de pé = todas as torres ganham. */
+  results(): GameResults {
+    const humans = this.towers.filter((t) => !t.bot && !isBotKey(t.key));
+    const players = humans.map((t) => ({ key: t.key, name: t.name }));
+    return { ranked: [], team: this.status === 'finished' && this.result === 'won' ? players : [], players };
+  }
+
   get humans() {
     return this.towers.filter((t) => !t.bot).length;
   }

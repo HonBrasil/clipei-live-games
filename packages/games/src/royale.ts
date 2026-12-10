@@ -18,6 +18,7 @@ import {
   defaultGameSupport,
   supportRule,
 } from '@clipei/shared';
+import { isBotKey, type GameResults } from './results.ts';
 
 /**
  * Battle Royale do chat, visto de cima (mapa 960×540).
@@ -413,6 +414,22 @@ export class RoyaleGame {
   }
 
   /** Pódio final: vencedor, depois quem morreu por último. */
+  /** Resultado para prêmios e palpites. */
+  results(): GameResults {
+    const humans = this.players.filter((p) => !p.bot && !isBotKey(p.id));
+    return {
+      ranked:
+        this.status === 'finished'
+          ? humans
+              .filter((p) => p.place !== null && p.place <= 3)
+              .sort((a, b) => a.place! - b.place!)
+              .map((p) => ({ key: p.id, name: p.name, place: p.place! }))
+          : [],
+      team: [],
+      players: humans.map((p) => ({ key: p.id, name: p.name })),
+    };
+  }
+
   podium() {
     return [...this.players]
       .sort((a, b) => (a.place ?? 0) - (b.place ?? 0))

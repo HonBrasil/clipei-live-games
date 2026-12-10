@@ -18,6 +18,7 @@ import {
   defaultGameSupport,
   supportRule,
 } from '@clipei/shared';
+import { isBotKey, type GameResults } from './results.ts';
 
 /**
  * Pipa Combate: céu visto de lado (960×540), cada pessoa numa laje do morro.
@@ -423,6 +424,22 @@ export class KiteGame {
         .sort((a, b) => b.n - a.n)
         .slice(0, 5)
         .map(({ name, color, n }) => ({ name, color, n })),
+    };
+  }
+
+  /** Resultado para prêmios e palpites. */
+  results(): GameResults {
+    const humans = this.kites.filter((k) => !k.bot && !isBotKey(k.id));
+    return {
+      ranked:
+        this.status === 'finished'
+          ? humans
+              .filter((k) => k.place !== null && k.place <= 3)
+              .sort((a, b) => a.place! - b.place!)
+              .map((k) => ({ key: k.id, name: k.name, place: k.place! }))
+          : [],
+      team: [],
+      players: humans.map((k) => ({ key: k.id, name: k.name })),
     };
   }
 

@@ -2547,6 +2547,8 @@ const shutdown = async () => {
   shuttingDown = true;
   rooms.dispose(); // para os jogos aqui antes de fotografar
   for (const r of rooms.all()) r.saveAudit(Date.now(), true);
+  // palpites em aberto não sobrevivem ao reinício: devolve as moedas antes de gravar
+  for (const r of rooms.all()) r.refundOpenBets();
   await auditStore.flush();
   eventsub.stop();
   await saveLiveFinal();

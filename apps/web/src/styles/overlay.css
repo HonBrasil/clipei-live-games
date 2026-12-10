@@ -2749,3 +2749,120 @@ body.overlay-body {
   font-weight: 600;
   opacity: 0.8;
 }
+
+/* Palpites da torcida (topo do overlay) */
+.bets-strip {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 900px);
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  border-radius: 14px;
+  background: rgba(10, 10, 14, 0.86);
+  border: 1px solid rgba(245, 183, 0, 0.6);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5), 0 0 22px -6px rgba(245, 183, 0, 0.7);
+  font: 700 15px/1.2 'Inter', system-ui, sans-serif;
+  color: #fff;
+  pointer-events: none;
+  animation: bs-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+  transition: opacity 0.3s, transform 0.3s;
+}
+.bets-strip.out {
+  opacity: 0;
+  transform: translate(-50%, -20px);
+}
+.bets-strip.settled {
+  border-color: rgba(47, 227, 138, 0.7);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5), 0 0 26px -4px rgba(47, 227, 138, 0.8);
+}
+@keyframes bs-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -16px) scale(0.95);
+  }
+}
+.bs-head {
+  font-weight: 900;
+  font-style: italic;
+  color: #ffd34d;
+  white-space: nowrap;
+}
+.bs-head small {
+  margin-left: 4px;
+  font-style: normal;
+  font-weight: 700;
+  color: #fff;
+  opacity: 0.75;
+}
+.bs-opt {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 6px;
+  min-width: 110px;
+}
+.bs-opt i {
+  grid-row: 1 / 3;
+  align-self: center;
+  font-style: normal;
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.bs-opt i:empty {
+  display: none;
+}
+.bs-opt b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+.bs-opt em {
+  position: relative;
+  height: 5px;
+  margin-top: 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.bs-opt em::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--w);
+  border-radius: inherit;
+  background: #ffd34d;
+  transition: width 0.4s;
+}
+.bs-opt small {
+  grid-column: 2;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.bs-res b,
+.bs-win b {
+  color: #2fe38a;
+}
+.bs-win {
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(47, 227, 138, 0.14);
+  white-space: nowrap;
+}
+.bs-pool {
+  margin-left: auto;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+.bs-pool b {
+  color: #ffd34d;
+}
+.bs-res {
+  white-space: nowrap;
+}

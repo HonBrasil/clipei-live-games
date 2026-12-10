@@ -15,6 +15,7 @@ import {
   defaultGameSupport,
   supportRule,
 } from '@clipei/shared';
+import { isBotKey, type GameResults } from './results.ts';
 
 /**
  * Corrida do chat, vista de cima.
@@ -339,6 +340,16 @@ export class RaceGame {
       if (a.place !== null || b.place !== null) return (a.place ?? Infinity) - (b.place ?? Infinity);
       return b.p - a.p;
     });
+  }
+
+  /** Resultado para prêmios e palpites. */
+  results(): GameResults {
+    const humans = this.standings().filter((r) => !r.bot && !isBotKey(r.id));
+    return {
+      ranked: this.status === 'finished' ? humans.filter((r) => r.place !== null && r.place <= 3).map((r) => ({ key: r.id, name: r.name, place: r.place! })) : [],
+      team: [],
+      players: humans.map((r) => ({ key: r.id, name: r.name })),
+    };
   }
 
   podium(): RacePodiumEntry[] {

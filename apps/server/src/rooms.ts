@@ -119,6 +119,8 @@ import {
   type ExpeditionSnapshot,
   type FishCatch,
   type AuditEvent,
+  type BetGameId,
+  type RewardGameId,
   type AccessTier,
   type PlanFeature,
   featureName,
@@ -146,6 +148,7 @@ import {
 } from '@clipei/shared';
 import { ChatSimulator } from './simulator.ts';
 import { AuditLog } from './audit.ts';
+import { BetBook, parseBetCommand, type BetOption, type GameResults } from '@clipei/games';
 
 export type ChatSender = (text: string) => Promise<void>;
 
@@ -410,6 +413,13 @@ export class Room {
     this.spawner = new AutoSpawner(this.settings.autoSpawn);
     this.simulator = new ChatSimulator(channelId, (e) => this.handleChat(e));
     this.simulator.script = () => {
+      // palpites abertos: parte do chat simulado palpita
+      const bk = this.bets;
+      if (bk?.isOpen && Math.random() < 0.18) {
+        const opts = bk.game === 'race' ? this.raceBetOptions() : bk.optionList();
+        const o = opts[Math.floor(Math.random() * opts.length)];
+        if (o) return `!palpite ${o.aliases[0] ?? o.label} ${[20, 50, 100, 150, 300][Math.floor(Math.random() * 5)]}`;
+      }
       const pg = this.penalty;
       if (pg?.isActive) {
         const x = Math.random();
@@ -1075,7 +1085,7 @@ export class Room {
     const login = event.user.login.toLowerCase();
     if (this.settings.avatars.blocked.includes(login) || this.avatarBots().includes(login)) return;
     // chat simulado: espectadores de teste ganham um troco para mostrar a loja funcionando
-    if (event.platform === 'simulator' && this.simulator.status.shop && !this.economy.get(`simulator:${event.user.id}`))
+    if (event.platform === 'simulator' && (this.simulator.status.shop || this.bets?.isOpen) && !this.economy.get(`simulator:${event.user.id}`))
       this.economy.earn(`simulator:${event.user.id}`, event.user.displayName, 3000, Date.now());
     const res = this.economy.handle(event, this.settings.economy, Date.now(), this.earning(), this.shopUrl, {
       fishing: this.settings.fishing.enabled,
@@ -1433,7 +1443,10 @@ export class Room {
     if (next === 'playing' && this.termoRound !== g.round) this.say(`🔤 Palavra ${g.round} de ${g.config.rounds}! Chute com !t e a palavra.`);
     this.termoRound = g.round;
     if (next === 'finished' || next === 'stopped') {
-      if (next === 'finished') this.say(termoResultAnnouncement(g.scores(3)), 'success');
+      if (next === 'finished') {
+        this.say(termoResultAnnouncement(g.scores(3)), 'success');
+        this.payGameRewards('termo', g.results());
+      }
       else this.say('🔤 Termo do Chat encerrado pelo streamer.', 'warning');
       this.spawner.fightEnded();
       this.hooks.fightEnded?.();
@@ -1504,6 +1517,7 @@ export class Room {
       if (next === 'finished' && g.result) {
         this.say(defenseResultAnnouncement(g.result, g.wave, g.config.waves, g.kills, g.mvp(1)[0] ?? null), g.result === 'won' ? 'success' : 'warning');
         if (g.result === 'won') this.clipVictory(`Defesa da Base · ${g.config.waves} ondas`);
+        this.payGameRewards('defense', g.results());
       } else if (prev === 'lobby' && g.humans === 0) {
         this.say('🏰 Ninguém virou torre dessa vez. Fica para a próxima!', 'warning');
       } else {
@@ -1529,6 +1543,17 @@ export class Room {
     this.hooks.fightStarted?.();
     this.broadcast({ type: 'incoming', at: null, serverNow: Date.now() });
     this.say(penaltyOpenAnnouncement(this.penalty.config));
+    {
+      const c = this.penalty.config;
+      this.openBets(
+        'penalty',
+        [
+          { id: 'a', label: c.teamA.name, aliases: ['a'] },
+          { id: 'b', label: c.teamB.name, aliases: ['b'] },
+        ],
+        this.penalty.lobbyEndsAt,
+      );
+    }
     this.broadcastPenalty();
     this.broadcastStatus();
     return { ok: true as const, config: this.penalty.config };
@@ -1565,16 +1590,22 @@ export class Room {
     const next = g.status;
     if (prev === next) return;
     this.penaltyStatus = next;
-    if (prev === 'lobby' && next === 'vote') this.say(penaltyStartAnnouncement(g.config));
+    if (prev === 'lobby' && next === 'vote') {
+      this.say(penaltyStartAnnouncement(g.config));
+      this.closeBets();
+    }
     if (next === 'finished' || next === 'stopped') {
       if (next === 'finished') {
         this.say(penaltyResultAnnouncement(g.teamName(g.winner), g.scoreline, g.config, g.mvp), 'success');
         if (g.winner !== null) this.clipVictory(`Pênaltis · ${g.teamName(g.winner)}`);
+        this.payGameRewards('penalty', g.results());
+        this.settleBets('penalty', g.winner === null ? null : g.winner === 0 ? 'a' : 'b');
       } else if (prev === 'lobby') {
         this.say('⚽ Ninguém escolheu time dessa vez. Fica para a próxima!', 'warning');
       } else {
         this.say('⚽ Disputa de pênaltis encerrada pelo streamer.', 'warning');
       }
+      if (next === 'stopped') this.settleBets('penalty', null);
       this.spawner.fightEnded();
       this.hooks.fightEnded?.();
     }
@@ -1636,6 +1667,7 @@ export class Room {
       if (next === 'finished') {
         this.say(kiteResultAnnouncement(g.nameOf(g.winner), g.winner === null ? 0 : g.cutsOf(g.winner), g.winReason, g.topAparador()), 'success');
         if (g.winner !== null) this.clipVictory(`Pipa Combate · ${g.nameOf(g.winner)}`);
+        this.payGameRewards('kite', g.results());
       } else if (prev === 'lobby' && g.humans === 0) {
         this.say('🪁 Ninguém soltou pipa dessa vez. Fica para a próxima!', 'warning');
       } else {
@@ -1702,6 +1734,7 @@ export class Room {
       if (next === 'finished') {
         this.say(royaleResultAnnouncement(g.nameOf(g.winner), g.winner === null ? 0 : g.killsOf(g.winner), g.size), 'success');
         if (g.winner !== null) this.clipVictory(`Battle Royale · ${g.nameOf(g.winner)}`);
+        this.payGameRewards('royale', g.results());
       } else if (prev === 'lobby' && g.humans === 0) {
         this.say('🪂 Ninguém embarcou dessa vez. Fica para a próxima!', 'warning');
       } else {
@@ -1721,6 +1754,8 @@ export class Room {
     if (busy) return { ok: false as const, error: this.busyText(busy) };
     if (patch) this.updateSettings({ duel: patch });
     this.duel = new DuelGame(this.settings.duel);
+    // com palpites, a encarada dura pelo menos 15 s para o chat palpitar
+    this.duel.minIntroMs = this.betsOn('duel') ? 15_000 : 0;
     this.duel.open();
     this.duelStatus = 'lobby';
     this.spawner.fightStarted();
@@ -1756,17 +1791,32 @@ export class Room {
     if (prev !== next) {
       this.duelStatus = next;
       const [a, b] = d.duelists;
-      if (prev === 'lobby' && next === 'intro') this.say(duelStartAnnouncement(a, b, d.config.cheer, d.config.cheerSec));
+      if (prev === 'lobby' && next === 'intro') {
+        this.say(duelStartAnnouncement(a, b, d.config.cheer, d.config.cheerSec));
+        const keys = d.duelistKeys;
+        this.openBets(
+          'duel',
+          [
+            { id: keys[0], label: a, aliases: ['1'] },
+            { id: keys[1], label: b, aliases: ['2'] },
+          ],
+          Date.now() + d.introMs,
+        );
+      }
+      if (prev === 'intro' && next !== 'intro') this.closeBets();
       if (next === 'finished' || next === 'stopped') {
         if (next === 'finished') {
           const w = d.winner;
           this.say(duelResultAnnouncement(w === null ? null : d.duelists[w], w === null ? null : d.duelists[1 - w], d.score, d.config.bestOf), 'success');
           if (w !== null) this.clipVictory(`Duelo · ${a} x ${b}`);
+          this.payGameRewards('duel', d.results());
+          this.settleBets('duel', w === null ? null : d.duelistKeys[w]);
         } else if (prev === 'lobby') {
           this.say(a ? `🌵 Ninguém aceitou o desafio de ${a}. Fica para a próxima!` : '🌵 Ninguém apareceu para o duelo dessa vez.', 'warning');
         } else {
           this.say('🌵 Duelo encerrado pelo streamer.', 'warning');
         }
+        if (next === 'stopped') this.settleBets('duel', null);
         this.spawner.fightEnded();
         this.hooks.fightEnded?.();
       }
@@ -1790,6 +1840,7 @@ export class Room {
     this.hooks.fightStarted?.();
     this.broadcast({ type: 'incoming', at: null, serverNow: Date.now() });
     this.say(raceOpenAnnouncement(this.race.config, RACE_TRACKS[this.race.config.track].name));
+    this.openBets('race', [], this.race.lobbyEndsAt);
     this.broadcastRace();
     this.broadcastStatus();
     return { ok: true as const, config: this.race.config };
@@ -1828,16 +1879,25 @@ export class Room {
     const next = r.status;
     if (prev === next) return;
     this.raceStatus = next;
-    if (prev === 'lobby' && next === 'running') this.say(raceStartAnnouncement(r.pilots));
+    if (prev === 'lobby' && next === 'running') {
+      this.say(raceStartAnnouncement(r.pilots));
+      if (this.bets?.game === 'race') this.bets.setOptions(this.raceBetOptions());
+      this.closeBets();
+    }
     if (next === 'finished' || next === 'stopped') {
       if (next === 'finished') {
         this.say(raceResultAnnouncement(r.podium(), r.humans), 'success');
         this.clipVictory(`Corrida · ${RACE_TRACKS[r.config.track].name}`);
+        const res = r.results();
+        this.payGameRewards('race', res);
+        // piloto da Clipei (CPU) venceu: ninguém podia palpitar nele, devolve
+        this.settleBets('race', res.ranked.find((p) => p.place === 1)?.key ?? null);
       } else if (prev === 'lobby' && r.humans === 0) {
         this.say('🏁 Ninguém entrou na corrida dessa vez. Bora de novo daqui a pouco? !correr', 'warning');
       } else {
         this.say('🏁 Corrida encerrada pelo streamer.', 'warning');
       }
+      if (next === 'stopped') this.settleBets('race', null);
       this.spawner.fightEnded();
       this.hooks.fightEnded?.();
     }
@@ -1906,6 +1966,8 @@ export class Room {
     this.handleGiveawayChat(event);
     if (this.settings.avatars.enabled) this.trackAvatar(event);
     if (this.settings.expedition.enabled) this.trackExpedition(event);
+
+    if (this.handleBetChat(event)) return;
 
     const loopCmd = parseLoopChatCommand(event);
     if (loopCmd) {
@@ -2404,9 +2466,195 @@ export class Room {
       this.checkAutoSpawn();
       this.tickLoop(now);
       this.tickSimulator(now);
+      this.tickBets(now);
       this.tickAudit(now);
     }
     if (now - this.lastStatusAt >= STATUS_EVERY_MS && this.sockets.size) this.broadcastStatus();
+  }
+
+  // ─── Prêmios em moedas ─────────────────────────────────────
+
+  /** Paga o fim de um minigame: 1º/2º/3º, time vencedor, golpe final e participação. */
+  payGameRewards(game: RewardGameId, r: GameResults) {
+    const cfg = this.settings.economy.rewards;
+    const eco = this.settings.economy;
+    if (!this.earning() || !cfg.enabled || cfg.off.includes(game)) return;
+    const now = Date.now();
+    const paid = new Map<string, { name: string; amount: number }>();
+    const add = (key: string, name: string, n: number) => {
+      if (n <= 0) return;
+      const cur = paid.get(key) ?? { name, amount: 0 };
+      cur.amount += n;
+      paid.set(key, cur);
+    };
+    const place = [cfg.first, cfg.second, cfg.third];
+    for (const p of r.ranked) add(p.key, p.name, place[p.place - 1] ?? 0);
+    for (const p of r.team) if (!paid.has(p.key)) add(p.key, p.name, cfg.team);
+    if (r.finalBlow) add(r.finalBlow.key, r.finalBlow.name, cfg.finalBlow);
+    let others = 0;
+    for (const p of r.players)
+      if (!paid.has(p.key) && cfg.play > 0) {
+        add(p.key, p.name, cfg.play);
+        others++;
+      }
+    if (!paid.size) return;
+    for (const [key, p] of paid) this.economy.earn(key, p.name, p.amount, now);
+    this.saveWalletsNow();
+    // no chat: os destaques e um resumo do resto
+    const top = [...paid.values()]
+      .filter((p) => p.amount > cfg.play)
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 4)
+      .map((p) => `${p.name} +${p.amount.toLocaleString('pt-BR')}`);
+    const teamOnly = !r.ranked.length && r.team.length;
+    const parts = [
+      ...(teamOnly ? [`+${cfg.team.toLocaleString('pt-BR')} para cada um dos ${r.team.length} do time vencedor`] : top),
+      ...(others && cfg.play ? [`+${cfg.play} para ${others === 1 ? 'quem jogou' : `os ${others} que jogaram`}`] : []),
+    ];
+    if (parts.length) this.say(`${eco.emoji} Prêmios em ${eco.currency}: ${parts.join(' · ')}`, 'success');
+  }
+
+  // ─── Palpites da torcida ───────────────────────────────────
+
+  private bets: BetBook | null = null;
+  private betsClearAt = 0;
+  private betsSummaryDue = 0;
+  private lastBetsAt = 0;
+  private betHelpSaid = new Map<string, number>();
+
+  private betsOn(game: BetGameId) {
+    const eco = this.settings.economy;
+    return eco.enabled && eco.bets.enabled && !eco.bets.off.includes(game);
+  }
+
+  private openBets(game: BetGameId, options: BetOption[], closesAt: number | null) {
+    if (!this.betsOn(game)) return;
+    this.bets = new BetBook(game, options, { min: this.settings.economy.bets.min, max: this.settings.economy.bets.max }, closesAt);
+    this.betsClearAt = 0;
+    const eco = this.settings.economy;
+    const opts = game === 'race' ? 'o nome do piloto' : options.map((o) => `${o.aliases[0]} (${o.label})`).join(' ou ');
+    this.say(`${eco.emoji} Palpites abertos! !palpite ${opts} e o valor. Ex.: !palpite ${options[0]?.aliases[0] ?? 'nome'} 50. Quem acertar divide o bolo.`);
+    this.broadcastBets();
+  }
+
+  private closeBets() {
+    if (!this.bets?.close()) return;
+    const eco = this.settings.economy;
+    if (this.bets.count) this.say(`${eco.emoji} Palpites fechados: ${this.betsLine()}.`);
+    this.betsSummaryDue = 0;
+    this.broadcastBets();
+  }
+
+  /** winner = id da opção vencedora; null = cancelado/empate/robô venceu (devolve). */
+  private settleBets(game: BetGameId, winner: string | null) {
+    const b = this.bets;
+    if (!b || b.game !== game || b.status === 'settled' || b.status === 'refunded') return;
+    b.close();
+    const eco = this.settings.economy;
+    const res = b.settle(winner);
+    const now = Date.now();
+    for (const p of res.payouts) this.economy.earn(p.key, p.name, p.won, now);
+    if (res.payouts.length) this.saveWalletsNow();
+    if (b.count) {
+      if (res.refunded) this.say(`${eco.emoji} Palpites devolvidos: ${res.pool.toLocaleString('pt-BR')} ${eco.currency} voltaram para ${b.count === 1 ? 'quem palpitou' : `as ${b.count} pessoas`}.`);
+      else if (!res.payouts.length)
+        this.say(`${eco.emoji} Deu ${res.winner?.label}! Ninguém acertou o palpite e o bolo de ${res.pool.toLocaleString('pt-BR')} ${eco.currency} sumiu.`, 'warning');
+      else
+        this.say(
+          `${eco.emoji} Deu ${res.winner?.label}! ${res.payouts.length === 1 ? 'Quem acertou levou' : `${res.payouts.length} pessoas dividiram`} ${res.pool.toLocaleString('pt-BR')} ${eco.currency}: ${res.payouts
+            .slice(0, 3)
+            .map((p) => `${p.name} +${p.won.toLocaleString('pt-BR')}`)
+            .join(' · ')}`,
+          'success',
+        );
+    }
+    this.betsClearAt = now + 12_000;
+    this.broadcastBets();
+  }
+
+  /** Servidor desligando: devolve palpites em aberto (o jogo volta, mas o bolo não). */
+  refundOpenBets() {
+    const b = this.bets;
+    if (!b || b.status === 'settled' || b.status === 'refunded') return;
+    const res = b.settle(null);
+    for (const p of res.payouts) this.economy.earn(p.key, p.name, p.won, Date.now());
+    this.bets = null;
+    this.saveWalletsNow();
+  }
+
+  private betsLine() {
+    const b = this.bets;
+    if (!b) return '';
+    const eco = this.settings.economy;
+    const opts = b
+      .snapshot(eco.currency, eco.emoji)
+      .options.filter((o) => o.pool > 0 || b.game !== 'race')
+      .map((o) => `${o.label} ${o.pool.toLocaleString('pt-BR')} (${o.people})`);
+    return `${opts.join(' x ')} · bolo ${b.pool.toLocaleString('pt-BR')} ${eco.emoji}`;
+  }
+
+  /** Corrida: os pilotos de verdade inscritos até agora. */
+  private raceBetOptions(): BetOption[] {
+    return (this.race?.results().players ?? []).map((p, i) => ({ id: p.key, label: p.name, aliases: [String(i + 1)] }));
+  }
+
+  private handleBetChat(event: ChatEvent) {
+    const cmd = parseBetCommand(event.text);
+    if (!cmd) return false;
+    const key = `${event.platform}:${event.user.id}`;
+    const eco = this.settings.economy;
+    const now = Date.now();
+    const b = this.bets;
+    const reply = (text: string) => {
+      if (now - (this.betHelpSaid.get(key) ?? 0) < 15_000) return;
+      this.betHelpSaid.set(key, now);
+      if (this.betHelpSaid.size > 2000) this.betHelpSaid.clear();
+      this.say(`@${event.user.displayName} ${text}`);
+    };
+    if (!eco.enabled) return true;
+    if (!b || !b.isOpen) {
+      reply(`${eco.emoji} Não tem palpite aberto agora. Eles abrem no Duelo, nos Pênaltis e na Corrida.`);
+      return true;
+    }
+    if (b.game === 'race') b.setOptions(this.raceBetOptions());
+    if ('help' in cmd) {
+      const opts = b.game === 'race' ? 'o nome do piloto' : b.optionList().map((o) => `${o.aliases[0]} (${o.label})`).join(' ou ');
+      reply(`${eco.emoji} !palpite ${opts} e o valor (${eco.bets.min} a ${eco.bets.max}). ${b.count ? `Agora: ${this.betsLine()}` : ''}`);
+      return true;
+    }
+    const wallet = this.economy.get(key)?.c ?? 0;
+    const already = b.betOf(key)?.amount ?? 0;
+    const amount = cmd.amount === 'all' ? Math.min(wallet, eco.bets.max - already) : cmd.amount;
+    const res = b.place(key, event.user.displayName, cmd.option, amount, (n) => this.economy.spend(key, n));
+    if (!res.ok) {
+      reply(`${eco.emoji} ${res.text}${res.reason === 'funds' ? ` Você tem ${wallet.toLocaleString('pt-BR')} ${eco.currency}.` : ''}`);
+      return true;
+    }
+    this.broadcast({ type: 'toast', text: `${eco.emoji} ${event.user.displayName} colocou ${res.amount.toLocaleString('pt-BR')} em ${res.option.label}`, tone: 'info' });
+    this.betsSummaryDue ||= now + 10_000;
+    return true;
+  }
+
+  private tickBets(now: number) {
+    const b = this.bets;
+    if (!b) return;
+    if (this.betsSummaryDue && now >= this.betsSummaryDue && b.isOpen) {
+      this.betsSummaryDue = 0;
+      this.queueBotMessage(`${this.settings.economy.emoji} Palpites: ${this.betsLine()}`);
+    }
+    if (this.betsClearAt && now >= this.betsClearAt) {
+      this.bets = null;
+      this.betsClearAt = 0;
+      this.broadcast({ type: 'bets', state: null });
+      return;
+    }
+    if (b.dirty && now - this.lastBetsAt >= 400) this.broadcastBets();
+  }
+
+  private broadcastBets() {
+    this.lastBetsAt = Date.now();
+    const eco = this.settings.economy;
+    this.broadcast({ type: 'bets', state: this.bets ? this.bets.snapshot(eco.currency, eco.emoji) : null });
   }
 
   // ─── Auditoria ─────────────────────────────────────────────
@@ -2770,6 +3018,7 @@ export class Room {
         state: this.fishing.snapshot(Date.now(), this.fishingPaused),
       });
     this.send(ws, { type: 'loop', state: this.loopSnapshot() });
+    if (this.bets) this.send(ws, { type: 'bets', state: this.bets.snapshot(this.settings.economy.currency, this.settings.economy.emoji) });
     if (this.settings.expedition.enabled) this.send(ws, { type: 'expedition', state: this.expeditionSnapshot() });
   }
 
@@ -2814,7 +3063,10 @@ export class Room {
         this.broadcastStatus();
       }
       if (event.type === 'victory') this.clipVictory();
-      if (event.type === 'victory' || event.type === 'escaped' || event.type === 'stopped') this.recordFight(event.type);
+      if (event.type === 'victory' || event.type === 'escaped' || event.type === 'stopped') {
+        this.recordFight(event.type);
+        if (event.type !== 'stopped' && this.game) this.payGameRewards('boss', this.game.results());
+      }
       const text = bossAnnouncement(event, this.lastConfig.name);
       if (!text) continue;
       const tone = event.type === 'victory' ? 'success' : event.type === 'escaped' ? 'warning' : 'info';
