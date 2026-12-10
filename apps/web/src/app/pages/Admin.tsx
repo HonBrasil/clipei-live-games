@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { brl, offerPrice, type AdminOverview, type BillingView } from '@clipei/shared';
+import { brl, LOOP_GAME_INFO, TIER_INFO, type AdminOverview, type BillingView } from '@clipei/shared';
 import { api, nf } from '../api.ts';
 import { Card, Status } from '../components/ui.tsx';
 import { FounderBadge } from '../components/plans.tsx';
@@ -34,7 +34,7 @@ export function Admin() {
   const paying = chans.filter((c) => c.billing.status === 'active' && !c.billing.courtesy);
   const trials = chans.filter((c) => c.billing.status === 'trial').length;
   // receita recorrente mensal: anual conta 1/12
-  const mrr = paying.reduce((a, c) => a + (c.billing.cycle === 'yearly' ? offerPrice('yearly', c.billing.founderNumber != null) / 12 : offerPrice('monthly', c.billing.founderNumber != null)), 0);
+  const mrr = paying.reduce((a, c) => a + (c.billing.price ?? 0) / (c.billing.cycle === 'yearly' ? 12 : 1), 0);
 
   async function act(channelId: string, action: string) {
     try {
@@ -91,7 +91,8 @@ export function Admin() {
           <span>Assinantes</span>
           <b>{nf.format(paying.length)}</b>
           <small>
-            Fundadores: {data?.founders.used ?? 0} de {data?.founders.total ?? 10}
+            {nf.format(paying.filter((c) => (c.billing.plan ?? 'completo') === 'completo').length)} Completo · {nf.format(paying.filter((c) => c.billing.plan === 'essencial').length)} Essencial ·{' '}
+            {nf.format(chans.filter((c) => c.billing.tier === 'gratis').length)} no Grátis · Fundadores: {data?.founders.used ?? 0} de {data?.founders.total ?? 10}
           </small>
         </div>
         <div className="kpi">
@@ -269,8 +270,12 @@ export function Admin() {
                           }}
                         >
                           <option value="">Ações…</option>
-                          <option value="monthly">Registrar pagamento mensal</option>
-                          <option value="yearly">Registrar pagamento anual</option>
+                          <option value="monthly">Completo: pagamento mensal</option>
+                          <option value="yearly">Completo: pagamento anual</option>
+                          <option value="ess-monthly">Essencial: pagamento mensal</option>
+                          <option value="ess-yearly">Essencial: pagamento anual</option>
+                          <option value="pass24h">Passe de 24 horas</option>
+                          <option value="pass7d">Passe de 7 dias</option>
                           <option value="courtesy">Cortesia (1 mês)</option>
                           <option value="trial7">+7 dias de teste</option>
                           <option value="expire">Encerrar acesso agora</option>
@@ -373,12 +378,15 @@ function KickDiag() {
 
 function PlanCell({ b }: { b: BillingView }) {
   const until = b.status === 'active' ? b.periodEnd : b.trialEndsAt;
-  const label = b.status === 'active' ? (b.courtesy ? 'Cortesia' : b.cycle === 'yearly' ? 'Anual' : 'Mensal') : b.status === 'trial' ? 'Teste' : 'Pausado';
+  const label = b.status === 'active' ? (b.courtesy ? 'Cortesia' : `${TIER_INFO[b.plan ?? 'completo'].name} ${b.cycle === 'yearly' ? 'anual' : 'mensal'}`) : b.status === 'trial' ? 'Teste' : 'Grátis';
   return (
     <div className="plan-cell">
       <span className={`plan-chip ${b.status}`}>{label}</span>
       {b.founderNumber != null && <FounderBadge n={b.founderNumber} small />}
-      <small>{b.status === 'expired' ? 'sem acesso' : `até ${new Date(until!).toLocaleDateString('pt-BR')}`}</small>
+      <small>{b.status === 'expired' ? 'Pescaria + Boss' : `até ${new Date(until!).toLocaleDateString('pt-BR')}`}</small>
+      {b.legacy && <small>preço antigo</small>}
+      {b.plan === 'essencial' && b.picks.length > 0 && <small>{b.picks.map((g) => LOOP_GAME_INFO[g].emoji).join(' ')}</small>}
+      {b.passUntil && <small>⚡ Passe até {new Date(b.passUntil).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small>}
       {b.lastPayment && (
         <small title={`Pagamento ${b.lastPayment.id} na InfinitePay`}>
           💳 {b.lastPayment.amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} em {new Date(b.lastPayment.at).toLocaleDateString('pt-BR')}

@@ -6,6 +6,7 @@ import { Card, Check, Options, OverlayPreview, Switch } from '../components/ui.t
 import { AvatarSprite } from '../components/AvatarSprite.tsx';
 import { monsterSprite } from '../../expedition/monsters.ts';
 import { useApp } from '../state.tsx';
+import { PlanLock } from '../plan.tsx';
 
 const TABS = [
   { id: 'tela', label: 'Na tela' },
@@ -105,6 +106,7 @@ export function ExpeditionPage() {
           </label>
         </div>
       </section>
+      <PlanLock feature="expedition" />
 
       {cfg.enabled && st && (
         <div className="kpis exp-kpis">

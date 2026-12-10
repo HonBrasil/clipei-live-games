@@ -15,6 +15,7 @@ import { api, fmtCountdown, nf } from '../api.ts';
 import { BossThumb, Card, Check, Options, Switch } from '../components/ui.tsx';
 import { useApp, useTick } from '../state.tsx';
 import { bossDef } from '../../arena/sprites.ts';
+import { PlanLock } from '../plan.tsx';
 
 const TABS = [
   { id: 'partida', label: 'Partida' },
@@ -56,6 +57,7 @@ export function BossPage() {
           </div>
         )}
       </section>
+      <PlanLock feature="boss" />
 
       <div className="tabs" role="tablist">
         {TABS.map((t) => (

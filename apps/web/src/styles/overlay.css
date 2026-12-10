@@ -2722,3 +2722,30 @@ body.overlay-body {
     transform: translateX(3px);
   }
 }
+
+/* Plano Grátis: marca da Clipei */
+.clipei-mark {
+  position: fixed;
+  right: 14px;
+  bottom: 12px;
+  z-index: 9999;
+  display: grid;
+  padding: 6px 12px 7px;
+  border-radius: 10px;
+  background: rgba(10, 10, 12, 0.78);
+  border: 1px solid rgba(255, 31, 45, 0.55);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  font: 800 15px/1.15 'Inter', system-ui, sans-serif;
+  color: #fff;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.clipei-mark b {
+  font-style: italic;
+  letter-spacing: -0.2px;
+}
+.clipei-mark span {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.8;
+}

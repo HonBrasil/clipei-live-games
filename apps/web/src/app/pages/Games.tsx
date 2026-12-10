@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { BOSS_SKIN_IDS, GAMES } from '@clipei/shared';
+import { BOSS_SKIN_IDS, GAMES, LOOP_GAMES, type PlanFeature } from '@clipei/shared';
+import { lockLabel, useAccess } from '../plan.tsx';
 import { BossThumb } from '../components/ui.tsx';
 import { useApp } from '../state.tsx';
 import { drawTrackThumb } from '../../race/race-arena.ts';
@@ -23,8 +24,12 @@ function DefenseArt() {
   return <canvas ref={ref} width={320} height={180} className="g-track" aria-hidden="true" />;
 }
 
+/** Jogo do catálogo → recurso do plano (avatares e loja são livres). */
+const planFeature = (id: string): PlanFeature | null => ((LOOP_GAMES as string[]).includes(id) || id === 'fishing' || id === 'expedition' || id === 'giveaway' ? (id as PlanFeature) : null);
+
 export function Games() {
   const { status, me } = useApp();
+  const { can } = useAccess();
   const loopOn = !!me?.settings.loop.enabled;
   return (
     <>
@@ -50,7 +55,7 @@ export function Games() {
               : 'Um minigame de tempos em tempos, ou em rodízio quando você sai da live. Você escolhe o tempo e os jogos.'}
           </small>
         </span>
-        <em>{loopOn ? 'Ver' : 'Configurar'} →</em>
+        <em>{can('loop') ? `${loopOn ? 'Ver' : 'Configurar'} →` : '🔒 Completo'}</em>
       </Link>
       <div className="games-grid">
         {GAMES.filter((g) => g.status === 'active').map((g) => {
@@ -140,7 +145,11 @@ export function Games() {
               <div className="g-body">
                 <div className="g-top">
                   <h2>{g.name}</h2>
-                  <span className={`tag ${active ? 'active' : 'soon'}`}>{active ? (status?.game === g.id ? 'Ao vivo' : 'Disponível') : 'Em breve'}</span>
+                  {active && planFeature(g.id) && !can(planFeature(g.id)!) ? (
+                    <span className="tag locked">{lockLabel(planFeature(g.id)!)}</span>
+                  ) : (
+                    <span className={`tag ${active ? 'active' : 'soon'}`}>{active ? (status?.game === g.id ? 'Ao vivo' : 'Disponível') : 'Em breve'}</span>
+                  )}
                 </div>
                 <p className="g-tag">{g.tagline}</p>
                 <p>{g.description}</p>

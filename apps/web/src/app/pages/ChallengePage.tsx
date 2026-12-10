@@ -6,6 +6,7 @@ import { Card, Options, Switch } from '../components/ui.tsx';
 import { BUSY_TEXT } from '../components/busy.ts';
 import { GameSupportCard } from '../components/GameSupport.tsx';
 import { useApp, useTick } from '../state.tsx';
+import { PlanLock } from '../plan.tsx';
 
 const TABS = [
   { id: 'desafios', label: 'Meus desafios' },
@@ -62,6 +63,7 @@ export function ChallengePage() {
           </div>
         )}
       </section>
+      <PlanLock feature="challenge" />
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => setParams({ aba: t.id })}>

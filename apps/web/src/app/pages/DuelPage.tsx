@@ -5,6 +5,7 @@ import { Card, Check, Options } from '../components/ui.tsx';
 import { BUSY_TEXT } from '../components/busy.ts';
 import { GameSupportCard } from '../components/GameSupport.tsx';
 import { useApp, useTick } from '../state.tsx';
+import { PlanLock } from '../plan.tsx';
 
 const TABS = [
   { id: 'duelo', label: 'Duelo' },
@@ -60,6 +61,7 @@ export function DuelPage() {
           </div>
         )}
       </section>
+      <PlanLock feature="duel" />
 
       <div className="tabs" role="tablist">
         {TABS.map((t) => (

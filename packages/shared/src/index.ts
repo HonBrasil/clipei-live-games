@@ -2168,6 +2168,8 @@ export interface RoomStatus {
   game: 'boss' | 'race' | 'duel' | 'royale' | 'kite' | 'penalty' | 'defense' | 'termo' | 'challenge' | null;
   /** Chat simulado ligado (aba Testar). */
   simulating: boolean;
+  /** Plano Grátis: o overlay mostra a marca "feito com Clipei". */
+  watermark?: boolean;
   serverNow: number;
 }
 
@@ -2483,39 +2485,105 @@ export interface PlanOffer {
   highlight?: boolean;
 }
 
-/** Um plano só, com tudo liberado, cobrado por mês ou por ano. */
+/** Ciclos de cobrança (valem para os dois planos pagos). */
 export const PLAN_OFFERS: PlanOffer[] = [
-  {
-    id: 'monthly',
-    name: 'Mensal',
-    price: 29.9,
-    months: 1,
-    note: 'Cancele quando quiser',
-  },
-  {
-    id: 'yearly',
-    name: 'Anual',
-    price: 299,
-    months: 12,
-    note: '2 meses grátis',
-    highlight: true,
-  },
+  { id: 'monthly', name: 'Mensal', price: 39.9, months: 1, note: 'Sem fidelidade' },
+  { id: 'yearly', name: 'Anual', price: 399, months: 12, note: '2 meses grátis', highlight: true },
 ];
 
-export const PLAN_FEATURES = [
-  'Todos os minigames, inclusive os próximos',
-  '8 bosses em pixel art e boss automático',
-  'Bits, subs, raids e pontos viram golpes',
-  'Clip automático da vitória',
-  'Overlay transparente no tamanho que quiser',
-  'Bot da Clipei no seu chat',
-];
+// ─── Planos: Grátis, Essencial e Completo ───────────────────
+
+export type PlanId = 'essencial' | 'completo';
+/** O que a conta pode usar agora (teste e passes liberam o Completo). */
+export type AccessTier = 'gratis' | PlanId;
+export type PassId = 'pass24h' | 'pass7d';
+
+/** Preço cheio de cada plano pago, por ciclo (R$). */
+export const PLAN_PRICES: Record<PlanId, Record<BillingCycle, number>> = {
+  essencial: { monthly: 24.9, yearly: 249 },
+  completo: { monthly: 39.9, yearly: 399 },
+};
+/** Quem já assinava antes dos planos novos continua pagando o preço antigo do Completo. */
+export const LEGACY_PRICES: Record<BillingCycle, number> = { monthly: 29.9, yearly: 299 };
+/** Quantos dias vencido o preço antigo ainda vale (depois disso, preço novo). */
+export const LEGACY_GRACE_DAYS = 15;
+
+/** Minigames que o Essencial escolhe (pescaria e expedição já vêm liberadas). */
+export const ESSENCIAL_PICKS = 3;
+/** Depois de completar a escolha, dá para trocar de novo a cada 30 dias. */
+export const PICKS_CHANGE_DAYS = 30;
+
+export const PASSES: Record<PassId, { name: string; short: string; hours: number; price: number; note: string }> = {
+  pass24h: { name: 'Passe de 24 horas', short: '24 horas', hours: 24, price: 9.9, note: 'Para uma live especial' },
+  pass7d: { name: 'Passe de 7 dias', short: '7 dias', hours: 168, price: 19.9, note: 'Para uma semana de evento' },
+};
+export const PASS_IDS = Object.keys(PASSES) as PassId[];
+
+export const TIER_INFO: Record<AccessTier, { name: string; tagline: string; features: string[] }> = {
+  gratis: {
+    name: 'Grátis',
+    tagline: 'Para começar sem pagar nada',
+    features: ['Pescaria da Live completa', 'Boss coletivo', 'Sorteios, moedas, loja e avatares', 'Marca “feito com Clipei” no overlay'],
+  },
+  essencial: {
+    name: 'Essencial',
+    tagline: 'Só os minigames que você usa',
+    features: [`${ESSENCIAL_PICKS} minigames à sua escolha`, 'Pescaria e Expedição do Chat liberadas', 'Sorteios, moedas, loja e avatares', 'Sem marca no overlay', 'Troca os minigames a cada 30 dias'],
+  },
+  completo: {
+    name: 'Completo',
+    tagline: 'Tudo liberado, inclusive os próximos',
+    features: [
+      'Todos os minigames, inclusive os próximos',
+      'Modo Loop: minigames se revezando sozinhos',
+      'Recompensas de pontos do canal na pescaria',
+      'Maldições da pescaria e clip automático da vitória',
+      'Sem marca no overlay',
+    ],
+  },
+};
+
+/** Recursos que dependem do plano. */
+export type PlanFeature = LoopGameId | 'fishing' | 'expedition' | 'giveaway' | 'loop' | 'fishRewards' | 'curses' | 'autoclip';
+
+const FEATURE_EXTRA: Record<Exclude<PlanFeature, LoopGameId>, string> = {
+  fishing: 'Pescaria',
+  expedition: 'Expedição do Chat',
+  giveaway: 'Sorteios',
+  loop: 'Modo Loop',
+  fishRewards: 'Recompensas de pontos do canal',
+  curses: 'Maldições da pescaria',
+  autoclip: 'Clip automático',
+};
+/** Nome do recurso (função: LOOP_GAME_INFO é declarado mais abaixo). */
+export function featureName(f: PlanFeature): string {
+  return f in FEATURE_EXTRA ? FEATURE_EXTRA[f as keyof typeof FEATURE_EXTRA] : (LOOP_GAME_INFO[f as LoopGameId]?.name ?? f);
+}
+
+/** O plano libera esse recurso? (`picks` = minigames escolhidos no Essencial) */
+export function tierCan(tier: AccessTier, picks: readonly string[], f: PlanFeature): boolean {
+  if (tier === 'completo') return true;
+  if (f === 'fishing' || f === 'giveaway') return true;
+  if (f === 'boss' && tier === 'gratis') return true;
+  if (tier === 'essencial') {
+    if (f === 'expedition') return true;
+    if ((LOOP_GAMES as string[]).includes(f)) return picks.includes(f);
+  }
+  return false;
+}
+
+/** Plano mais barato que libera o recurso (para o convite de upgrade). */
+export function tierFor(f: PlanFeature): AccessTier {
+  if (tierCan('gratis', [], f)) return 'gratis';
+  if (f === 'expedition' || (LOOP_GAMES as string[]).includes(f)) return 'essencial';
+  return 'completo';
+}
 
 export const planOffer = (cycle: BillingCycle) => PLAN_OFFERS.find((o) => o.id === cycle)!;
 
-/** Preço do ciclo, com o desconto de Fundador quando for o caso. */
-export function offerPrice(cycle: BillingCycle, founder = false) {
-  const base = planOffer(cycle).price;
+/** Preço do ciclo, com o desconto de Fundador quando for o caso (e o preço antigo de quem já assinava). */
+export function offerPrice(cycle: BillingCycle, founder = false, plan: PlanId = 'completo', legacy = false) {
+  const base = legacy && plan === 'completo' ? LEGACY_PRICES[cycle] : PLAN_PRICES[plan][cycle];
   return Math.round(base * (founder ? 1 - FOUNDER_DISCOUNT : 1) * 100) / 100;
 }
 
@@ -2536,6 +2604,18 @@ export interface Subscription {
   since: number | null;
   /** Pagamentos online já processados (mais recentes primeiro, até 24). */
   payments?: PaymentRecord[];
+  /** Plano pago (sem valor = Completo, como eram as assinaturas antigas). */
+  plan?: PlanId;
+  /** Minigames escolhidos no Essencial. */
+  picks?: LoopGameId[];
+  /** Última troca dos minigames escolhidos (trava por 30 dias). */
+  picksAt?: number | null;
+  /** Passe ativo até (libera o Completo). */
+  passUntil?: number | null;
+  /** Já assinava antes dos planos novos: paga o preço antigo do Completo. */
+  priceLock?: 'v1' | null;
+  /** Versão do modelo (2 = planos Grátis/Essencial/Completo). */
+  v?: 2;
 }
 
 /** Um pagamento pela InfinitePay, como a Clipei registrou. */
@@ -2554,6 +2634,10 @@ export interface PaymentRecord {
   at: number;
   /** pagamento de teste do admin (R$ 1,00) */
   test: boolean;
+  /** plano comprado (sem valor = Completo) */
+  plan?: PlanId;
+  /** passe comprado (aí `cycle` não vale) */
+  pass?: PassId;
 }
 
 export type SubscriptionStatus = 'trial' | 'active' | 'expired';
@@ -2571,6 +2655,16 @@ export interface BillingView {
   price: number | null;
   /** Último pagamento online (InfinitePay). */
   lastPayment: PaymentRecord | null;
+  /** O que está liberado agora (teste e passe = Completo; vencido = Grátis). */
+  tier: AccessTier;
+  /** Plano pago do período (null em teste ou se nunca assinou). */
+  plan: PlanId | null;
+  picks: LoopGameId[];
+  /** Até quando a troca dos minigames do Essencial está travada (null = pode trocar). */
+  picksLockedUntil: number | null;
+  passUntil: number | null;
+  /** Paga o preço antigo do Completo. */
+  legacy: boolean;
 }
 
 export function newTrial(now = Date.now()): Subscription {
@@ -2582,7 +2676,29 @@ export function newTrial(now = Date.now()): Subscription {
     courtesy: false,
     provider: null,
     since: null,
+    v: 2,
   };
+}
+
+/** O preço antigo do Completo ainda vale? (só para quem já assinava e não deixou vencer por muito tempo) */
+export function legacyPrice(sub: Subscription, now = Date.now()) {
+  return sub.priceLock === 'v1' && (sub.plan ?? 'completo') === 'completo' && !!sub.periodEnd && sub.periodEnd > now - LEGACY_GRACE_DAYS * DAY;
+}
+
+/** O que a conta pode usar agora. */
+export function accessTier(sub: Subscription, now = Date.now()): AccessTier {
+  if (sub.passUntil && sub.passUntil > now) return 'completo';
+  const st = subscriptionStatus(sub, now);
+  if (st === 'trial') return 'completo';
+  if (st === 'active') return sub.courtesy ? 'completo' : (sub.plan ?? 'completo');
+  return 'gratis';
+}
+
+/** Até quando a troca dos minigames do Essencial está travada. */
+export function picksLockedUntil(sub: Subscription, now = Date.now()) {
+  if (!sub.picksAt || (sub.picks?.length ?? 0) < ESSENCIAL_PICKS) return null;
+  const until = sub.picksAt + PICKS_CHANGE_DAYS * DAY;
+  return until > now ? until : null;
 }
 
 export function subscriptionStatus(sub: Subscription, now = Date.now()): SubscriptionStatus {
@@ -2602,8 +2718,14 @@ export function billingView(sub: Subscription, now = Date.now()): BillingView {
     founderNumber: sub.founderNumber,
     courtesy: sub.courtesy,
     daysLeft: status === 'expired' ? 0 : Math.max(0, Math.ceil((end - now) / DAY)),
-    price: sub.cycle && !sub.courtesy ? offerPrice(sub.cycle, sub.founderNumber != null) : null,
+    price: sub.cycle && !sub.courtesy ? offerPrice(sub.cycle, sub.founderNumber != null, sub.plan ?? 'completo', legacyPrice(sub, now)) : null,
     lastPayment: sub.payments?.[0] ?? null,
+    tier: accessTier(sub, now),
+    plan: sub.periodEnd ? (sub.plan ?? 'completo') : null,
+    picks: sub.picks ?? [],
+    picksLockedUntil: picksLockedUntil(sub, now),
+    passUntil: sub.passUntil && sub.passUntil > now ? sub.passUntil : null,
+    legacy: legacyPrice(sub, now),
   };
 }
 

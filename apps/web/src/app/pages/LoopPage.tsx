@@ -4,6 +4,7 @@ import { BOSS_SKINS, BOSS_SKIN_IDS, LOOP_BLOCK_TEXT, LOOP_GAME_INFO, LOOP_GAMES,
 import { api, nf } from '../api.ts';
 import { Card, Check, Options, Switch } from '../components/ui.tsx';
 import { useApp } from '../state.tsx';
+import { PlanLock } from '../plan.tsx';
 
 /** O que cada jogo precisa para rodar sem o streamer (aparece na lista do rodízio). */
 const NEEDS: Record<LoopGameId, string> = {
@@ -114,6 +115,7 @@ export function LoopPage() {
           )}
         </div>
       </section>
+      <PlanLock feature="loop" />
 
       <div className="grid">
         <div className="col">

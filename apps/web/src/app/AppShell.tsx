@@ -108,11 +108,19 @@ export function AppShell() {
               Boss ao vivo
             </button>
           )}
-          {me.billing?.status === 'trial' && (
+          {me.billing?.passUntil && me.billing.passUntil > Date.now() ? (
+            <Link className="pill trial-pill" to="/app/plano">
+              ⚡ Passe · faltam {fmtLeft(me.billing.passUntil - Date.now())}
+            </Link>
+          ) : me.billing?.status === 'trial' ? (
             <Link className="pill trial-pill" to="/app/plano">
               Teste grátis · faltam {fmtLeft(me.billing.trialEndsAt - Date.now())}
             </Link>
-          )}
+          ) : me.billing?.tier === 'gratis' ? (
+            <Link className="pill trial-pill" to="/app/plano">
+              Plano Grátis · liberar tudo
+            </Link>
+          ) : null}
           {ch ? (
             <div className="user-pill">
               {ch.avatar && <img src={ch.avatar} alt="" />}
@@ -138,11 +146,11 @@ export function AppShell() {
           )}
         </header>
         <main className="page">
-          {me.billing?.status === 'expired' && pathname !== '/app/plano' && (
-            <div className="banner error">
+          {me.billing?.tier === 'gratis' && pathname === '/app' && (
+            <div className="banner">
               <div className="grow">
-                <b>{me.billing.periodEnd ? 'Sua assinatura venceu' : 'Seu teste grátis acabou'}</b>
-                <span>Os bosses estão pausados. Suas configurações e o overlay continuam salvos.</span>
+                <b>{me.billing.periodEnd ? 'Sua assinatura venceu: você está no plano Grátis' : 'Seu teste acabou: você está no plano Grátis'}</b>
+                <span>Pescaria, Boss, sorteios, moedas e avatares continuam funcionando. Para os outros minigames, escolha o Essencial, o Completo ou um Passe.</span>
               </div>
               <Link className="btn primary" to="/app/plano">
                 Ver planos
@@ -153,7 +161,7 @@ export function AppShell() {
             <div className="banner warn">
               <div className="grow">
                 <b>{me.billing.daysLeft <= 1 ? 'Sua assinatura vence amanhã' : `Sua assinatura vence em ${me.billing.daysLeft} dias`}</b>
-                <span>O pagamento não é automático: renove para os minigames não pausarem. Renovar antes soma ao tempo que você já tem.</span>
+                <span>O pagamento não é automático: renove para não voltar ao plano Grátis. Renovar antes soma ao tempo que você já tem.</span>
               </div>
               <Link className="btn primary" to="/app/plano">
                 Renovar
@@ -164,7 +172,10 @@ export function AppShell() {
             <div className="banner warn">
               <div className="grow">
                 <b>{me.billing.daysLeft === 1 ? 'Último dia de teste' : 'Faltam 2 dias de teste'}</b>
-                <span>Assine para o boss não parar no meio da semana{me.founderSlotsLeft > 0 ? ` (ainda há ${me.founderSlotsLeft} vagas de Fundador com 20% off)` : ''}.</span>
+                <span>
+                  Depois você continua no Grátis (Pescaria e Boss). Assine para manter os outros minigames
+                  {me.founderSlotsLeft > 0 ? ` (ainda há ${me.founderSlotsLeft} vagas de Fundador com 20% off)` : ''}.
+                </span>
               </div>
               <Link className="btn primary" to="/app/plano">
                 Assinar

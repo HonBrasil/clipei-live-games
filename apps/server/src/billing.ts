@@ -1,15 +1,63 @@
 import { randomBytes } from 'node:crypto';
-import { addMonths, billingView, FOUNDER_SLOTS, offerPrice, planOffer, subscriptionStatus, type BillingCycle, type PaymentRecord } from '@clipei/shared';
+import {
+  accessTier,
+  addMonths,
+  billingView,
+  ESSENCIAL_PICKS,
+  FOUNDER_SLOTS,
+  LOOP_GAMES,
+  legacyPrice,
+  offerPrice,
+  PASSES,
+  picksLockedUntil,
+  planOffer,
+  subscriptionStatus,
+  TIER_INFO,
+  type AccessTier,
+  type BillingCycle,
+  type LoopGameId,
+  type PassId,
+  type PaymentRecord,
+  type PlanId,
+} from '@clipei/shared';
 import { config } from './config.ts';
 import { ipConfigured, ipCreateLink, ipPaymentCheck, type IpPaymentCheck, type IpPaymentRef } from './infinitepay.ts';
 import { store } from './store.ts';
 
 const DAY = 86_400_000;
 
-/** O canal pode invocar bosses? (teste ativo ou assinatura em dia) */
+/** Teste ativo ou assinatura em dia (sem contar passes). */
 export function entitled(channelId: string, now = Date.now()) {
   const sub = store.subscription(channelId);
   return !!sub && subscriptionStatus(sub, now) !== 'expired';
+}
+
+/** O que o canal pode usar agora: plano + minigames escolhidos. */
+export function access(channelId: string, now = Date.now()): { tier: AccessTier; picks: LoopGameId[] } {
+  const sub = store.subscription(channelId);
+  if (!sub) return { tier: 'gratis', picks: [] };
+  return { tier: accessTier(sub, now), picks: sub.picks ?? [] };
+}
+
+/**
+ * Planos novos (Grátis/Essencial/Completo): quem estava pagando no dia da mudança
+ * continua com o preço antigo do Completo. Roda uma vez por assinatura (v = 2).
+ */
+export function migrateSubscriptions(now = Date.now()) {
+  let n = 0;
+  for (const ch of store.listChannels()) {
+    const sub = ch.subscription;
+    if (!sub || sub.v === 2) continue;
+    const paying = !!sub.periodEnd && sub.periodEnd > now && !sub.courtesy && sub.since != null;
+    store.updateSubscription(ch.id, { v: 2, ...(paying ? { priceLock: 'v1' as const, plan: 'completo' as const } : {}) });
+    if (paying) n++;
+  }
+  return n;
+}
+
+/** Valor de 1 mês do plano atual (para converter dias numa troca de plano). */
+function monthlyValue(plan: PlanId, legacy: boolean) {
+  return offerPrice('monthly', false, plan, legacy);
 }
 
 export function view(channelId: string, now = Date.now()) {
@@ -24,21 +72,63 @@ export const founderSlotsLeft = () => Math.max(0, FOUNDER_SLOTS - store.founders
  * não perde dias) e entrega o selo de Fundador aos 10 primeiros pagantes.
  * Chamado pelo Admin (pagamento por fora) e pela confirmação de pagamento da InfinitePay.
  */
-export function activate(channelId: string, cycle: BillingCycle, opts: { courtesy?: boolean; provider?: 'manual' | 'infinitepay' } = {}, now = Date.now()) {
+export function activate(channelId: string, cycle: BillingCycle, opts: { courtesy?: boolean; provider?: 'manual' | 'infinitepay'; plan?: PlanId } = {}, now = Date.now()) {
   const sub = store.subscription(channelId);
   if (!sub) return null;
   const courtesy = Boolean(opts.courtesy);
+  const plan: PlanId = courtesy ? 'completo' : (opts.plan ?? 'completo');
   let founderNumber = sub.founderNumber;
   if (!courtesy && founderNumber == null && founderSlotsLeft() > 0) founderNumber = store.foundersUsed() + 1;
-  const base = sub.periodEnd && sub.periodEnd > now ? sub.periodEnd : now;
+  let base = sub.periodEnd && sub.periodEnd > now ? sub.periodEnd : now;
+  // trocou de plano no meio do período: os dias que sobraram viram dias do plano novo, pelo valor
+  const current = sub.periodEnd && sub.periodEnd > now && !sub.courtesy ? (sub.plan ?? 'completo') : null;
+  if (current && current !== plan) {
+    const ratio = monthlyValue(current, legacyPrice(sub, now)) / monthlyValue(plan, false);
+    base = now + Math.round((sub.periodEnd! - now) * ratio);
+  }
+  // entrou no Essencial agora: a escolha feita antes vale e a troca trava por 30 dias
+  const enteringEssencial = plan === 'essencial' && !(sub.periodEnd && sub.periodEnd > now && (sub.plan ?? 'completo') === 'essencial');
   return store.updateSubscription(channelId, {
     cycle,
+    plan,
+    ...(enteringEssencial && (sub.picks?.length ?? 0) >= ESSENCIAL_PICKS ? { picksAt: now } : {}),
+    // o preço antigo é só do Completo de quem já assinava
+    priceLock: plan === 'completo' ? (sub.priceLock ?? null) : null,
     periodEnd: addMonths(base, planOffer(cycle).months),
     founderNumber,
     courtesy,
     provider: opts.provider ?? 'manual',
     since: sub.since ?? (courtesy ? null : now),
   });
+}
+
+/** Passe: libera o Completo por algumas horas (soma ao passe que ainda estiver valendo). */
+export function activatePass(channelId: string, pass: PassId, now = Date.now()) {
+  const sub = store.subscription(channelId);
+  if (!sub) return null;
+  const from = sub.passUntil && sub.passUntil > now ? sub.passUntil : now;
+  return store.updateSubscription(channelId, { passUntil: from + PASSES[pass].hours * 3_600_000 });
+}
+
+/**
+ * Escolhe os minigames do Essencial. Completar a escolha é livre; trocar um já escolhido
+ * trava por 30 dias (só enquanto o Essencial está valendo).
+ */
+export function setPicks(channelId: string, raw: unknown, now = Date.now()): { ok: true } | { ok: false; error: string } {
+  const sub = store.subscription(channelId);
+  if (!sub) return { ok: false, error: 'Conta não encontrada' };
+  const picks = [...new Set((Array.isArray(raw) ? raw : []).map(String))].filter((g): g is LoopGameId => (LOOP_GAMES as string[]).includes(g));
+  if (picks.length > ESSENCIAL_PICKS) return { ok: false, error: `O Essencial tem ${ESSENCIAL_PICKS} minigames.` };
+  const old = sub.picks ?? [];
+  const removed = old.filter((g) => !picks.includes(g));
+  const essencial = accessTier(sub, now) === 'essencial';
+  const locked = picksLockedUntil(sub, now);
+  if (essencial && removed.length && locked)
+    return { ok: false, error: `Você poderá trocar os minigames a partir de ${new Date(locked).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.` };
+  const swap = essencial && old.length >= ESSENCIAL_PICKS && removed.length > 0;
+  const completed = essencial && picks.length >= ESSENCIAL_PICKS && old.length < ESSENCIAL_PICKS;
+  store.updateSubscription(channelId, { picks, picksAt: swap || completed ? now : (sub.picksAt ?? null) });
+  return { ok: true };
 }
 
 /** Dá mais dias de teste (suporte, parcerias). */
@@ -63,18 +153,37 @@ export function expire(channelId: string, now = Date.now()) {
 /** Valor do pagamento de teste do admin (mínimo da InfinitePay). */
 export const TEST_PRICE_CENTS = 100;
 
-/**
- * Número do pedido (order_nsu): clipei.<canal em base64url>.<ciclo>.<centavos>.<t se teste>.<aleatório>
- * Leva tudo que é preciso para liberar o plano, conferido depois em /payment_check.
- */
-export function paymentReference(channelId: string, cycle: BillingCycle, cents: number, test = false) {
-  return ['clipei', Buffer.from(channelId).toString('base64url'), cycle === 'yearly' ? 'y' : 'm', String(cents), test ? 't' : 'p', randomBytes(5).toString('hex')].join('.');
+/** O que está sendo comprado. */
+export type Product = { kind: 'plan'; plan: PlanId; cycle: BillingCycle } | { kind: 'pass'; pass: PassId };
+
+const PRODUCT_CODE = { essencial: 'e', completo: 'c' } as const;
+
+function productCode(p: Product) {
+  if (p.kind === 'pass') return p.pass === 'pass7d' ? 'p7' : 'p1';
+  return `${PRODUCT_CODE[p.plan]}${p.cycle === 'yearly' ? 'y' : 'm'}`;
 }
 
-export function parseReference(ref: string | null | undefined): { channelId: string; cycle: BillingCycle; cents: number; test: boolean } | null {
+function parseProduct(code: string | undefined): Product | null {
+  // links antigos: "m" e "y" eram o Completo
+  if (code === 'm' || code === 'y') return { kind: 'plan', plan: 'completo', cycle: code === 'y' ? 'yearly' : 'monthly' };
+  if (code === 'p1' || code === 'p7') return { kind: 'pass', pass: code === 'p7' ? 'pass7d' : 'pass24h' };
+  const m = /^([ec])([my])$/.exec(code ?? '');
+  if (!m) return null;
+  return { kind: 'plan', plan: m[1] === 'e' ? 'essencial' : 'completo', cycle: m[2] === 'y' ? 'yearly' : 'monthly' };
+}
+
+/**
+ * Número do pedido (order_nsu): clipei.<canal em base64url>.<produto>.<centavos>.<t se teste>.<aleatório>
+ * Produto: cm/cy (Completo), em/ey (Essencial), p1/p7 (passes). Conferido depois em /payment_check.
+ */
+export function paymentReference(channelId: string, product: Product, cents: number, test = false) {
+  return ['clipei', Buffer.from(channelId).toString('base64url'), productCode(product), String(cents), test ? 't' : 'p', randomBytes(5).toString('hex')].join('.');
+}
+
+export function parseReference(ref: string | null | undefined): { channelId: string; product: Product; cents: number; test: boolean } | null {
   const parts = (ref ?? '').split('.');
   if (parts.length !== 6 || parts[0] !== 'clipei') return null;
-  const cycle = parts[2] === 'y' ? 'yearly' : parts[2] === 'm' ? 'monthly' : null;
+  const product = parseProduct(parts[2]);
   const cents = Number(parts[3]);
   let channelId = '';
   try {
@@ -82,41 +191,41 @@ export function parseReference(ref: string | null | undefined): { channelId: str
   } catch {
     return null;
   }
-  if (!cycle || !channelId || !Number.isInteger(cents) || cents < 100) return null;
-  return { channelId, cycle, cents, test: parts[4] === 't' };
+  if (!product || !channelId || !Number.isInteger(cents) || cents < 100) return null;
+  return { channelId, product, cents, test: parts[4] === 't' };
 }
 
-/** Preço que o canal paga agora (Fundador tem desconto; quem ainda não assinou também, enquanto houver vaga). */
-export function checkoutPrice(channelId: string, cycle: BillingCycle) {
+/** Preço que o canal paga agora (Fundador tem desconto; quem ainda não assinou também, enquanto houver vaga; passe não tem desconto). */
+export function checkoutPrice(channelId: string, product: Product, now = Date.now()) {
+  if (product.kind === 'pass') return PASSES[product.pass].price;
   const sub = store.subscription(channelId);
   const founder = sub?.founderNumber != null || founderSlotsLeft() > 0;
-  return offerPrice(cycle, founder);
+  return offerPrice(product.cycle, founder, product.plan, !!sub && product.plan === 'completo' && legacyPrice(sub, now));
 }
 
 /**
  * Cria o link do checkout na InfinitePay (null = não configurada).
  * `test`: pagamento real de R$ 1,00 só para o admin conferir a integração (libera 1 mês na conta dele).
  */
-export async function createCheckout(channelId: string, cycle: BillingCycle, test = false): Promise<{ url: string } | null> {
+export async function createCheckout(channelId: string, product: Product, test = false): Promise<{ url: string } | null> {
   if (!ipConfigured()) return null;
   const ch = store.getChannel(channelId);
   if (!ch) return null;
-  const cents = test ? TEST_PRICE_CENTS : Math.round(checkoutPrice(channelId, cycle) * 100);
-  const offer = planOffer(cycle);
+  const cents = test ? TEST_PRICE_CENTS : Math.round(checkoutPrice(channelId, product) * 100);
+  const what =
+    product.kind === 'pass'
+      ? PASSES[product.pass].name
+      : `Plano ${TIER_INFO[product.plan].name} ${planOffer(product.cycle).name.toLowerCase()} (${product.cycle === 'monthly' ? '1 mês' : '12 meses'})`;
   const url = await ipCreateLink({
-    description: test
-      ? 'Clipei Live Games · teste da integração (R$ 1,00)'
-      : `Clipei Live Games · Plano ${offer.name} (${offer.months === 1 ? '1 mês' : '12 meses'}) · canal ${ch.displayName}`,
+    description: test ? 'Clipei Live Games · teste da integração (R$ 1,00)' : `Clipei Live Games · ${what} · canal ${ch.displayName}`,
     priceCents: cents,
-    orderNsu: paymentReference(channelId, cycle, cents, test),
+    orderNsu: paymentReference(channelId, product, cents, test),
     redirectUrl: `${config.webUrl}/app/plano?pagamento=retorno`,
   });
   return { url };
 }
 
-export type PaymentOutcome =
-  | { ok: true; result: 'activated' | 'already' | 'pending' | 'ignored'; channelId?: string }
-  | { ok: false; error: string };
+export type PaymentOutcome = { ok: true; result: 'activated' | 'already' | 'pending' | 'ignored'; channelId?: string } | { ok: false; error: string };
 
 /**
  * Processa um pagamento (do webhook ou da volta do checkout). Sempre confere na InfinitePay
@@ -148,10 +257,13 @@ export async function processPayment(
   const now = store.subscription(order.channelId)!;
   if ((now.payments ?? []).some((r) => r.id === transactionNsu)) return { ok: true, result: 'already', channelId: order.channelId };
 
-  activate(order.channelId, order.test ? 'monthly' : order.cycle, { provider: 'infinitepay' });
+  const p = order.product;
+  if (p.kind === 'pass') activatePass(order.channelId, p.pass);
+  else activate(order.channelId, order.test ? 'monthly' : p.cycle, { provider: 'infinitepay', plan: p.plan });
   const rec: PaymentRecord = {
     id: transactionNsu,
-    cycle: order.test ? 'monthly' : order.cycle,
+    cycle: p.kind === 'plan' && !order.test ? p.cycle : 'monthly',
+    ...(p.kind === 'plan' ? { plan: p.plan } : { pass: p.pass }),
     amount: order.cents / 100,
     status: 'approved',
     method: res.capture_method ?? null,
@@ -171,7 +283,7 @@ export function markRefunded(channelId: string, paymentId: string) {
   if (!sub || !rec || rec.status !== 'approved') return false;
   const months = planOffer(rec.cycle).months;
   store.updateSubscription(channelId, {
-    periodEnd: sub.periodEnd ? addMonths(sub.periodEnd, -months) : sub.periodEnd,
+    ...(rec.pass ? { passUntil: sub.passUntil ? sub.passUntil - PASSES[rec.pass].hours * 3_600_000 : null } : { periodEnd: sub.periodEnd ? addMonths(sub.periodEnd, -months) : sub.periodEnd }),
     payments: sub.payments!.map((r) => (r.id === paymentId ? { ...r, status: 'refunded' as const } : r)),
   });
   return true;

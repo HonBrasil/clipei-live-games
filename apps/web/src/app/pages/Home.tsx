@@ -45,17 +45,23 @@ export function Home() {
     <>
       <section className="hero">
         <div>
-          <h1>{ch ? <>Bora jogar, <span>{ch.displayName}</span></> : <>Bem-vindo ao <span>modo demo</span></>}</h1>
+          <h1>
+            {ch ? (
+              <>
+                Bora jogar, <span>{ch.displayName}</span>
+              </>
+            ) : (
+              <>
+                Bem-vindo ao <span>modo demo</span>
+              </>
+            )}
+          </h1>
           <p>Tudo o que está acontecendo no seu canal agora.</p>
         </div>
         <div className="hero-actions">
           {running ? (
             <Link className="btn primary lg" to="/app/jogos/boss">
               Ver a luta
-            </Link>
-          ) : me.billing?.status === 'expired' ? (
-            <Link className="btn primary lg" to="/app/plano">
-              Assinar para jogar
             </Link>
           ) : (
             <button className="btn primary lg" onClick={quickStart}>
@@ -178,9 +184,7 @@ export function Home() {
                           <small>{new Date(h.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small>
                         </td>
                         <td>
-                          <span className={`tag ${h.result === 'victory' ? 'active' : 'soon'}`}>
-                            {h.result === 'victory' ? 'Derrotado' : h.result === 'escaped' ? 'Fugiu' : 'Encerrada'}
-                          </span>
+                          <span className={`tag ${h.result === 'victory' ? 'active' : 'soon'}`}>{h.result === 'victory' ? 'Derrotado' : h.result === 'escaped' ? 'Fugiu' : 'Encerrada'}</span>
                         </td>
                         <td className="num">{fmtDuration(h.durationMs)}</td>
                         <td className="num">{nf.format(h.participants)}</td>
@@ -231,7 +235,13 @@ export function Home() {
           </Card>
         </div>
       </div>
-      <p className="muted foot-note">Bosses disponíveis: {Object.values(BOSS_SKINS).map((b) => b.name).join(', ')}.</p>
+      <p className="muted foot-note">
+        Bosses disponíveis:{' '}
+        {Object.values(BOSS_SKINS)
+          .map((b) => b.name)
+          .join(', ')}
+        .
+      </p>
     </>
   );
 }

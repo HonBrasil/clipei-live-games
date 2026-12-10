@@ -1,3 +1,4 @@
+import { TIER_INFO } from '@clipei/shared';
 import { Link } from 'react-router-dom';
 import { api, fmtLeft } from '../api.ts';
 import { Card } from '../components/ui.tsx';
@@ -35,14 +36,12 @@ export function Account() {
               <dd>
                 {me.billing?.status === 'active'
                   ? me.billing.courtesy
-                    ? 'Cortesia'
-                    : me.billing.cycle === 'yearly'
-                      ? 'Anual'
-                      : 'Mensal'
+                    ? 'Cortesia (Completo)'
+                    : `${TIER_INFO[me.billing.plan ?? 'completo'].name} ${me.billing.cycle === 'yearly' ? 'anual' : 'mensal'}`
                   : me.billing?.status === 'trial'
                     ? `Teste grátis (faltam ${fmtLeft(me.billing.trialEndsAt - Date.now())})`
-                    : 'Pausado'}{' '}
-                · <Link to="/app/plano">gerenciar</Link>
+                    : 'Grátis'}
+                {me.billing?.passUntil ? ' + Passe' : ''} · <Link to="/app/plano">gerenciar</Link>
               </dd>
               {me.billing?.founderNumber != null && (
                 <>
@@ -77,8 +76,7 @@ export function Account() {
         {ch && (
           <Card title="Seus dados" subtitle="Privacidade e exclusão">
             <p className="muted">
-              Veja o que guardamos na <Link to="/privacidade">Política de Privacidade</Link>. Para tirar o acesso da Clipei a uma plataforma, desconecte em{' '}
-              <Link to="/app/conexoes">Conexões</Link>.
+              Veja o que guardamos na <Link to="/privacidade">Política de Privacidade</Link>. Para tirar o acesso da Clipei a uma plataforma, desconecte em <Link to="/app/conexoes">Conexões</Link>.
             </p>
             <button
               className="btn danger"

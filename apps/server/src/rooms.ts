@@ -119,6 +119,10 @@ import {
   type ExpeditionSnapshot,
   type FishCatch,
   type AuditEvent,
+  type AccessTier,
+  type PlanFeature,
+  featureName,
+  tierCan,
   type AuditSave,
   type AuditSource,
   type FishReward,
@@ -324,6 +328,23 @@ export class Room {
   isLive: () => boolean = () => true;
   /** Teste ou assinatura em dia? Sem isso, nada de boss novo (a luta em curso termina normal). */
   entitled: () => boolean = () => true;
+  /** Plano do canal (a sala demo libera tudo). */
+  access: () => { tier: AccessTier; picks: readonly string[] } = () => ({ tier: 'completo', picks: [] });
+
+  /** O plano do canal libera esse recurso? */
+  can(f: PlanFeature) {
+    const a = this.access();
+    return tierCan(a.tier, a.picks, f);
+  }
+
+  /** Avisa no chat (no máximo a cada 60 s por recurso) que o recurso não está no plano. */
+  private lockedSaid = new Map<string, number>();
+  private sayLocked(f: PlanFeature) {
+    const now = Date.now();
+    if (now - (this.lockedSaid.get(f) ?? 0) < 60_000) return;
+    this.lockedSaid.set(f, now);
+    this.say(`🔒 ${featureName(f)} não faz parte do plano deste canal.`);
+  }
   onSettingsChange: ((s: RoomSettings) => void) | null = null;
   hooks: RoomHooks = {};
   /** Auditoria: minigames, sorteios e sessões do canal (painel de admin). */
@@ -530,7 +551,7 @@ export class Room {
     const action = this.loop.tick(now, {
       cfg,
       busy: this.activeGame() !== null,
-      entitled: this.entitled(),
+      entitled: this.can('loop'),
       live: this.isLive(),
       overlays: this.overlayCount,
       chatters: this.activity.count(),
@@ -576,7 +597,7 @@ export class Room {
 
   /** Abre o próximo jogo do rodízio sem esperar a pausa. */
   loopSkip() {
-    if (this.activeGame() || !this.entitled()) return false;
+    if (this.activeGame() || !this.can('loop')) return false;
     const game = this.loop.skip(Date.now(), this.settings.loop);
     if (!game) return false;
     if (!this.loopStart(game)) {
@@ -607,8 +628,8 @@ export class Room {
       } else this.updateSettings({ fishing: { enabled: mod.type === 'on' } });
       return true;
     }
-    if (!this.settings.fishing.enabled || this.fishingShouldPause() || !this.entitled()) return false;
-    this.fishing.config = this.settings.fishing;
+    if (!this.settings.fishing.enabled || this.fishingShouldPause() || !this.can('fishing')) return false;
+    this.fishing.config = this.fishingCfg();
     this.fishing.publicUrl = this.fishingUrl;
     const action = this.fishing.handle(event);
     if (action.type === 'none') return false;
@@ -658,7 +679,7 @@ export class Room {
 
   private tickFishing(now: number) {
     const f = this.fishing;
-    f.config = this.settings.fishing;
+    f.config = this.fishingCfg();
     f.support = this.settings.gameSupport.fishing;
     const enabled = this.settings.fishing.enabled;
     const paused = this.fishingShouldPause();
@@ -845,7 +866,7 @@ export class Room {
     const exp = this.expedition;
     if (!cfg.enabled && !exp.dirty) return;
     const simulating = exp === this.expSim;
-    const running = cfg.enabled && this.entitled() && (simulating || !cfg.onlyLive || this.isLive());
+    const running = cfg.enabled && this.can('expedition') && (simulating || !cfg.onlyLive || this.isLive());
     const res = exp.tick(now, running);
     for (const t of res.say) this.say(t);
     if (res.coins.length && this.earning()) for (const c of res.coins) this.economy.earn(c.key, c.name, c.amount, now);
@@ -895,7 +916,7 @@ export class Room {
         ok: false,
         text: '🎣 A pescaria está pausada até o minigame terminar.',
       };
-    f.config = this.settings.fishing;
+    f.config = this.fishingCfg();
     const now = Date.now();
     switch (id) {
       case 'linha-turbo': {
@@ -923,7 +944,7 @@ export class Room {
         };
       }
       case 'amuleto': {
-        if (!this.settings.fishing.curses.enabled)
+        if (!this.fishingCfg().curses.enabled)
           return {
             ok: false,
             text: '🧿 As maldições estão desligadas neste canal: não precisa de amuleto!',
@@ -966,8 +987,9 @@ export class Room {
     const key = `${e.platform}:${e.user.id}`;
     const name = e.user.name;
     const f = this.fishing;
-    f.config = this.settings.fishing;
-    if (!this.settings.fishing.enabled || !this.entitled()) return done(false, `🎣 ${name}, a pescaria está desligada agora: seus pontos voltaram.`);
+    f.config = this.fishingCfg();
+    if (!this.settings.fishing.enabled) return done(false, `🎣 ${name}, a pescaria está desligada agora: seus pontos voltaram.`);
+    if (!this.can('fishRewards')) return done(false, `🎣 ${name}, essa recompensa não está liberada no plano do canal: seus pontos voltaram.`);
     if (this.fishingShouldPause()) return done(false, `🎣 ${name}, a pescaria está pausada até o minigame terminar: seus pontos voltaram.`);
     const now = Date.now();
     const eco = this.settings.economy;
@@ -1001,7 +1023,7 @@ export class Room {
         this.economy.earn(key, name, r.amount, now);
         return done(true, `💰 ${name} trocou pontos do canal por ${r.amount.toLocaleString('pt-BR')} ${eco.emoji} ${eco.currency}!`);
       case 'shield':
-        if (!this.settings.fishing.curses.enabled) return done(false, `🧿 ${name}, as maldições estão desligadas: seus pontos voltaram.`);
+        if (!this.fishingCfg().curses.enabled) return done(false, `🧿 ${name}, as maldições estão desligadas: seus pontos voltaram.`);
         f.applyItem(key, name, 'shield', now, r.minutes);
         return done(true, `🧿 ${name} pendurou o Amuleto: ${r.minutes} min protegido das maldições!`);
     }
@@ -1057,7 +1079,7 @@ export class Room {
       this.economy.earn(`simulator:${event.user.id}`, event.user.displayName, 3000, Date.now());
     const res = this.economy.handle(event, this.settings.economy, Date.now(), this.earning(), this.shopUrl, {
       fishing: this.settings.fishing.enabled,
-      curses: this.settings.fishing.enabled && this.settings.fishing.curses.enabled,
+      curses: this.settings.fishing.enabled && this.fishingCfg().curses.enabled,
       consume: (key, name, item) => this.useFishingItem(key, name, item.id),
     });
     if (res.reply && Date.now() - this.lastShopSay > 1500) {
@@ -1877,7 +1899,7 @@ export class Room {
       this.audit.touch('live', who, now);
       // quem usou comando durante o minigame conta como participante
       if (event.text.trimStart().startsWith('!')) this.audit.touch('game', who, now);
-      if (this.settings.expedition.enabled && this.entitled())
+      if (this.settings.expedition.enabled && this.can('expedition'))
         this.audit.activity('expedition', { kind: 'expedition', test: this.simulator.status.running || undefined }, who, now);
     }
     if (this.settings.economy.enabled) this.trackEconomy(event);
@@ -1908,7 +1930,8 @@ export class Room {
           this.say(raceHelpText(this.race?.status ?? 'idle'));
         }
       } else if (raceCmd.type === 'start') {
-        if (this.entitled() && !this.activeGame()) this.startRace();
+        if (!this.can('race')) this.sayLocked('race');
+        else if (!this.activeGame()) this.startRace();
       } else {
         this.stopRace();
       }
@@ -1922,7 +1945,8 @@ export class Room {
           this.say(duelHelpText(this.duel?.status ?? 'idle'));
         }
       } else if (duelCmd.type === 'start') {
-        if (this.entitled() && !this.activeGame()) this.startDuel();
+        if (!this.can('duel')) this.sayLocked('duel');
+        else if (!this.activeGame()) this.startDuel();
       } else {
         this.stopDuel();
       }
@@ -1937,7 +1961,8 @@ export class Room {
           this.say(penaltyHelpText(this.penalty?.status ?? 'idle', this.penalty?.config ?? this.settings.penalty));
         }
       } else if (penCmd.type === 'start') {
-        if (this.entitled() && !this.activeGame()) this.startPenalty();
+        if (!this.can('penalty')) this.sayLocked('penalty');
+        else if (!this.activeGame()) this.startPenalty();
       } else {
         this.stopPenalty();
       }
@@ -1950,7 +1975,8 @@ export class Room {
     const chCmd = parseChallengeChatCommand(event);
     if (chCmd) {
       if (chCmd.type === 'vote') {
-        if (this.entitled()) this.startChallengeVote();
+        if (!this.can('challenge')) this.sayLocked('challenge');
+        else this.startChallengeVote();
       } else if (chCmd.type === 'done') this.finishChallenge('done');
       else if (chCmd.type === 'failed') this.finishChallenge('failed');
       else this.finishChallenge('skipped');
@@ -1995,7 +2021,8 @@ export class Room {
           this.say(termoHelpText());
         }
       } else if (termoCmd.type === 'start') {
-        if (this.entitled() && !this.activeGame()) this.startTermo();
+        if (!this.can('termo')) this.sayLocked('termo');
+        else if (!this.activeGame()) this.startTermo();
       } else if (termoCmd.type === 'skip') this.skipTermo();
       else this.stopTermo();
       return;
@@ -2013,7 +2040,8 @@ export class Room {
           this.say(defenseHelpText(this.defense?.status ?? 'idle'));
         }
       } else if (defCmd.type === 'start') {
-        if (this.entitled() && !this.activeGame()) this.startDefense();
+        if (!this.can('defense')) this.sayLocked('defense');
+        else if (!this.activeGame()) this.startDefense();
       } else if (defCmd.type === 'go') {
         this.defenseGo();
       } else {
@@ -2033,7 +2061,8 @@ export class Room {
           this.say(kiteHelpText(this.kite?.status ?? 'idle'));
         }
       } else if (kiteCmd.type === 'start') {
-        if (this.entitled() && !this.activeGame()) this.startKite();
+        if (!this.can('kite')) this.sayLocked('kite');
+        else if (!this.activeGame()) this.startKite();
       } else {
         this.stopKite();
       }
@@ -2051,7 +2080,8 @@ export class Room {
           this.say(royaleHelpText(this.royale?.status ?? 'idle'));
         }
       } else if (brCmd.type === 'start') {
-        if (this.entitled() && !this.activeGame()) this.startRoyale();
+        if (!this.can('royale')) this.sayLocked('royale');
+        else if (!this.activeGame()) this.startRoyale();
       } else {
         this.stopRoyale();
       }
@@ -2079,8 +2109,8 @@ export class Room {
           this.say(bossHelpText(!!this.game?.isRunning));
         }
       } else if (cmd.type === 'start') {
-        if (
-          this.entitled() &&
+        if (!this.can('boss')) this.sayLocked('boss');
+        else if (
           !this.race?.isActive &&
           !this.duel?.isActive &&
           !this.royale?.isActive &&
@@ -2277,7 +2307,7 @@ export class Room {
 
   /** Clip automático da vitória (opcional). */
   private clipVictory(title = this.lastConfig.name) {
-    if (!this.settings.clip.enabled) return;
+    if (!this.settings.clip.enabled || !this.can('autoclip')) return;
     const bossName = title;
     if (!this.hooks.createClip) {
       this.broadcast({
@@ -2486,7 +2516,7 @@ export class Room {
 
   private checkAutoSpawn() {
     // com o Modo Loop ligado, o boss entra no rodízio em vez de vir sozinho
-    if (!this.entitled() || this.settings.loop.enabled) return;
+    if (!this.can('boss') || this.settings.loop.enabled) return;
     const signal = this.spawner.tick({
       running: this.activeGame() !== null,
       activeChatters: this.activity.count(),
@@ -2541,7 +2571,7 @@ export class Room {
     }
     if (patch && typeof patch === 'object' && 'fishing' in patch) {
       // posição, fundo e ranking mudam na hora no OBS
-      this.fishing.config = this.settings.fishing;
+      this.fishing.config = this.fishingCfg();
       this.fishing.dirty = true;
     }
     this.broadcast({ type: 'settings', settings: this.settings });
@@ -2624,8 +2654,15 @@ export class Room {
       overlays: [...this.sockets].filter((ws) => !this.panels.has(ws) && ws.readyState === 1).length,
       game: this.activeGame(),
       simulating: this.simulator.status.running,
+      watermark: !this.demo && this.access().tier === 'gratis',
       serverNow: Date.now(),
     };
+  }
+
+  /** Configuração da pescaria valendo agora: maldições só no plano Completo. */
+  fishingCfg() {
+    const cfg = this.settings.fishing;
+    return cfg.curses.enabled && !this.can('curses') ? { ...cfg, curses: { ...cfg.curses, enabled: false } } : cfg;
   }
 
   testSound() {

@@ -28,6 +28,21 @@ let routeSig = '';
 let settingsSeen = false;
 let route: RoomSettings['layout']['route'] | null = null;
 
+/** Plano Grátis: marca discreta da Clipei no canto do overlay. */
+let watermark: HTMLElement | null = null;
+function setWatermark(on: boolean) {
+  if (!on) {
+    watermark?.remove();
+    watermark = null;
+    return;
+  }
+  if (watermark) return;
+  watermark = document.createElement('div');
+  watermark.className = 'clipei-mark';
+  watermark.innerHTML = '<b>🎮 Clipei Live</b><span>minigames do chat</span>';
+  document.body.append(watermark);
+}
+
 const GAME_OF: Partial<Record<ServerMessage['type'], RouteGameId>> = {
   boss: 'boss',
   incoming: 'boss',
@@ -76,6 +91,7 @@ function onSettings(settings: RoomSettings) {
 const room = connectRoom(
   params.get('key') ?? 'demo',
   (msg) => {
+    if (msg.type === 'room') setWatermark(!!msg.status.watermark);
     if (!allowed(msg.type)) return;
     if (msg.type === 'boss') view.render(msg.state);
     if (msg.type === 'race') view.renderRace(msg.state);

@@ -7,6 +7,7 @@ import { BUSY_TEXT } from '../components/busy.ts';
 import { GameSupportCard } from '../components/GameSupport.tsx';
 import { useApp, useTick } from '../state.tsx';
 import { drawTrackThumb } from '../../race/race-arena.ts';
+import { PlanLock } from '../plan.tsx';
 
 const TABS = [
   { id: 'corrida', label: 'Corrida' },
@@ -51,6 +52,7 @@ export function RacePage() {
           </div>
         )}
       </section>
+      <PlanLock feature="race" />
 
       <div className="tabs" role="tablist">
         {TABS.map((t) => (

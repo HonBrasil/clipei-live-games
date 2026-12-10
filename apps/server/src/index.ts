@@ -19,6 +19,10 @@ import {
   type TermoConfig,
   type PublicShop,
   type PublicFishing,
+  type PlanFeature,
+  featureName,
+  tierFor,
+  ESSENCIAL_PICKS,
   type AuditEvent,
   type AdminAudit,
   AUDIT_KEEP_DAYS,
@@ -83,6 +87,10 @@ import { mapYoutubeItem } from './youtube/events.ts';
 
 // dados do Supabase precisam estar em memória antes de qualquer rota ou sala
 await initStore();
+{
+  const n = billing.migrateSubscriptions();
+  if (n) console.log(`[billing] ${n} assinaturas mantêm o preço antigo do Completo`);
+}
 await auditStore.load();
 
 const DEMO_KEY = 'demo';
@@ -516,6 +524,7 @@ function roomFor(ch: StoredChannel): Room {
   const room = rooms.ensure(ch.overlayKey, ch.id, ch.displayName, false, ch.settings);
   const cur = () => store.getChannel(ch.id) ?? ch;
   room.entitled = () => billing.entitled(ch.id);
+  room.access = () => billing.access(ch.id);
 
   // o bot fala em todas as plataformas conectadas. A lista é montada a cada mensagem:
   // quem conecta o YouTube (ou a Kick) com a sala já aberta passa a receber na hora.
@@ -1085,6 +1094,16 @@ app.addHook('preHandler', async (req) => {
   if (ch) roomFor(ch).markAuditSource('painel');
 });
 
+/** Recurso fora do plano: mensagem para o painel (com o plano que libera). */
+function planBlocked(f: PlanFeature) {
+  const need = tierFor(f);
+  return {
+    error: `${featureName(f)} ${need === 'essencial' ? 'não está entre os minigames do seu plano. Escolha no Essencial ou assine o Completo' : 'é do plano Completo'}. Também dá para liberar tudo com um Passe.`,
+    upgrade: need,
+    feature: f,
+  };
+}
+
 /** Entrada no painel (login), na auditoria do canal. */
 function auditLogin(ch: StoredChannel, platform: string) {
   const now = Date.now();
@@ -1538,14 +1557,20 @@ app.get('/api/connection', async (req, reply): Promise<ConnectionHealth | void> 
 
 // ─── Planos ──────────────────────────────────────────────────
 
-app.post<{ Body: { cycle?: string; test?: boolean } }>('/api/billing/checkout', async (req, reply) => {
+app.post<{ Body: { cycle?: string; plan?: string; pass?: string; test?: boolean } }>('/api/billing/checkout', async (req, reply) => {
   const ch = currentChannel(req);
   if (!ch) return reply.code(401).send({ error: 'Entre com a sua conta para assinar.' });
-  const cycle = req.body?.cycle === 'yearly' ? 'yearly' : 'monthly';
+  const b = req.body ?? {};
+  const cycle = b.cycle === 'yearly' ? 'yearly' : 'monthly';
+  const product: billing.Product =
+    b.pass === 'pass24h' || b.pass === 'pass7d' ? { kind: 'pass', pass: b.pass } : { kind: 'plan', plan: b.plan === 'essencial' ? 'essencial' : 'completo', cycle };
+  // o Essencial só faz sentido com os minigames escolhidos
+  if (product.kind === 'plan' && product.plan === 'essencial' && (store.subscription(ch.id)?.picks?.length ?? 0) < ESSENCIAL_PICKS)
+    return reply.code(400).send({ error: `Escolha os ${ESSENCIAL_PICKS} minigames do Essencial antes de assinar.` });
   // teste de R$ 1,00: só para o admin conferir a integração (a InfinitePay não tem ambiente de teste)
-  const test = req.body?.test === true && isAdmin(ch);
+  const test = b.test === true && isAdmin(ch);
   try {
-    const checkout = await billing.createCheckout(ch.id, cycle, test);
+    const checkout = await billing.createCheckout(ch.id, product, test);
     if (!checkout)
       return reply.code(503).send({
         error: 'O pagamento online chega em breve. Enquanto isso, fale com a equipe da Clipei para liberar sua assinatura.',
@@ -1571,6 +1596,16 @@ const ipRef = (b: IpReturn) => ({
   transactionNsu: b.transaction_nsu,
   slug: b.slug ?? b.invoice_slug,
   receiptUrl: b.receipt_url ?? null,
+});
+
+/** Minigames do Essencial (pode escolher antes de assinar). */
+app.post<{ Body: { picks?: string[] } }>('/api/billing/picks', async (req, reply) => {
+  const ch = currentChannel(req);
+  if (!ch) return reply.code(401).send({ error: 'Entre com a sua conta.' });
+  const r = billing.setPicks(ch.id, req.body?.picks);
+  if (!r.ok) return reply.code(400).send({ error: r.error });
+  rooms.byChannelId(ch.id)?.billingChanged();
+  return { ok: true, billing: billing.view(ch.id) };
 });
 
 /** Volta do checkout (/app/plano?order_nsu=…&transaction_nsu=…&slug=…): confere na hora, sem esperar o webhook. */
@@ -1615,6 +1650,8 @@ app.post<{ Body: IpReturn }>('/api/webhooks/infinitepay', async (req, reply) => 
 /** Pagamento aprovado: atualiza o painel do canal e libera os jogos na hora. */
 function onPaid(channelId: string) {
   rooms.byChannelId(channelId)?.billingChanged();
+  // recompensas de pontos da pescaria voltam (ou pausam) conforme o plano
+  void syncFishRewards(channelId).catch(() => {});
 }
 
 app.post<{ Body: { channelId?: string; action?: string } }>('/api/admin/subscription', async (req, reply) => {
@@ -1622,7 +1659,9 @@ app.post<{ Body: { channelId?: string; action?: string } }>('/api/admin/subscrip
   const id = String(req.body?.channelId ?? '');
   if (!store.getChannel(id)) return reply.code(404).send({ error: 'Canal não encontrado' });
   const action = req.body?.action;
-  if (action === 'monthly' || action === 'yearly') billing.activate(id, action);
+  if (action === 'monthly' || action === 'yearly') billing.activate(id, action, { plan: 'completo' });
+  else if (action === 'ess-monthly' || action === 'ess-yearly') billing.activate(id, action === 'ess-yearly' ? 'yearly' : 'monthly', { plan: 'essencial' });
+  else if (action === 'pass24h' || action === 'pass7d') billing.activatePass(id, action);
   else if (action === 'courtesy') billing.activate(id, 'monthly', { courtesy: true });
   else if (action === 'trial7') billing.extendTrial(id, 7);
   else if (action === 'expire') billing.expire(id);
@@ -1634,7 +1673,7 @@ app.post<{ Body: { channelId?: string; action?: string } }>('/api/admin/subscrip
         error: 'Nenhum pagamento online para marcar como devolvido',
       });
   } else return reply.code(400).send({ error: 'Ação inválida' });
-  rooms.byChannelId(id)?.billingChanged();
+  onPaid(id);
   return { ok: true, billing: billing.view(id) };
 });
 
@@ -1668,10 +1707,7 @@ app.post<{
     cooldownMs: clampInt(body.cooldownMs ?? room.lastConfig.cooldownMs, 0, 60_000),
   };
   if (!Number.isFinite(cfg.maxHp)) return reply.code(400).send({ error: 'Vida inválida' });
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a invocar bosses.',
-    });
+  if (!room.can('boss')) return reply.code(402).send(planBlocked('boss'));
   if (room.race?.isActive)
     return reply.code(409).send({
       error: 'Tem uma corrida rolando. Encerre a corrida antes de invocar o boss.',
@@ -1744,10 +1780,7 @@ app.post('/api/sound/test', async (req) => {
 
 app.post<{ Body: Partial<RaceConfig> }>('/api/race/start', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a jogar.',
-    });
+  if (!room.can('race')) return reply.code(402).send(planBlocked('race'));
   const res = room.startRace(req.body && Object.keys(req.body).length ? req.body : undefined);
   if (!res.ok) return reply.code(409).send({ error: res.error });
   return res;
@@ -1755,10 +1788,7 @@ app.post<{ Body: Partial<RaceConfig> }>('/api/race/start', async (req, reply) =>
 
 app.post<{ Body: Partial<DuelConfig> }>('/api/duel/start', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a jogar.',
-    });
+  if (!room.can('duel')) return reply.code(402).send(planBlocked('duel'));
   const res = room.startDuel(req.body && Object.keys(req.body).length ? req.body : undefined);
   if (!res.ok) return reply.code(409).send({ error: res.error });
   return res;
@@ -1770,10 +1800,7 @@ app.post('/api/duel/stop', async (req) => ({
 
 app.post<{ Body: Partial<RoyaleConfig> }>('/api/royale/start', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a jogar.',
-    });
+  if (!room.can('royale')) return reply.code(402).send(planBlocked('royale'));
   const res = room.startRoyale(req.body && Object.keys(req.body).length ? req.body : undefined);
   if (!res.ok) return reply.code(409).send({ error: res.error });
   return res;
@@ -1789,10 +1816,7 @@ app.post('/api/royale/stop', async (req) => ({
 
 app.post<{ Body: Partial<KiteConfig> }>('/api/kite/start', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a jogar.',
-    });
+  if (!room.can('kite')) return reply.code(402).send(planBlocked('kite'));
   const res = room.startKite(req.body && Object.keys(req.body).length ? req.body : undefined);
   if (!res.ok) return reply.code(409).send({ error: res.error });
   return res;
@@ -1800,10 +1824,7 @@ app.post<{ Body: Partial<KiteConfig> }>('/api/kite/start', async (req, reply) =>
 
 app.post<{ Body: { pick?: string[] } }>('/api/challenge/vote', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a jogar.',
-    });
+  if (!room.can('challenge')) return reply.code(402).send(planBlocked('challenge'));
   const pick = Array.isArray(req.body?.pick) ? req.body.pick.map(String).slice(0, 5) : null;
   const res = room.startChallengeVote(pick);
   if (!res.ok) return reply.code(409).send({ error: res.error });
@@ -1812,10 +1833,7 @@ app.post<{ Body: { pick?: string[] } }>('/api/challenge/vote', async (req, reply
 
 app.post<{ Body: { id?: string } }>('/api/challenge/start', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a jogar.',
-    });
+  if (!room.can('challenge')) return reply.code(402).send(planBlocked('challenge'));
   const res = room.startChallengeDirect(String(req.body?.id ?? ''));
   if (!res.ok) return reply.code(409).send({ error: res.error });
   return res;
@@ -1861,10 +1879,7 @@ app.post<{ Body: { id?: string; action?: string; minutes?: number } }>('/api/cha
 
 app.post<{ Body: Partial<TermoConfig> }>('/api/termo/start', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a jogar.',
-    });
+  if (!room.can('termo')) return reply.code(402).send(planBlocked('termo'));
   const res = room.startTermo(req.body && Object.keys(req.body).length ? req.body : undefined);
   if (!res.ok) return reply.code(409).send({ error: res.error });
   return res;
@@ -1882,10 +1897,7 @@ app.get('/api/termo/ranking', async (req) => currentRoom(req).termoWeek());
 
 app.post<{ Body: Partial<DefenseConfig> }>('/api/defense/start', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a jogar.',
-    });
+  if (!room.can('defense')) return reply.code(402).send(planBlocked('defense'));
   const res = room.startDefense(req.body && Object.keys(req.body).length ? req.body : undefined);
   if (!res.ok) return reply.code(409).send({ error: res.error });
   return res;
@@ -1907,10 +1919,7 @@ app.post('/api/kite/stop', async (req) => ({
 
 app.post<{ Body: Partial<PenaltyConfig> }>('/api/penalty/start', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a jogar.',
-    });
+  if (!room.can('penalty')) return reply.code(402).send(planBlocked('penalty'));
   const res = room.startPenalty(req.body && Object.keys(req.body).length ? req.body : undefined);
   if (!res.ok) return reply.code(409).send({ error: res.error });
   return res;
@@ -1953,7 +1962,7 @@ app.get<{ Params: { login: string } }>('/api/public/fishing/:login', async (req,
   const ch = req.params.login === 'demo' ? null : store.getChannelByLogin(req.params.login);
   if (!ch && req.params.login !== 'demo') return reply.code(404).send({ error: 'Canal não encontrado.' });
   const room = ch ? roomFor(ch) : rooms.byOverlayKey(DEMO_KEY)!;
-  const cfg = room.getSettings().fishing;
+  const cfg = room.fishingCfg();
   const eco = room.getSettings().economy;
   room.fishing.config = cfg;
   const stats = room.fishingStats();
@@ -2064,7 +2073,8 @@ async function syncFishRewards(channelId: string, onlyId?: string) {
           cost: r.cost,
           prompt: `🎣 ${fishRewardText(r, settings.economy.currency)} Use na pescaria da live (!pescar).`,
           enabled: r.enabled,
-          paused: !settings.fishing.enabled,
+          // pescaria desligada ou plano sem pontos do canal: pausada na Twitch
+          paused: !settings.fishing.enabled || !(rooms.byChannelId(channelId)?.can('fishRewards') ?? true),
           color: FISH_REWARD_COLOR[r.type],
           cooldownSec: r.cooldownSec,
         });
@@ -2197,10 +2207,7 @@ app.get('/api/giveaway', async (req) => {
 
 app.post<{ Body: { prize?: string; config?: Partial<GiveawayConfig> } }>('/api/giveaway/start', async (req, reply) => {
   const room = currentRoom(req);
-  if (!room.entitled())
-    return reply.code(402).send({
-      error: 'Seu teste acabou. Assine um plano para voltar a usar.',
-    });
+  if (!room.can('giveaway')) return reply.code(402).send(planBlocked('giveaway'));
   const res = room.startGiveaway(String(req.body?.prize ?? ''), req.body?.config ?? {});
   if (!res.ok) return reply.code(409).send({ error: res.error });
   return res;

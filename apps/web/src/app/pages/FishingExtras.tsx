@@ -17,6 +17,7 @@ import {
 import { nf } from '../api.ts';
 import { Card, Options, Switch } from '../components/ui.tsx';
 import { useApp } from '../state.tsx';
+import { PlanLock } from '../plan.tsx';
 
 /** fetch com qualquer método (o `api` do painel só faz GET/POST). */
 async function send<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
@@ -79,146 +80,149 @@ export function CursesTab() {
   const sampleLoss = Math.min(1000, preview.coins + Math.floor((1000 * preview.pct) / 100));
 
   return (
-    <div className="grid">
-      <div className="col">
-        <Card
-          title="Maldições do lago"
-          subtitle="De vez em quando, em vez de peixe, vem uma maldição: a pessoa perde moedas e/ou pontos da semana"
-          right={<Switch label="Maldições ligadas" checked={curses.enabled} onChange={(v) => void save({ enabled: v })} />}
-        >
-          <div className="field">
-            <label className="field-label" htmlFor="curse-chance">
-              <span>
-                Chance de vir maldição: <b>{chance.toLocaleString('pt-BR')}%</b> <span className="muted">· ≈ 1 em cada {nf.format(oneIn)} pescas</span>
-              </span>
-            </label>
-            <input
-              id="curse-chance"
-              type="range"
-              className="range"
-              min={0.5}
-              max={20}
-              step={0.5}
-              value={Math.min(20, chance)}
-              onChange={(e) => setChance(Number(e.target.value))}
-              onMouseUp={() => void save({ chance })}
-              onTouchEnd={() => void save({ chance })}
-              onKeyUp={() => void save({ chance })}
-            />
-            <div className="range-legend">
-              <span>raro</span>
-              <span>3% (recomendado)</span>
-              <span>caótico</span>
-            </div>
-          </div>
-          <ul className="curse-rules">
-            <li>
-              🧿 O <b>Amuleto</b> protege por 30 min: aparece na loja quando as maldições estão ligadas.
-            </li>
-            <li>🎣 Vara de ouro e Isca rara também diminuem a chance de maldição.</li>
-            <li>💬 Maldição sempre aparece no chat, mesmo no modo na tela.</li>
-            {!eco.enabled && <li className="warn">🪙 A loja está desligada: as maldições só tiram pontos da semana.</li>}
-          </ul>
-        </Card>
-        <Card title={editing ? 'Editar maldição' : 'Criar maldição'} subtitle="Perda fixa, porcentagem do saldo, pontos, ou tudo junto">
-          <div className="fish-form">
+    <>
+      <PlanLock feature="curses" />
+      <div className="grid">
+        <div className="col">
+          <Card
+            title="Maldições do lago"
+            subtitle="De vez em quando, em vez de peixe, vem uma maldição: a pessoa perde moedas e/ou pontos da semana"
+            right={<Switch label="Maldições ligadas" checked={curses.enabled} onChange={(v) => void save({ enabled: v })} />}
+          >
             <div className="field">
-              <label className="field-label" htmlFor="cname">
-                Nome
+              <label className="field-label" htmlFor="curse-chance">
+                <span>
+                  Chance de vir maldição: <b>{chance.toLocaleString('pt-BR')}%</b> <span className="muted">· ≈ 1 em cada {nf.format(oneIn)} pescas</span>
+                </span>
               </label>
-              <input id="cname" className="input" maxLength={40} placeholder="Ex.: Caveira do Mod, Polvo Ladrão" value={form.name} onChange={(e) => set({ name: e.target.value })} />
-            </div>
-            <div className="field">
-              <span className="field-label">Emoji</span>
-              <div className="fish-emojis" role="radiogroup" aria-label="Emoji da maldição">
-                {CURSE_EMOJIS.map((e) => (
-                  <button key={e} type="button" role="radio" aria-checked={form.emoji === e} className={form.emoji === e ? 'on' : ''} onClick={() => set({ emoji: e })}>
-                    {e}
-                  </button>
-                ))}
+              <input
+                id="curse-chance"
+                type="range"
+                className="range"
+                min={0.5}
+                max={20}
+                step={0.5}
+                value={Math.min(20, chance)}
+                onChange={(e) => setChance(Number(e.target.value))}
+                onMouseUp={() => void save({ chance })}
+                onTouchEnd={() => void save({ chance })}
+                onKeyUp={() => void save({ chance })}
+              />
+              <div className="range-legend">
+                <span>raro</span>
+                <span>3% (recomendado)</span>
+                <span>caótico</span>
               </div>
             </div>
-            <div className="curse-nums">
-              <label className="field">
-                <span className="field-label">% das {eco.currency}</span>
-                <input className="input" type="number" min={0} max={100} step={1} value={form.pct} onChange={(e) => set({ pct: Number(e.target.value) })} />
-              </label>
-              <label className="field">
-                <span className="field-label">{eco.currency} fixas</span>
-                <input className="input" type="number" min={0} step={10} value={form.coins} onChange={(e) => set({ coins: Number(e.target.value) })} />
-              </label>
-              <label className="field">
-                <span className="field-label">Pontos da semana</span>
-                <input className="input" type="number" min={0} step={5} value={form.points} onChange={(e) => set({ points: Number(e.target.value) })} />
-              </label>
-            </div>
-            <div className="curse-preview" aria-label="Prévia no chat">
-              <span className="curse-preview-tag">Prévia no chat</span>
-              <p>
-                {preview.emoji} MALDIÇÃO! <b>ana</b> fisgou {preview.name}
-                {eco.enabled && sampleLoss > 0 ? ` e perdeu ${nf.format(sampleLoss)} ${eco.emoji}` : ''}
-                {preview.points > 0 ? ` (-${nf.format(preview.points)} pts)` : ''}
-              </p>
-              <small className="muted">
-                com 1.000 {eco.currency} na carteira · {curseText(preview, eco.currency)}
-              </small>
-            </div>
-            <div className="row-actions">
-              <button className="btn primary" onClick={() => void saveCurse()}>
-                {editing ? 'Salvar maldição' : 'Criar maldição'}
-              </button>
-              {editing && (
-                <button className="btn" onClick={() => setForm(EMPTY_CURSE)}>
-                  Cancelar
-                </button>
-              )}
-            </div>
-          </div>
-        </Card>
-      </div>
-      <div className="col">
-        <Card
-          title="Maldições no lago"
-          subtitle={`${curses.list.length} de ${MAX_CURSES} · todas têm a mesma chance entre si`}
-          right={
-            <button
-              className="btn sm"
-              onClick={() => {
-                if (window.confirm('Voltar para as 4 maldições padrão? As suas serão apagadas.')) void save({ list: DEFAULT_CURSES });
-              }}
-            >
-              Restaurar padrão
-            </button>
-          }
-        >
-          {curses.list.length ? (
-            <ul className="curse-list">
-              {curses.list.map((c) => (
-                <li key={c.id} className={form.id === c.id ? 'on' : ''}>
-                  <span className="curse-emoji" aria-hidden>
-                    {c.emoji}
-                  </span>
-                  <div>
-                    <b>{c.name}</b>
-                    <small>{curseText(c, eco.currency)}</small>
-                  </div>
-                  <div className="curse-actions">
-                    <button className="btn sm" onClick={() => setForm(c)}>
-                      Editar
-                    </button>
-                    <button className="btn sm ghost danger" aria-label={`Remover ${c.name}`} onClick={() => void removeCurse(c)}>
-                      ✕
-                    </button>
-                  </div>
-                </li>
-              ))}
+            <ul className="curse-rules">
+              <li>
+                🧿 O <b>Amuleto</b> protege por 30 min: aparece na loja quando as maldições estão ligadas.
+              </li>
+              <li>🎣 Vara de ouro e Isca rara também diminuem a chance de maldição.</li>
+              <li>💬 Maldição sempre aparece no chat, mesmo no modo na tela.</li>
+              {!eco.enabled && <li className="warn">🪙 A loja está desligada: as maldições só tiram pontos da semana.</li>}
             </ul>
-          ) : (
-            <p className="muted">Sem maldições: mesmo ligado, o lago só dá peixe.</p>
-          )}
-        </Card>
+          </Card>
+          <Card title={editing ? 'Editar maldição' : 'Criar maldição'} subtitle="Perda fixa, porcentagem do saldo, pontos, ou tudo junto">
+            <div className="fish-form">
+              <div className="field">
+                <label className="field-label" htmlFor="cname">
+                  Nome
+                </label>
+                <input id="cname" className="input" maxLength={40} placeholder="Ex.: Caveira do Mod, Polvo Ladrão" value={form.name} onChange={(e) => set({ name: e.target.value })} />
+              </div>
+              <div className="field">
+                <span className="field-label">Emoji</span>
+                <div className="fish-emojis" role="radiogroup" aria-label="Emoji da maldição">
+                  {CURSE_EMOJIS.map((e) => (
+                    <button key={e} type="button" role="radio" aria-checked={form.emoji === e} className={form.emoji === e ? 'on' : ''} onClick={() => set({ emoji: e })}>
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="curse-nums">
+                <label className="field">
+                  <span className="field-label">% das {eco.currency}</span>
+                  <input className="input" type="number" min={0} max={100} step={1} value={form.pct} onChange={(e) => set({ pct: Number(e.target.value) })} />
+                </label>
+                <label className="field">
+                  <span className="field-label">{eco.currency} fixas</span>
+                  <input className="input" type="number" min={0} step={10} value={form.coins} onChange={(e) => set({ coins: Number(e.target.value) })} />
+                </label>
+                <label className="field">
+                  <span className="field-label">Pontos da semana</span>
+                  <input className="input" type="number" min={0} step={5} value={form.points} onChange={(e) => set({ points: Number(e.target.value) })} />
+                </label>
+              </div>
+              <div className="curse-preview" aria-label="Prévia no chat">
+                <span className="curse-preview-tag">Prévia no chat</span>
+                <p>
+                  {preview.emoji} MALDIÇÃO! <b>ana</b> fisgou {preview.name}
+                  {eco.enabled && sampleLoss > 0 ? ` e perdeu ${nf.format(sampleLoss)} ${eco.emoji}` : ''}
+                  {preview.points > 0 ? ` (-${nf.format(preview.points)} pts)` : ''}
+                </p>
+                <small className="muted">
+                  com 1.000 {eco.currency} na carteira · {curseText(preview, eco.currency)}
+                </small>
+              </div>
+              <div className="row-actions">
+                <button className="btn primary" onClick={() => void saveCurse()}>
+                  {editing ? 'Salvar maldição' : 'Criar maldição'}
+                </button>
+                {editing && (
+                  <button className="btn" onClick={() => setForm(EMPTY_CURSE)}>
+                    Cancelar
+                  </button>
+                )}
+              </div>
+            </div>
+          </Card>
+        </div>
+        <div className="col">
+          <Card
+            title="Maldições no lago"
+            subtitle={`${curses.list.length} de ${MAX_CURSES} · todas têm a mesma chance entre si`}
+            right={
+              <button
+                className="btn sm"
+                onClick={() => {
+                  if (window.confirm('Voltar para as 4 maldições padrão? As suas serão apagadas.')) void save({ list: DEFAULT_CURSES });
+                }}
+              >
+                Restaurar padrão
+              </button>
+            }
+          >
+            {curses.list.length ? (
+              <ul className="curse-list">
+                {curses.list.map((c) => (
+                  <li key={c.id} className={form.id === c.id ? 'on' : ''}>
+                    <span className="curse-emoji" aria-hidden>
+                      {c.emoji}
+                    </span>
+                    <div>
+                      <b>{c.name}</b>
+                      <small>{curseText(c, eco.currency)}</small>
+                    </div>
+                    <div className="curse-actions">
+                      <button className="btn sm" onClick={() => setForm(c)}>
+                        Editar
+                      </button>
+                      <button className="btn sm ghost danger" aria-label={`Remover ${c.name}`} onClick={() => void removeCurse(c)}>
+                        ✕
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted">Sem maldições: mesmo ligado, o lago só dá peixe.</p>
+            )}
+          </Card>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -546,6 +550,7 @@ export function RewardsTab() {
 
   return (
     <>
+      <PlanLock feature="fishRewards" />
       {info && !ready && (
         <div className="notice warn">
           {info.demo || !info.twitch.connected ? (

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FOUNDER_SLOTS, GAMES, TRIAL_DAYS, type MeResponse } from '@clipei/shared';
+import { FOUNDER_SLOTS, GAMES, TRIAL_DAYS, type MeResponse, type BillingCycle } from '@clipei/shared';
 import { api } from '../api.ts';
 import { Icon } from '../components/icons.tsx';
 import { BossThumb, Logo } from '../components/ui.tsx';
-import { FounderStrip, PlanCards } from '../components/plans.tsx';
+import { CycleToggle, FounderStrip, TierCards } from '../components/plans.tsx';
 
 /** Só os minigames lançados aparecem no site. */
 const LIVE_GAMES = GAMES.filter((g) => g.status === 'active');
@@ -66,12 +66,20 @@ const FAQ = [
   { q: 'Funciona com qualquer jogo?', a: 'Sim. O minigame fica numa camada transparente por cima da sua cena, com posição e tamanho que você escolhe.' },
   { q: 'Funciona na Kick e no YouTube?', a: 'Sim: Twitch, Kick e YouTube. Dá para conectar mais de uma ao mesmo tempo e o chat de todas joga junto no mesmo minigame.' },
   { q: 'Meu chat precisa se cadastrar?', a: 'Não. Quem está no chat só digita os comandos, como !atk.' },
-  { q: 'Preciso de cartão para testar?', a: 'Não. O teste de 7 dias começa quando você conecta sua conta, com tudo liberado. Depois, assine por mês ou por ano.' },
+  {
+    q: 'Preciso de cartão para testar?',
+    a: 'Não. O teste de 7 dias começa quando você conecta sua conta, com tudo liberado. Depois, você continua no Grátis (Pescaria e Boss) ou assina o Essencial ou o Completo.',
+  },
+  {
+    q: 'Posso pagar só pelos minigames que uso?',
+    a: 'Sim. No Essencial você escolhe 3 minigames e ainda leva Pescaria e Expedição. Dá para trocar os minigames a cada 30 dias.',
+  },
   { q: 'Posso cancelar quando quiser?', a: 'Sim. Não tem fidelidade: você usa até o fim do período que já pagou.' },
 ];
 
 export function Landing() {
   const [me, setMe] = useState<MeResponse | null>(null);
+  const [cycle, setCycle] = useState<BillingCycle>('monthly');
   useEffect(() => {
     api<MeResponse>('/api/me')
       .then(setMe)
@@ -104,8 +112,8 @@ export function Landing() {
             Seu chat vira o <span>controle da live</span>
           </h1>
           <p>
-            Um overlay para o OBS com minigames interativos: o público da sua live na Twitch ou na Kick participa digitando comandos no chat, e tudo aparece na tela
-            da transmissão, com o nome de cada pessoa.
+            Um overlay para o OBS com minigames interativos: o público da sua live na Twitch ou na Kick participa digitando comandos no chat, e tudo aparece na tela da transmissão, com o nome de cada
+            pessoa.
           </p>
           <div className="l-cta">
             <Link className="btn twitch lg" to={logged ? '/app' : '/entrar'}>
@@ -153,9 +161,7 @@ export function Landing() {
 
       <section className="l-band" id="minigames">
         <h2>Minigames interativos</h2>
-        <p className="l-lead">
-          {LIVE_GAMES.length} dinâmicas prontas para a sua live, todas no mesmo painel e na mesma URL do OBS. O público entra com um comando no chat.
-        </p>
+        <p className="l-lead">{LIVE_GAMES.length} dinâmicas prontas para a sua live, todas no mesmo painel e na mesma URL do OBS. O público entra com um comando no chat.</p>
         <div className="l-games">
           {LIVE_GAMES.map((g) => (
             <article key={g.id} className="l-game">
@@ -167,9 +173,12 @@ export function Landing() {
                 <h3>{g.name}</h3>
                 <p>{g.description}</p>
                 <div className="l-game-cmds" aria-label="Comandos do chat">
-                  {g.commands.filter((c) => !/^!\d$/.test(c)).slice(0, 3).map((c) => (
-                    <kbd key={c}>{c}</kbd>
-                  ))}
+                  {g.commands
+                    .filter((c) => !/^!\d$/.test(c))
+                    .slice(0, 3)
+                    .map((c) => (
+                      <kbd key={c}>{c}</kbd>
+                    ))}
                 </div>
               </div>
             </article>
@@ -192,16 +201,21 @@ export function Landing() {
 
       <section className="l-band" id="planos">
         <h2>Planos</h2>
-        <p className="l-lead">Um plano com tudo liberado. Teste {TRIAL_DAYS} dias grátis, sem cartão.</p>
+        <p className="l-lead">Comece grátis e teste tudo por {TRIAL_DAYS} dias, sem cartão. Depois, fique no Grátis ou escolha o plano que combina com a sua live.</p>
         <FounderStrip left={me?.founderSlotsLeft ?? FOUNDER_SLOTS} />
-        <PlanCards
+        <div className="plans-head center">
+          <CycleToggle cycle={cycle} onChange={setCycle} />
+        </div>
+        <TierCards
+          cycle={cycle}
           discounted={(me?.founderSlotsLeft ?? FOUNDER_SLOTS) > 0}
-          action={(cycle) => (
-            <Link className={`btn ${cycle === 'yearly' ? 'primary' : ''} block`} to={logged ? '/app/plano' : '/entrar'}>
-              {logged ? 'Ver meu plano' : 'Começar teste grátis'}
+          action={(t) => (
+            <Link className={`btn ${t === 'completo' ? 'primary' : ''} block`} to={logged ? '/app/plano' : '/entrar'}>
+              {logged ? 'Ver meu plano' : t === 'gratis' ? 'Criar conta grátis' : 'Testar 7 dias grátis'}
             </Link>
           )}
         />
+        <p className="l-lead small">Live especial? Passes de 24 horas (R$ 9,90) e 7 dias (R$ 19,90) liberam tudo sem assinatura.</p>
       </section>
 
       <section className="l-band" id="duvidas">
@@ -218,9 +232,7 @@ export function Landing() {
 
       <footer className="l-foot">
         <Logo className="l-foot-logo" />
-        <span>
-          Clipei Studio Digital · ferramenta de interação para lives na Twitch e na Kick. Participação gratuita pelo chat, sem dinheiro envolvido.
-        </span>
+        <span>Clipei Studio Digital · ferramenta de interação para lives na Twitch e na Kick. Participação gratuita pelo chat, sem dinheiro envolvido.</span>
         <nav className="l-foot-links" aria-label="Institucional">
           <Link to="/privacidade">Privacidade</Link>
           <Link to="/termos">Termos</Link>
