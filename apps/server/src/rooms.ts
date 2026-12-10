@@ -398,7 +398,7 @@ export class Room {
         if (this.giveaway.status === 'open' && Math.random() < 0.3) return `!${this.giveaway.command}`;
         // compras na loja só quando o streamer pede (Testar → "compram na loja")
         if (this.settings.economy.enabled && this.simulator.status.shop && Math.random() < 0.05) {
-          const items = Economy.catalog(this.settings.economy);
+          const items = Economy.catalog(this.settings.economy, { fishing: this.settings.fishing.enabled });
           if (items.length) return `!comprar ${items[Math.floor(Math.random() * items.length)].id}`;
         }
         if (this.settings.expedition.enabled) {
@@ -618,7 +618,14 @@ export class Room {
     }
     if (!paused) {
       const chatOnly = this.settings.fishing.mode === 'chat';
+      const eco = this.settings.economy;
+      const coinEmoji = eco.enabled ? eco.emoji : '';
       for (const c of f.update(now)) {
+        // loja única: peixe também rende moedas
+        if (eco.enabled && eco.fishPct > 0 && c.points > 0 && this.earning()) {
+          const coins = Math.round((c.points * eco.fishPct) / 100);
+          if (coins > 0) c.coins = this.economy.earn(c.key, c.name, coins, now);
+        }
         const order = ['raro', 'epico', 'lendario'];
         const min = this.settings.fishing.announce;
         const big = min !== 'nunca' && order.indexOf(c.rarity) >= order.indexOf(min);
@@ -626,11 +633,11 @@ export class Room {
           // só no chat: cada pesca é contada (as que saem juntas vão na mesma mensagem)
           if (!this.fishChatBuf.length) this.fishChatBufAt = now;
           this.fishChatBuf.push(c);
-        } else if (big || chatOnly) this.say(fishingCatchAnnouncement(c), c.rarity === 'lendario' ? 'success' : 'info');
+        } else if (big || chatOnly) this.say(fishingCatchAnnouncement(c, coinEmoji), c.rarity === 'lendario' ? 'success' : 'info');
       }
     }
     if (this.fishChatBuf.length && (now - this.fishChatBufAt >= 3000 || this.fishChatBuf.length >= 5)) {
-      this.say(fishingChatReport(this.fishChatBuf));
+      this.say(fishingChatReport(this.fishChatBuf, 5, this.settings.economy.enabled ? this.settings.economy.emoji : ''));
       this.fishChatBuf = [];
     }
     if (f.dirty && now - this.lastFishingAt >= 250) this.broadcastFishing();
@@ -791,6 +798,39 @@ export class Room {
 
   // ─── Moedas e Loja ─────────────────────────────────────────
 
+  /** Itens da pescaria comprados na loja: o efeito vale na hora. */
+  private useFishingItem(key: string, name: string, id: string): { ok: true; text: string } | { ok: false; text: string } {
+    const f = this.fishing;
+    if (!this.settings.fishing.enabled) return { ok: false, text: '🎣 A pescaria está desligada agora.' };
+    if (this.fishingShouldPause()) return { ok: false, text: '🎣 A pescaria está pausada até o minigame terminar.' };
+    f.config = this.settings.fishing;
+    const now = Date.now();
+    switch (id) {
+      case 'linha-turbo': {
+        if (f.isCasting(key)) return { ok: false, text: `🎣 ${name}, sua linha já está na água!` };
+        const r = f.cast(key, name, undefined, now, true);
+        if (r.type !== 'cast') return { ok: false, text: `🎣 ${name}, não deu para lançar agora.` };
+        this.broadcastFishing();
+        return { ok: true, text: `⚡ ${name} usou a Linha turbo e lançou na hora!` };
+      }
+      case 'isca-rara': {
+        const p = f.applyItem(key, name, 'bait', now);
+        return { ok: true, text: `🪱 ${name} colocou a Isca rara: ${p.luckCasts} lançamentos com mais chance de peixe raro!` };
+      }
+      case 'vara-de-ouro': {
+        f.applyItem(key, name, 'rod', now);
+        return { ok: true, text: `🎣✨ ${name} pegou a Vara de ouro: 30 min com o dobro de chance de peixe raro!` };
+      }
+      case 'cardume': {
+        if (f.shoalActive) return { ok: false, text: `🐟 ${name}, já tem cardume no lago agora. Aproveita e !pescar!` };
+        this.fishingShoal(120);
+        return { ok: true, text: `🐟 ${name} chamou um cardume para todo mundo!` };
+      }
+      default:
+        return { ok: false, text: '🛒 Esse item não está disponível agora.' };
+    }
+  }
+
   private earning() {
     return this.settings.economy.enabled && (!this.settings.economy.onlyLive || this.isLive());
   }
@@ -800,7 +840,10 @@ export class Room {
     if (this.settings.avatars.blocked.includes(login) || this.avatarBots().includes(login)) return;
     // chat simulado: espectadores de teste ganham um troco para mostrar a loja funcionando
     if (event.platform === 'simulator' && this.simulator.status.shop && !this.economy.get(`simulator:${event.user.id}`)) this.economy.earn(`simulator:${event.user.id}`, event.user.displayName, 3000, Date.now());
-    const res = this.economy.handle(event, this.settings.economy, Date.now(), this.earning(), this.shopUrl);
+    const res = this.economy.handle(event, this.settings.economy, Date.now(), this.earning(), this.shopUrl, {
+      fishing: this.settings.fishing.enabled,
+      consume: (key, name, item) => this.useFishingItem(key, name, item.id),
+    });
     if (res.reply && Date.now() - this.lastShopSay > 1500) {
       this.lastShopSay = Date.now();
       this.say(res.reply);

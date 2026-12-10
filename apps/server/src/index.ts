@@ -21,6 +21,7 @@ import {
   type PublicFishing,
   type PublicFisher,
   fishRarityOdds,
+  fishChances,
   type GiveawayConfig,
   CHALLENGE_LIMITS,
   type PenaltyConfig,
@@ -1536,6 +1537,7 @@ app.get<{ Params: { login: string } }>('/api/public/fishing/:login', async (req,
   if (!ch && req.params.login !== 'demo') return reply.code(404).send({ error: 'Canal não encontrado.' });
   const room = ch ? roomFor(ch) : rooms.byOverlayKey(DEMO_KEY)!;
   const cfg = room.getSettings().fishing;
+  const eco = room.getSettings().economy;
   room.fishing.config = cfg;
   const stats = room.fishingStats();
   reply.header('cache-control', 'public, max-age=20');
@@ -1546,6 +1548,15 @@ app.get<{ Params: { login: string } }>('/api/public/fishing/:login', async (req,
     cooldownSec: cfg.cooldownSec,
     stats: { ...stats, weekTop: room.fishing.rank('week', 20), allTime: room.fishing.rank('total', 20) },
     odds: fishRarityOdds(stats.catalog),
+    chances: fishChances(stats.catalog),
+    shop: {
+      on: eco.enabled,
+      currency: eco.currency,
+      emoji: eco.emoji,
+      pct: eco.fishPct,
+      url: room.shopUrl || `${config.webUrl}/loja/demo`,
+      items: eco.enabled ? Economy.catalog(eco, { fishing: cfg.enabled }).filter((i) => i.slot === 'pesca') : [],
+    },
   } satisfies PublicFishing;
 });
 
@@ -1654,6 +1665,7 @@ app.get<{ Params: { login: string } }>('/api/public/shop/:login', async (req, re
   if (!ch && req.params.login !== 'demo') return reply.code(404).send({ error: 'Canal não encontrado.' });
   const room = ch ? roomFor(ch) : rooms.byOverlayKey(DEMO_KEY)!;
   const cfg = room.getSettings().economy;
+  const all = room.getSettings();
   reply.header('cache-control', 'public, max-age=30');
   return {
     channel: ch ? { name: ch.displayName || ch.login, login: ch.login } : { name: 'Canal de exemplo', login: 'demo' },
@@ -1663,8 +1675,10 @@ app.get<{ Params: { login: string } }>('/api/public/shop/:login', async (req, re
     watchMin: cfg.watchMin,
     perWatch: cfg.perWatch,
     perMessage: cfg.perMessage,
-    items: Economy.catalog(cfg),
+    items: Economy.catalog(cfg, { fishing: all.fishing.enabled }),
     top: room.economy.top(10).map((r) => ({ name: r.name, coins: r.coins })),
+    fishing: { on: all.fishing.enabled, pct: cfg.fishPct, url: room.fishingUrl || `${config.webUrl}/pesca/demo` },
+    expedition: { on: all.expedition.enabled, perKill: all.expedition.coinsPerKill },
   } satisfies PublicShop;
 });
 

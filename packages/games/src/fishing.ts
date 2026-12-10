@@ -216,6 +216,20 @@ export class FishingGame {
     return { applied: true, effect: `VARA DE OURO para ${p.name} (${rule.p.minutes ?? 30} min com o dobro de chance de peixe raro)` };
   }
 
+  /** Item comprado na loja: isca rara (próximos lançamentos) ou vara de ouro (minutos de sorte). */
+  applyItem(key: string, name: string, item: 'bait' | 'rod', now = Date.now()) {
+    const p = this.player(key, name, undefined);
+    if (item === 'bait') p.luckCasts = (p.luckCasts ?? 0) + 3;
+    else p.luckUntil = Math.max(p.luckUntil ?? 0, now) + 30 * 60_000;
+    this.persist();
+    return p;
+  }
+
+  /** Já está com a linha na água? */
+  isCasting(key: string) {
+    return this.casts.has(key);
+  }
+
   /** Cardume: sorte e pontos em dobro e espera pela metade. */
   shoal(now: number, seconds: number) {
     this.shoalUntil = Math.max(this.shoalUntil, now) + seconds * 1000;
@@ -254,10 +268,9 @@ export class FishingGame {
   }
 
   private land(c: Cast, now: number): FishCatch {
+    const sp = this.pickFish(c.luck, this.catalog);
     const catalog = this.catalog;
-    const rarity = this.rollRarity(c.luck, catalog);
-    const pool = catalog.filter((f) => f.rarity === rarity);
-    const sp = pool[Math.floor(this.rng() * pool.length)];
+    const rarity = sp.rarity;
     // peso: mais comum perto do meio, às vezes um gigante
     const t = Math.min(1, Math.pow(this.rng(), 1.6) + (this.rng() < 0.05 ? 0.4 : 0));
     const kg = Math.round((sp.min + (sp.max - sp.min) * t) * 100) / 100;
@@ -279,11 +292,39 @@ export class FishingGame {
     if (rarity !== 'lixo' && (!this.save.biggest || kg > this.save.biggest.kg)) this.save.biggest = { name: p.name, fish: sp.id, fishName: sp.name, kg };
     const records = (this.save.records ??= {});
     if (!records[sp.id] || kg > records[sp.id].kg) records[sp.id] = { name: p.name, fish: sp.id, fishName: sp.name, kg };
-    const fc: FishCatch = { id: c.id, name: p.name, color: p.color, fish: sp.id, fishName: sp.name, fishColor: sp.color, ...(sp.emoji ? { fishEmoji: sp.emoji } : {}), rarity, kg, points, firstTime, at: now };
+    const fc: FishCatch = { id: c.id, key: c.key, name: p.name, color: p.color, fish: sp.id, fishName: sp.name, fishColor: sp.color, ...(sp.emoji ? { fishEmoji: sp.emoji } : {}), rarity, kg, points, firstTime, at: now };
     this.recent.unshift(fc);
     this.recent = this.recent.slice(0, 4);
     this.persist();
     return fc;
+  }
+
+  /**
+   * Sorteia o peixe. Peixes com chance fixa (criados pelo streamer) saem com a chance deles
+   * (a sorte multiplica a dos raros e divide a do lixo); o resto sai pela raridade.
+   */
+  private pickFish(luck: number, catalog: FishSpecies[]): FishSpecies {
+    const fixed = catalog.filter((f) => (f.chance ?? 0) > 0);
+    const free = catalog.filter((f) => !((f.chance ?? 0) > 0));
+    const adj = (f: FishSpecies) => f.chance! * (f.rarity === 'lixo' ? 1 / luck : f.rarity === 'raro' || f.rarity === 'epico' || f.rarity === 'lendario' ? luck : 1);
+    const w = fixed.map(adj);
+    let sum = w.reduce((a, b) => a + b, 0);
+    if (sum > 100) {
+      for (let i = 0; i < w.length; i++) w[i] = (w[i] * 100) / sum;
+      sum = 100;
+    }
+    const pickFixed = () => {
+      let x = this.rng() * w.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < w.length; i++) {
+        x -= w[i];
+        if (x <= 0) return fixed[i];
+      }
+      return fixed[fixed.length - 1];
+    };
+    if (fixed.length && (!free.length || this.rng() * 100 < sum)) return pickFixed();
+    const rarity = this.rollRarity(luck, free);
+    const pool = free.filter((f) => f.rarity === rarity);
+    return pool[Math.floor(this.rng() * pool.length)];
   }
 
   private rollRarity(luck: number, catalog: FishSpecies[]): FishRarity {
@@ -451,25 +492,27 @@ export function parseFishingChatCommand(e: ChatEvent): FishingChatCommand | null
   return null;
 }
 
-export function fishingCatchAnnouncement(c: FishCatch) {
+const coinsText = (c: FishCatch, emoji: string) => (c.coins && emoji ? ` +${c.coins.toLocaleString('pt-BR')} ${emoji}` : '');
+
+export function fishingCatchAnnouncement(c: FishCatch, coinEmoji = '') {
   const r = FISH_RARITIES[c.rarity];
   const icon = c.rarity === 'lendario' ? '🌟🎣' : c.rarity === 'epico' ? '💜🎣' : '🎣';
-  return `${icon} ${c.name} pescou ${c.fishEmoji ? `${c.fishEmoji} ` : ''}${c.fishName} ${r.label.toUpperCase()} de ${kgText(c.kg)}! +${c.points} pts${c.firstTime && c.rarity !== 'lixo' ? ' (NOVO na coleção!)' : ''}`;
+  return `${icon} ${c.name} pescou ${c.fishEmoji ? `${c.fishEmoji} ` : ''}${c.fishName} ${r.label.toUpperCase()} de ${kgText(c.kg)}! +${c.points} pts${coinsText(c, coinEmoji)}${c.firstTime && c.rarity !== 'lixo' ? ' (NOVO na coleção!)' : ''}`;
 }
 
 /**
  * Modo só no chat: um resumo das pescas que saíram juntas.
  * Uma pesca: frase completa. Várias: "🎣 Ana: 🔵 Tucunaré 3,2 kg +80 · Beto: 🗑️ Bota velha".
  */
-export function fishingChatReport(list: FishCatch[], max = 5) {
+export function fishingChatReport(list: FishCatch[], max = 5, coinEmoji = '') {
   if (list.length === 1) {
     const c = list[0];
     if (c.rarity === 'lixo') return `🎣 ${c.name} puxou a linha e veio… ${c.fishEmoji ?? '🗑️'} ${c.fishName} (${kgText(c.kg)}). Tenta de novo!`;
-    return `🎣 ${c.name} pescou ${c.fishEmoji ?? FISH_RARITY_EMOJI[c.rarity]} ${c.fishName} (${FISH_RARITIES[c.rarity].label}) de ${kgText(c.kg)} · +${c.points} pts${c.firstTime ? ' · NOVO na coleção!' : ''}`;
+    return `🎣 ${c.name} pescou ${c.fishEmoji ?? FISH_RARITY_EMOJI[c.rarity]} ${c.fishName} (${FISH_RARITIES[c.rarity].label}) de ${kgText(c.kg)} · +${c.points} pts${coinsText(c, coinEmoji)}${c.firstTime ? ' · NOVO na coleção!' : ''}`;
   }
   const shown = list.slice(0, max).map((c) => {
     const icon = c.fishEmoji ?? FISH_RARITY_EMOJI[c.rarity];
-    return `${c.name}: ${icon} ${c.fishName}${c.rarity === 'lixo' ? '' : ` ${kgText(c.kg)} +${c.points}${c.firstTime ? ' NOVO' : ''}`}`;
+    return `${c.name}: ${icon} ${c.fishName}${c.rarity === 'lixo' ? '' : ` ${kgText(c.kg)} +${c.points}${coinsText(c, coinEmoji)}${c.firstTime ? ' NOVO' : ''}`}`;
   });
   return `🎣 ${shown.join(' · ')}${list.length > max ? ` · e mais ${list.length - max}` : ''}`;
 }

@@ -953,7 +953,7 @@ export interface AvatarInfo {
 
 // ─── Moedas e Loja ─────────────────────────────────────────
 
-export type ShopSlot = 'hat' | 'hand' | 'cape' | 'pet' | 'fx' | 'name';
+export type ShopSlot = 'hat' | 'hand' | 'cape' | 'pet' | 'fx' | 'name' | 'pesca';
 export type AvatarEquip = Partial<Record<ShopSlot, string>>;
 export type ShopRarity = 'comum' | 'raro' | 'epico' | 'lendario';
 
@@ -964,7 +964,10 @@ export const SHOP_SLOTS: { id: ShopSlot; name: string; emoji: string; words: str
   { id: 'pet', name: 'Pets', emoji: '🐾', words: ['pet', 'bicho', 'mascote'] },
   { id: 'fx', name: 'Efeitos', emoji: '✨', words: ['efeito', 'efeitos', 'aura'] },
   { id: 'name', name: 'Cor do nome', emoji: '🌈', words: ['nome', 'cor'] },
+  { id: 'pesca', name: 'Pescaria', emoji: '🎣', words: ['pesca', 'pescaria'] },
 ];
+/** Partes do avatar (o que dá para vestir e tirar). */
+export const AVATAR_SLOTS = SHOP_SLOTS.filter((s) => s.id !== 'pesca');
 
 export interface ShopItem {
   id: string;
@@ -974,6 +977,14 @@ export interface ShopItem {
   rarity: ShopRarity;
   /** cor principal (chapéu, capa, pet, nome) */
   color?: string;
+  /** Usado na hora da compra (não fica na mochila). */
+  consumable?: boolean;
+  /** Só aparece com esse minigame ligado. */
+  needs?: 'fishing';
+  /** O que faz (itens de usar na hora). */
+  desc?: string;
+  /** Desenho do item (itens de usar na hora). */
+  icon?: string;
 }
 
 /** Tudo original, em pixel art da Clipei. */
@@ -1019,6 +1030,10 @@ export const SHOP_ITEMS: ShopItem[] = [
   { id: 'nome-laranja', slot: 'name', name: 'Nome laranja', price: 200, rarity: 'comum', color: '#ff9f1c' },
   { id: 'nome-roxo', slot: 'name', name: 'Nome roxo', price: 300, rarity: 'raro', color: '#c77dff' },
   { id: 'nome-arco-iris', slot: 'name', name: 'Nome arco-íris', price: 2000, rarity: 'lendario' },
+  { id: 'linha-turbo', slot: 'pesca', name: 'Linha turbo', price: 60, rarity: 'comum', consumable: true, needs: 'fishing', icon: '⚡', desc: 'Lança a linha agora, sem esperar.' },
+  { id: 'isca-rara', slot: 'pesca', name: 'Isca rara', price: 150, rarity: 'raro', consumable: true, needs: 'fishing', icon: '🪱', desc: 'Os próximos 3 lançamentos com 2,5× mais chance de peixe raro.' },
+  { id: 'vara-de-ouro', slot: 'pesca', name: 'Vara de ouro', price: 700, rarity: 'epico', consumable: true, needs: 'fishing', icon: '🎣', desc: '30 minutos com o dobro de chance de peixe raro.' },
+  { id: 'cardume', slot: 'pesca', name: 'Chamar cardume', price: 2500, rarity: 'lendario', consumable: true, needs: 'fishing', icon: '🐟', desc: 'Cardume no lago para todo mundo por 2 min: sorte e pontos em dobro.' },
 ];
 export const SHOP_RARITY: Record<ShopRarity, { name: string; color: string }> = {
   comum: { name: 'Comum', color: '#9aa5b8' },
@@ -1063,6 +1078,8 @@ export interface EconomyConfig {
   gifts: boolean;
   /** Preço e disponibilidade de cada item (vazio = padrão). */
   items: Record<string, { price?: number; off?: boolean }>;
+  /** Pescaria: cada peixe dá esta % dos pontos dele em moedas (0 = nada). */
+  fishPct: number;
 }
 
 export function normalizeEconomyConfig(p: Partial<EconomyConfig> | undefined, base?: EconomyConfig): EconomyConfig {
@@ -1095,6 +1112,7 @@ export function normalizeEconomyConfig(p: Partial<EconomyConfig> | undefined, ba
     onlyLive: p?.onlyLive !== false,
     gifts: p?.gifts !== false,
     items,
+    fishPct: n(p?.fishPct, 0, 500, 50),
   };
 }
 
@@ -1140,6 +1158,10 @@ export interface PublicShop {
   perMessage: number;
   items: (ShopItem & { price: number })[];
   top: { name: string; coins: number }[];
+  /** Pescaria ligada: itens de pescaria à venda e peixe dando moedas. */
+  fishing: { on: boolean; pct: number; url: string };
+  /** Expedição ligada: moedas por monstro derrotado. */
+  expedition: { on: boolean; perKill: number };
 }
 
 export type AvatarAction = 'jump' | 'dance' | 'wave' | 'leave';
@@ -2409,6 +2431,8 @@ export interface FishSpecies {
   emoji?: string;
   /** criado pelo streamer */
   custom?: boolean;
+  /** chance fixa de sair em cada pesca, em % (só nos criados pelo streamer) */
+  chance?: number;
 }
 
 /** Peixe criado pelo streamer. */
@@ -2420,6 +2444,8 @@ export interface CustomFish {
   max: number;
   color: string;
   emoji: string;
+  /** Chance fixa em % por pesca; null = automática, pela raridade. */
+  chance: number | null;
 }
 
 export const MAX_CUSTOM_FISH = 60;
@@ -2457,23 +2483,59 @@ export function normalizeCustomFish(list: unknown): CustomFish[] {
     const base = id;
     while (ids.has(id)) id = `${base}-${n++}`;
     ids.add(id);
-    out.push({ id, name, rarity, min, max, color, emoji });
+    const c = Number(f.chance);
+    const chance = f.chance === null || f.chance === undefined || !Number.isFinite(c) || c <= 0 ? null : Math.min(100, Math.max(0.01, Math.round(c * 100) / 100));
+    out.push({ id, name, rarity, min, max, color, emoji, chance });
   }
   return out;
 }
 
 /** Catálogo do canal: peixes padrão (se ligados) e os criados pelo streamer. Nunca fica vazio. */
 export function fishCatalog(cfg: Pick<FishingConfig, 'defaultFish' | 'customFish'>): FishSpecies[] {
-  const custom: FishSpecies[] = (cfg.customFish ?? []).map((f) => ({ ...f, emoji: f.emoji || undefined, custom: true }));
+  const custom: FishSpecies[] = (cfg.customFish ?? []).map(({ chance, ...f }) => ({ ...f, emoji: f.emoji || undefined, custom: true, ...(chance ? { chance } : {}) }));
   const list: FishSpecies[] = [...(cfg.defaultFish !== false ? (FISH_SPECIES as readonly FishSpecies[]) : []), ...custom];
   return list.length ? list : [...(FISH_SPECIES as readonly FishSpecies[])];
 }
 
+const round1 = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Chance de cada peixe sair numa pesca (sem isca nem cardume), em %.
+ * Peixes com chance fixa ficam com ela (se passarem de 100% juntos, dividem os 100%);
+ * o resto se divide pelos outros, conforme o peso de cada raridade.
+ */
+export function fishChances(catalog: FishSpecies[]): Record<string, number> {
+  const fixed = catalog.filter((f) => (f.chance ?? 0) > 0);
+  const free = catalog.filter((f) => !((f.chance ?? 0) > 0));
+  const sumFixed = fixed.reduce((a, f) => a + f.chance!, 0);
+  const scale = !free.length ? 100 / (sumFixed || 1) : sumFixed > 100 ? 100 / sumFixed : 1;
+  const out: Record<string, number> = {};
+  for (const f of fixed) out[f.id] = f.chance! * scale;
+  const rest = Math.max(0, 100 - sumFixed * scale);
+  const has = new Set(free.map((f) => f.rarity));
+  const total = FISH_RARITY_ORDER.reduce((a, r) => a + (has.has(r) ? FISH_RARITIES[r].weight : 0), 0) || 1;
+  for (const r of FISH_RARITY_ORDER) {
+    const pool = free.filter((f) => f.rarity === r);
+    for (const f of pool) out[f.id] = (rest * FISH_RARITIES[r].weight) / total / pool.length;
+  }
+  for (const k of Object.keys(out)) out[k] = round1(out[k]);
+  return out;
+}
+
 /** Chance de cada raridade no catálogo (raridade sem peixe não sai). Em %. */
 export function fishRarityOdds(catalog: FishSpecies[]): Record<FishRarity, number> {
-  const has = new Set(catalog.map((f) => f.rarity));
-  const total = FISH_RARITY_ORDER.reduce((a, r) => a + (has.has(r) ? FISH_RARITIES[r].weight : 0), 0) || 1;
-  return Object.fromEntries(FISH_RARITY_ORDER.map((r) => [r, has.has(r) ? Math.round((FISH_RARITIES[r].weight / total) * 1000) / 10 : 0])) as Record<FishRarity, number>;
+  const ch = fishChances(catalog);
+  const out = Object.fromEntries(FISH_RARITY_ORDER.map((r) => [r, 0])) as Record<FishRarity, number>;
+  for (const f of catalog) out[f.rarity] += ch[f.id] ?? 0;
+  for (const r of FISH_RARITY_ORDER) out[r] = Math.round(out[r] * 10) / 10;
+  return out;
+}
+
+/** "0,5%" / "12%" / "0,01%". */
+export function chanceText(pct: number) {
+  if (pct <= 0) return '0%';
+  const d = pct < 0.1 ? 2 : pct < 10 ? 1 : 0;
+  return `${pct.toLocaleString('pt-BR', { maximumFractionDigits: d, minimumFractionDigits: 0 })}%`;
 }
 
 export type FishingCorner = 'bl' | 'br' | 'tl' | 'tr';
@@ -2525,6 +2587,8 @@ export function normalizeFishingConfig(c: Partial<FishingConfig> | undefined): F
 
 export interface FishCatch {
   id: number;
+  /** plataforma:id de quem pescou */
+  key: string;
   name: string;
   color: string;
   fish: string;
@@ -2537,6 +2601,8 @@ export interface FishCatch {
   /** primeira vez que essa pessoa pega essa espécie */
   firstTime: boolean;
   at: number;
+  /** moedas da loja que a pesca rendeu */
+  coins?: number;
 }
 
 export interface FishingCaster {
@@ -2606,6 +2672,10 @@ export interface PublicFishing {
   cooldownSec: number;
   stats: FishingStats;
   odds: Record<FishRarity, number>;
+  /** chance de cada peixe, em % */
+  chances: Record<string, number>;
+  /** moedas do canal (loja única) */
+  shop: { on: boolean; currency: string; emoji: string; pct: number; url: string; items: (ShopItem & { price: number })[] };
 }
 
 /** Coleção de uma pessoa na página pública. */

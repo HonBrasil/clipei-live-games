@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fishCatalog, fishRarityOdds, normalizeCustomFish, normalizeFishingConfig, type ChatEvent, type FishCatch } from '@clipei/shared';
+import { chanceText, fishCatalog, fishChances, fishRarityOdds, normalizeCustomFish, normalizeFishingConfig, type ChatEvent, type FishCatch } from '@clipei/shared';
 import { FishingGame, fishingChatReport } from './fishing.ts';
 
 const T0 = Date.UTC(2026, 10, 25, 18, 0, 0);
@@ -41,8 +41,8 @@ describe('Peixes criados pelo streamer', () => {
       enabled: true,
       defaultFish: false,
       customFish: [
-        { id: 'c-bagre', name: 'Bagre do Chat', rarity: 'comum', min: 1, max: 2, color: '#888888', emoji: '' },
-        { id: 'c-rei', name: 'Rei do Lago', rarity: 'lendario', min: 50, max: 60, color: '#ffd23d', emoji: '👑' },
+        { id: 'c-bagre', name: 'Bagre do Chat', rarity: 'comum', min: 1, max: 2, color: '#888888', emoji: '', chance: null },
+        { id: 'c-rei', name: 'Rei do Lago', rarity: 'lendario', min: 50, max: 60, color: '#ffd23d', emoji: '👑', chance: null },
       ],
     });
     const odds = fishRarityOdds(fishCatalog(g.config));
@@ -63,7 +63,7 @@ describe('Peixes criados pelo streamer', () => {
   });
 
   it('peixes padrão + do streamer juntos', () => {
-    const cfg = normalizeFishingConfig({ customFish: [{ id: 'c-x', name: 'Peixe X', rarity: 'epico', min: 1, max: 2, color: '#123456', emoji: '' }] });
+    const cfg = normalizeFishingConfig({ customFish: [{ id: 'c-x', name: 'Peixe X', rarity: 'epico', min: 1, max: 2, color: '#123456', emoji: '', chance: null }] });
     const cat = fishCatalog(cfg);
     expect(cat.some((f) => f.id === 'tilapia')).toBe(true);
     expect(cat.find((f) => f.id === 'c-x')?.custom).toBe(true);
@@ -85,6 +85,7 @@ describe('Peixes criados pelo streamer', () => {
 describe('Pescaria só no chat', () => {
   const c = (name: string, rarity: FishCatch['rarity'], fishName: string, extra: Partial<FishCatch> = {}): FishCatch => ({
     id: 1,
+    key: `twitch:${name}`,
     name,
     color: '#fff',
     fish: 'x',
@@ -114,3 +115,47 @@ describe('Pescaria só no chat', () => {
     expect(fishingChatReport([c('Ana', 'lendario', 'Rei do Lago', { fishEmoji: '👑' })])).toMatch(/pescou 👑 Rei do Lago \(Lendário\)/);
   });
 });
+
+describe('Chance personalizada', () => {
+  it('peixe com chance fixa sai perto da chance escolhida, e a sorte puxa raros para cima', () => {
+    const cfg = normalizeFishingConfig({
+      enabled: true,
+      customFish: [{ id: 'c-rei', name: 'Rei do Lago', rarity: 'lendario', min: 50, max: 60, color: '#ffd23d', emoji: '👑', chance: 10 }],
+    });
+    expect(fishChances(fishCatalog(cfg))['c-rei']).toBe(10);
+    // o resto (90%) se divide pela raridade: a soma dá 100
+    const total = Object.values(fishChances(fishCatalog(cfg))).reduce((a, b) => a + b, 0);
+    expect(total).toBeCloseTo(100, 0);
+    const g = new FishingGame(null, () => {}, Math.random, T0);
+    g.config = cfg;
+    const got = fishMany(g, 3000);
+    const kings = got.filter((x) => x.fish === 'c-rei').length / got.length;
+    expect(kings).toBeGreaterThan(0.07);
+    expect(kings).toBeLessThan(0.13);
+  });
+
+  it('chances fixas que passam de 100% dividem os 100%', () => {
+    const cfg = normalizeFishingConfig({
+      defaultFish: false,
+      customFish: [
+        { id: 'c-a', name: 'A', rarity: 'comum', min: 1, max: 2, color: '#111111', emoji: '', chance: 90 },
+        { id: 'c-b', name: 'B', rarity: 'raro', min: 1, max: 2, color: '#222222', emoji: '', chance: 90 },
+      ],
+    });
+    expect(fishChances(fishCatalog(cfg))).toEqual({ 'c-a': 50, 'c-b': 50 });
+  });
+
+  it('normaliza a chance: vazio = automática, limites de 0,01% a 100%', () => {
+    const [a, b, c] = normalizeCustomFish([
+      { name: 'A', chance: null },
+      { name: 'B', chance: 0.001 },
+      { name: 'C', chance: 250 },
+    ]);
+    expect(a.chance).toBeNull();
+    expect(b.chance).toBe(0.01);
+    expect(c.chance).toBe(100);
+    expect(chanceText(0.05)).toBe('0,05%');
+    expect(chanceText(2.5)).toBe('2,5%');
+  });
+});
+

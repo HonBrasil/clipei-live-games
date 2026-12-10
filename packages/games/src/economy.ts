@@ -1,6 +1,6 @@
 import {
+  AVATAR_SLOTS,
   SHOP_ITEMS,
-  SHOP_SLOTS,
   findShopItem,
   findShopSlot,
   parseCommand,
@@ -14,6 +14,13 @@ import {
 } from '@clipei/shared';
 
 export type WalletSave = Record<string, Wallet>;
+
+/** Quem usa os itens de usar na hora (a sala): devolve a resposta ou um erro (sem cobrar). */
+export interface EconomyHooks {
+  consume?: (key: string, name: string, item: ShopItem) => { ok: true; text: string } | { ok: false; text: string };
+  /** Minigames ligados (os itens deles só aparecem assim). */
+  fishing?: boolean;
+}
 
 export interface EconomyResult {
   /** Resposta do bot no chat. */
@@ -103,7 +110,7 @@ export class Economy {
   }
 
   /** Lida com a mensagem: ganho por falar e comandos da loja. */
-  handle(e: ChatEvent, cfg: EconomyConfig, now: number, earning: boolean, shopUrl: string): EconomyResult {
+  handle(e: ChatEvent, cfg: EconomyConfig, now: number, earning: boolean, shopUrl: string, hooks: EconomyHooks = {}): EconomyResult {
     const u = e.user;
     const key = `${e.platform}:${u.id}`;
     const name = u.displayName || u.login;
@@ -138,7 +145,7 @@ export class Economy {
       case 'mochila': {
         const w = this.get(key);
         if (!w?.i.length) return info(`🎒 ${name}, você ainda não tem itens. Veja a !loja.`);
-        const names = w.i.map((id) => SHOP_ITEMS.find((i) => i.id === id)?.name ?? id);
+        const names = w.i.filter((id) => !SHOP_ITEMS.find((i) => i.id === id)?.consumable).map((id) => SHOP_ITEMS.find((i) => i.id === id)?.name ?? id);
         return info(`🎒 ${name}: ${names.join(', ')}. Use com !usar <item>.`);
       }
       case 'comprar':
@@ -147,7 +154,17 @@ export class Economy {
         const item = findShopItem(arg);
         if (!item) return info(`🛒 ${name}, não achei "${arg}" na loja. Veja os nomes em ${shopUrl}`);
         const { price, off } = shopPrice(cfg, item);
-        if (off) return info(`🛒 ${item.name} não está à venda neste canal.`);
+        if (off || (item.needs === 'fishing' && !hooks.fishing)) return info(`🛒 ${item.name} não está à venda neste canal agora.`);
+        if (item.consumable) {
+          // item de usar na hora (pescaria): só cobra se der para usar
+          const w = this.wallet(key, name, now);
+          if (w.c < price) return info(`🛒 ${name}, ${item.name} custa ${num(price)} ${cur} e você tem ${num(w.c)}. Faltam ${num(price - w.c)}!`);
+          const r = hooks.consume?.(key, name, item) ?? { ok: false as const, text: `🛒 ${item.name} não está disponível agora.` };
+          if (!r.ok) return info(r.text);
+          w.c -= price;
+          this.dirty = true;
+          return { reply: `${r.text} (${num(price)} ${cur}, restam ${num(w.c)})` };
+        }
         const w = this.wallet(key, name, now);
         if (w.i.includes(item.id)) {
           w.e[item.slot] = item.id;
@@ -165,6 +182,7 @@ export class Economy {
       case 'equipar': {
         const item = arg ? findShopItem(arg) : null;
         const w = this.get(key);
+        if (item?.consumable) return info(`🎣 ${name}, ${item.name} é usado na hora: !comprar ${item.id}`);
         if (!item || !w?.i.includes(item.id)) return info(`🎒 ${name}, você não tem esse item. Veja os seus com !itens.`);
         w.e[item.slot] = item.id;
         this.dirty = true;
@@ -174,8 +192,9 @@ export class Economy {
       case 'remover': {
         const w = this.get(key);
         if (!w) return {};
-        const slot = findShopSlot(arg) ?? findShopItem(arg)?.slot ?? null;
-        if (!slot) return info(`🎒 ${name}, diga o que tirar: ${SHOP_SLOTS.map((s) => s.words[0]).join(', ')} ou tudo.`);
+        const found = findShopSlot(arg) ?? findShopItem(arg)?.slot ?? null;
+        const slot = found === 'pesca' ? null : found;
+        if (!slot) return info(`🎒 ${name}, diga o que tirar: ${AVATAR_SLOTS.map((s) => s.words[0]).join(', ')} ou tudo.`);
         if (slot === 'all') w.e = {};
         else delete w.e[slot];
         this.dirty = true;
@@ -266,10 +285,11 @@ export class Economy {
     this.dirty = true;
   }
 
-  /** Itens à venda com o preço do canal. */
-  static catalog(cfg: EconomyConfig): (ShopItem & { price: number })[] {
+  /** Itens à venda com o preço do canal (os de pescaria só com a pescaria ligada). */
+  static catalog(cfg: EconomyConfig, on: { fishing?: boolean } = {}): (ShopItem & { price: number })[] {
     return SHOP_ITEMS.flatMap((i) => {
       const { price, off } = shopPrice(cfg, i);
+      if (i.needs === 'fishing' && !on.fishing) return [];
       return off ? [] : [{ ...i, price }];
     });
   }

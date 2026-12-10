@@ -60,7 +60,7 @@ export function PublicShopPage() {
               Loja de <span>{shop.channel.name}</span>
             </h1>
             <p>
-              Junte {shop.emoji} {shop.currency} na live e deixe o seu avatar com a sua cara. Compre no chat do canal com <code>!comprar nome-do-item</code>.
+              Junte {shop.emoji} {shop.currency} na live{shop.fishing.on || shop.expedition.on ? ' (assistindo, conversando e jogando os minigames)' : ''} e gaste em itens para o seu avatar{shop.fishing.on ? ' e na pescaria' : ''}. Uma moeda só para tudo: compre no chat do canal com <code>!comprar nome-do-item</code>.
             </p>
             {!shop.enabled && <p className="pshop-closed">A loja deste canal está fechada no momento.</p>}
             <div className="pshop-how">
@@ -76,6 +76,22 @@ export function PublicShopPage() {
                 </b>
                 <span>por mensagem no chat</span>
               </div>
+              {shop.fishing.on && (
+                <div>
+                  <b>🎣 {shop.fishing.pct}%</b>
+                  <span>
+                    dos pontos de cada peixe na <a href={shop.fishing.url}>pescaria</a>
+                  </span>
+                </div>
+              )}
+              {shop.expedition.on && shop.expedition.perKill > 0 && (
+                <div>
+                  <b>
+                    ⚔️ {shop.emoji} {nf.format(shop.expedition.perKill)}
+                  </b>
+                  <span>por monstro na expedição</span>
+                </div>
+              )}
               <div>
                 <b>!moedas</b>
                 <span>mostra o seu saldo</span>
@@ -87,7 +103,7 @@ export function PublicShopPage() {
             <button className={`chip ${slot === 'all' ? 'on' : ''}`} onClick={() => setSlot('all')}>
               Tudo
             </button>
-            {SHOP_SLOTS.map((s) => (
+            {SHOP_SLOTS.filter((s) => s.id !== 'pesca' || shop.fishing.on).map((s) => (
               <button key={s.id} className={`chip ${slot === s.id ? 'on' : ''}`} onClick={() => setSlot(s.id)}>
                 {s.emoji} {s.name}
               </button>
@@ -106,6 +122,7 @@ export function PublicShopPage() {
                   <div className="shop-item-info">
                     <b>{i.name}</b>
                     <span className="shop-rar">{r.name}</span>
+                    {i.desc && <small className="shop-desc">{i.desc}</small>}
                   </div>
                   <div className="pshop-price">
                     {shop.emoji} {nf.format(i.price)}
@@ -138,6 +155,11 @@ export function PublicShopPage() {
           <section className="pshop-tips">
             <h2>Comandos</h2>
             <p>
+              {shop.fishing.on && (
+                <>
+                  <code>!comprar isca rara</code> usa na hora na pescaria ·{' '}
+                </>
+              )}
               <code>!itens</code> mostra o que você tem · <code>!usar espada</code> troca o item · <code>!tirar chapéu</code> tira (ou <code>!tirar tudo</code>) · <code>!avatar mago</code> escolhe o personagem
             </p>
           </section>

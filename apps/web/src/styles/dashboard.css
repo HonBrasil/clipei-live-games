@@ -2705,9 +2705,13 @@ select.input {
 }
 .shop-item-info {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 0 8px;
+}
+.shop-item-info .shop-desc {
+  flex-basis: 100%;
 }
 .shop-rar {
   color: var(--rar);
@@ -4080,5 +4084,111 @@ button.fish-cell.on {
   .pfish-rank li {
     grid-template-columns: 30px 10px minmax(0, 1fr) auto;
     padding: 10px;
+  }
+}
+
+/* ─── Loja única: pescaria ──────────────────────────────── */
+.shop-desc {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.earn-games {
+  display: grid;
+  gap: 10px;
+}
+.earn-game {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+}
+.earn-game.is-off {
+  opacity: 0.65;
+}
+.earn-game > div {
+  display: grid;
+  gap: 2px;
+}
+.earn-game small {
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.earn-game .field {
+  margin: 0;
+  max-width: 150px;
+}
+.earn-ico {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 20px;
+}
+.fish-coins {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 194, 51, 0.08);
+  border: 1px solid rgba(255, 194, 51, 0.25);
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.fish-coins.is-off {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--border);
+}
+.fish-coins a {
+  color: var(--text);
+  font-weight: 700;
+}
+.fish-chance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.fish-chance-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.fish-chance-input .input {
+  width: 100px;
+}
+.fish-chance-tag {
+  display: inline-block;
+  margin: 2px 0;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+}
+.fish-chance-tag.is-fixed {
+  background: color-mix(in srgb, var(--rc) 22%, transparent);
+  color: var(--text);
+}
+.pfish-shop {
+  margin-top: 30px;
+}
+@media (max-width: 640px) {
+  .earn-game {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .earn-game > :last-child {
+    grid-column: 1 / -1;
   }
 }

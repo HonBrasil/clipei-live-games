@@ -21,6 +21,22 @@ export function ShopItemArt({ item, scale = 3, seedKey = 'loja:modelo' }: { item
     const sh = SPRITE_H * s;
     const ox = Math.round((cv.width - sw) / 2);
     const oy = cv.height - sh - 2 * s;
+    if (item.slot === 'pesca') {
+      // item de pescaria: o ícone grande com brilho na cor da raridade
+      const cx = cv.width / 2;
+      const cy = cv.height / 2 + s;
+      const glow = { comum: '#9aa5b8', raro: '#4cc9f0', epico: '#c77dff', lendario: '#ffc233' }[item.rarity];
+      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, cv.width * 0.45);
+      g.addColorStop(0, `${glow}88`);
+      g.addColorStop(1, `${glow}00`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.font = `${Math.round(cv.height * 0.5)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.icon ?? '🎣', cx, cy);
+      return;
+    }
     if (item.slot === 'pet') {
       const pet = renderPet(item.id);
       if (pet) {

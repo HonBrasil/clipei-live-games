@@ -40,7 +40,7 @@ export function ShopPage() {
             Moedas e <span>Loja</span>
           </h1>
           <p>
-            Seu chat ganha {cfg.emoji} {cfg.currency} assistindo, conversando e apoiando, e gasta em chapéus, pets, capas e efeitos para o próprio avatar. Tudo pelo chat, com !comprar.
+            Uma moeda só para todos os minigames: seu chat ganha {cfg.emoji} {cfg.currency} assistindo, conversando, apoiando, pescando e na Expedição, e gasta em chapéus, pets, capas e efeitos para o avatar e em iscas e varas para a pescaria. Tudo pelo chat, com !comprar.
           </p>
         </div>
         <div className="shop-hero">
@@ -206,8 +206,47 @@ function EarnTab() {
           </div>
           <p className="muted foot-note">"Assistindo" conta quem está no chat: na Twitch, até quem não fala (com a permissão de ver quem está no chat); na Kick e no YouTube, quem falou nos últimos minutos.</p>
         </Card>
+        <MinigamesEarnCard />
       </div>
     </div>
+  );
+}
+
+/** Loja única: o que os minigames rendem de moedas. */
+function MinigamesEarnCard() {
+  const { me, saveSettings } = useApp();
+  const cfg = me!.settings.economy;
+  const fishing = me!.settings.fishing;
+  const exp = me!.settings.expedition;
+  return (
+    <Card title="Nos minigames" subtitle="Uma moeda só para tudo: o que o chat ganha jogando gasta na mesma loja">
+      <div className="earn-games">
+        <div className={`earn-game ${fishing.enabled ? '' : 'is-off'}`}>
+          <span className="earn-ico">🎣</span>
+          <div>
+            <b>Pescaria</b>
+            <small>{fishing.enabled ? `Cada peixe dá ${cfg.fishPct}% dos pontos em ${cfg.currency} (comum ≈ ${Math.round((10 * cfg.fishPct) / 100)}, lendário ≈ ${Math.round((500 * cfg.fishPct) / 100)}). Iscas e varas à venda na loja.` : 'Desligada. Ligue para o chat ganhar moedas pescando e comprar iscas e varas.'}</small>
+          </div>
+          {fishing.enabled ? (
+            <NumField label="% dos pontos" value={cfg.fishPct} min={0} max={500} suffix="%" onSave={(v) => saveSettings({ economy: { fishPct: v } })} />
+          ) : (
+            <Link className="btn sm" to="/app/jogos/fishing">
+              Abrir
+            </Link>
+          )}
+        </div>
+        <div className={`earn-game ${exp.enabled ? '' : 'is-off'}`}>
+          <span className="earn-ico">⚔️</span>
+          <div>
+            <b>Expedição do Chat</b>
+            <small>{exp.enabled ? `${exp.coinsPerKill} ${cfg.currency} por monstro para cada herói presente (chefe vale 10×).` : 'Desligada.'}</small>
+          </div>
+          <Link className="btn sm" to="/app/jogos/expedition?aba=regras">
+            {exp.enabled ? 'Ajustar' : 'Abrir'}
+          </Link>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -240,6 +279,9 @@ function ItemsTab() {
           </button>
         )}
       </div>
+      {(slot === 'pesca' || slot === 'all') && !me!.settings.fishing.enabled && (
+        <p className="muted foot-note">🎣 Os itens de pescaria só aparecem para o chat com a <Link to="/app/jogos/fishing">Pescaria</Link> ligada.</p>
+      )}
       <div className="shop-grid">
         {items.map((i) => (
           <ItemCard key={i.id} item={i} cfg={cfg} onChange={(p) => saveSettings({ economy: { items: { [i.id]: p } } })} />
@@ -262,6 +304,7 @@ function ItemCard({ item, cfg, onChange }: { item: ShopItem; cfg: EconomyConfig;
       <div className="shop-item-info">
         <b>{item.name}</b>
         <span className="shop-rar">{r.name}</span>
+        {item.desc && <small className="shop-desc">{item.desc}</small>}
       </div>
       <div className="shop-item-price">
         <span>{cfg.emoji}</span>

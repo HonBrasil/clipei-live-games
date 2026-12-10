@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { FISH_RARITIES, FISH_RARITY_ORDER, type FishSpecies, type FishingRankRow, type PublicFisher, type PublicFishing } from '@clipei/shared';
+import { FISH_RARITIES, FISH_RARITY_ORDER, SHOP_RARITY, chanceText, type FishSpecies, type FishingRankRow, type PublicFisher, type PublicFishing } from '@clipei/shared';
+import { ShopItemArt } from '../components/ShopItemArt.tsx';
 import { Logo } from '../components/ui.tsx';
 
 const nf = new Intl.NumberFormat('pt-BR');
@@ -138,6 +139,14 @@ export function PublicFishingPage() {
                 </b>
                 <span>peixes já descobertos</span>
               </div>
+              {data.shop.on && data.shop.pct > 0 && (
+                <div>
+                  <b>
+                    {data.shop.emoji} {data.shop.pct}%
+                  </b>
+                  <span>dos pontos de cada peixe viram {data.shop.currency}</span>
+                </div>
+              )}
               {data.stats.biggest && (
                 <div>
                   <b>{kg(data.stats.biggest.kg)}</b>
@@ -236,6 +245,7 @@ export function PublicFishingPage() {
                       <small>
                         {r.label} · {kg(f.min)}–{kg(f.max)}
                       </small>
+                      <span className="fish-chance-tag">{chanceText(data.chances[f.id] ?? 0)} de chance</span>
                       <em>{n ? `${nf.format(n)}× · recorde ${rec ? kg(rec.kg) : '—'}` : hidden ? 'ninguém achou ainda' : 'ninguém pegou ainda'}</em>
                     </div>
                   );
@@ -313,6 +323,37 @@ export function PublicFishingPage() {
                 </>
               )}
               {!fisher && !fisherErr && <p className="pfish-empty-line">Digite o nome que você usa no chat para ver seus peixes, pontos e o que falta na coleção.</p>}
+            </section>
+          )}
+
+          {data.shop.on && data.shop.items.length > 0 && (
+            <section className="pfish-shop">
+              <div className="pfish-card-head">
+                <h2>Loja da pescaria</h2>
+                <a className="btn sm" href={data.shop.url}>
+                  Loja completa do canal ↗
+                </a>
+              </div>
+              <p className="pfish-sub">
+                Pague com as {data.shop.emoji} {data.shop.currency} do canal (as mesmas dos avatares). Use na hora com <code>!comprar nome-do-item</code>.
+              </p>
+              <div className="pshop-grid">
+                {data.shop.items.map((i) => (
+                  <article key={i.id} className="shop-item" style={{ ['--rar' as string]: SHOP_RARITY[i.rarity].color }}>
+                    <div className="shop-art">
+                      <ShopItemArt item={i} />
+                    </div>
+                    <div className="shop-item-info">
+                      <b>{i.name}</b>
+                      <small className="shop-desc">{i.desc}</small>
+                    </div>
+                    <div className="pshop-price">
+                      {data.shop.emoji} {nf.format(i.price)}
+                    </div>
+                    <code className="shop-cmd">!comprar {i.id}</code>
+                  </article>
+                ))}
+              </div>
             </section>
           )}
 

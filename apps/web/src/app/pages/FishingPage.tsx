@@ -6,7 +6,9 @@ import {
   FISH_RARITY_ORDER,
   FISH_SPECIES,
   MAX_CUSTOM_FISH,
+  chanceText,
   fishCatalog,
+  fishChances,
   fishRarityOdds,
   type CustomFish,
   type FishSpecies,
@@ -218,6 +220,7 @@ function MainTab({ reload }: { reload: () => void }) {
           </div>
           <Odds cfg={cfg} />
           <p className="muted foot-note">Chances de cada pesca sem isca rara nem cardume. Peixe mais pesado vale mais pontos.</p>
+          <CoinsNote />
         </Card>
       </div>
     </div>
@@ -349,6 +352,23 @@ function Odds({ cfg }: { cfg: FishingConfig }) {
   );
 }
 
+/** Loja única: o que a pescaria rende de moedas e o que dá para comprar. */
+function CoinsNote() {
+  const { me } = useApp();
+  const eco = me!.settings.economy;
+  if (!eco.enabled)
+    return (
+      <p className="fish-coins is-off">
+        🪙 Ligue as <Link to="/app/loja">Moedas e Loja</Link> para cada peixe render moedas e o chat comprar Isca rara, Vara de ouro, Linha turbo e Cardume.
+      </p>
+    );
+  return (
+    <p className="fish-coins">
+      {eco.emoji} Cada peixe rende <b>{eco.fishPct}%</b> dos pontos em {eco.currency} (mesma moeda dos avatares). Iscas, varas e cardume ficam na <Link to="/app/loja?aba=loja">loja do canal</Link>.
+    </p>
+  );
+}
+
 /** Como as pescas aparecem no chat (modo só no chat). */
 function ChatPreview() {
   return (
@@ -378,14 +398,22 @@ function FishIcon({ f }: { f: Pick<FishSpecies, 'rarity' | 'color' | 'emoji'> })
   );
 }
 
-const EMPTY_FISH: CustomFish = { id: '', name: '', rarity: 'raro', min: 1, max: 5, color: FISH_RARITIES.raro.color, emoji: '' };
+const EMPTY_FISH: CustomFish = { id: '', name: '', rarity: 'raro', min: 1, max: 5, color: FISH_RARITIES.raro.color, emoji: '', chance: null };
 const EMOJIS = ['🐟', '🐠', '🐡', '🦈', '🐙', '🦑', '🦀', '🦞', '🦐', '🐢', '🐊', '🐋', '🐬', '🧜', '👑', '💎', '🪙', '🧦', '🥾', '🍕'];
 
 function FishTab({ stats }: { stats: FishingStats | null }) {
   const { me, saveSettings, toast } = useApp();
   const cfg = me!.settings.fishing;
   const catalog = fishCatalog(cfg);
+  const chances = fishChances(catalog);
   const [form, setForm] = useState<CustomFish>(EMPTY_FISH);
+  // chance que o peixe do formulário teria (simulando o catálogo com ele)
+  const previewChance = (() => {
+    const draft = { ...form, id: form.id || 'c-__novo', name: form.name || 'x' };
+    const list = form.id ? cfg.customFish.map((f) => (f.id === form.id ? draft : f)) : [...cfg.customFish, draft];
+    return fishChances(fishCatalog({ ...cfg, customFish: list }))[draft.id] ?? 0;
+  })();
+  const fixedSum = cfg.customFish.filter((f) => f.chance && f.id !== form.id).reduce((a, f) => a + (f.chance ?? 0), 0) + (form.chance ?? 0);
   const editing = !!form.id;
   const set = (p: Partial<CustomFish>) => setForm((f) => ({ ...f, ...p }));
   const missing = FISH_RARITY_ORDER.filter((r) => r !== 'lixo' && !catalog.some((f) => f.rarity === r));
@@ -464,6 +492,31 @@ function FishTab({ stats }: { stats: FishingStats | null }) {
               </div>
             </div>
             <div className="field">
+              <span className="field-label">Chance de sair</span>
+              <div className="fish-chance">
+                <div className="sm-seg" role="radiogroup" aria-label="Tipo de chance">
+                  <button type="button" role="radio" aria-checked={form.chance === null} className={form.chance === null ? 'on' : ''} onClick={() => set({ chance: null })}>
+                    Automática
+                  </button>
+                  <button type="button" role="radio" aria-checked={form.chance !== null} className={form.chance !== null ? 'on' : ''} onClick={() => set({ chance: form.chance ?? Math.max(0.1, Math.round(previewChance * 10) / 10 || 1) })}>
+                    Eu escolho
+                  </button>
+                </div>
+                {form.chance !== null && (
+                  <label className="fish-chance-input">
+                    <input className="input" type="number" min={0.01} max={100} step={0.1} value={form.chance} onChange={(e) => set({ chance: e.target.value === '' ? 0.01 : Number(e.target.value) })} aria-label="Chance em porcentagem" />
+                    <span>% por pesca</span>
+                  </label>
+                )}
+              </div>
+              <small className="muted">
+                {form.chance === null
+                  ? `Pela raridade: hoje ficaria com ${chanceText(previewChance)} de chance em cada pesca.`
+                  : `${chanceText(previewChance)} de chance em cada pesca (1 a cada ${Math.max(1, Math.round(100 / Math.max(previewChance, 0.0001))).toLocaleString('pt-BR')} pescas, em média). Isca e vara de ouro aumentam a dos raros.`}
+                {fixedSum > 100 ? ' Seus peixes com chance escolhida passam de 100% juntos: eles dividem os 100%.' : ''}
+              </small>
+            </div>
+            <div className="field">
               <span className="field-label">Emoji (opcional)</span>
               <div className="fish-emojis">
                 <button type="button" className={!form.emoji ? 'on' : ''} onClick={() => set({ emoji: '' })} title="Sem emoji: usa o desenho de peixe na cor escolhida">
@@ -482,7 +535,7 @@ function FishTab({ stats }: { stats: FishingStats | null }) {
               <span>
                 <b>{form.name.trim() || 'Nome do peixe'}</b>
                 <small>
-                  {FISH_RARITIES[form.rarity].label} · {kg(Math.min(form.min, form.max) || 0)}–{kg(Math.max(form.min, form.max) || 0)}
+                  {FISH_RARITIES[form.rarity].label} · {kg(Math.min(form.min, form.max) || 0)}–{kg(Math.max(form.min, form.max) || 0)} · {chanceText(previewChance)}
                 </small>
               </span>
               <code>🎣 Ana pescou {form.emoji || FISH_RARITY_EMOJI[form.rarity]} {form.name.trim() || 'Peixe'}</code>
@@ -536,6 +589,10 @@ function FishTab({ stats }: { stats: FishingStats | null }) {
                   <small>
                     {r.label} · {kg(f.min)}–{kg(f.max)}
                   </small>
+                  <span className={`fish-chance-tag ${f.chance ? 'is-fixed' : ''}`} title={f.chance ? 'Chance escolhida por você' : 'Chance pela raridade'}>
+                    {f.chance ? '🎯 ' : ''}
+                    {chanceText(chances[f.id] ?? 0)}
+                  </span>
                   <em>{n ? `${nf.format(n)}× · recorde ${rec ? kg(rec.kg) : '—'}` : 'ninguém pegou'}</em>
                   {custom && <span className="fish-tag">seu</span>}
                 </>
@@ -597,6 +654,10 @@ function CommandsTab() {
           <div className="cmd">
             <kbd>!ranking</kbd>
             <p>Top 3 da semana no chat, com o link da página pública (ranking completo e todos os peixes).</p>
+          </div>
+          <div className="cmd">
+            <kbd>!comprar isca rara</kbd>
+            <p>Com as Moedas e Loja ligadas: Isca rara, Vara de ouro, Linha turbo (lança na hora) e Chamar cardume, pagos com as moedas do canal.</p>
           </div>
         </div>
       </Card>
