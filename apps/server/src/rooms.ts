@@ -745,7 +745,8 @@ export class Room {
         } else if (big || chatOnly) this.say(fishingCatchAnnouncement(c, coinEmoji), c.rarity === 'lendario' ? 'success' : 'info');
       }
     }
-    if (this.fishChatBuf.length && (now - this.fishChatBufAt >= 3000 || this.fishChatBuf.length >= 5)) {
+    // junta as pescas que saem quase juntas numa mensagem só (sem atrasar quem pescou sozinho)
+    if (this.fishChatBuf.length && (now - this.fishChatBufAt >= 1200 || this.fishChatBuf.length >= 5)) {
       this.say(fishingChatReport(this.fishChatBuf, 5, this.settings.economy.enabled ? this.settings.economy.emoji : ''));
       this.fishChatBuf = [];
     }

@@ -153,12 +153,12 @@ function MainTab({ reload }: { reload: () => void }) {
                   {
                     value: 'screen' as const,
                     label: '🖥️ Na tela e no chat',
-                    hint: 'Lago no OBS; o bot anuncia só os peixes raros',
+                    hint: 'Lago no OBS com a espera da fisgada; o bot anuncia só os peixes raros',
                   },
                   {
                     value: 'chat' as const,
                     label: '💬 Só no chat',
-                    hint: 'Nada na tela; o bot conta cada pesca no chat',
+                    hint: 'Nada na tela; o peixe sai na hora e o bot conta no chat',
                   },
                 ]}
               />
@@ -732,13 +732,15 @@ function PublicLinkCard({ url }: { url: string }) {
 }
 
 function CommandsTab() {
+  const { me } = useApp();
+  const cfg = me!.settings.fishing;
   return (
     <div className="grid">
       <Card title="Para o chat" subtitle="Mostre isso para o seu público">
         <div className="cmds">
           <div className="cmd">
             <kbd>!pescar</kbd>
-            <p>Lança a linha. Em alguns segundos sai um peixe (ou uma bota velha). Depois é só esperar para lançar de novo.</p>
+            <p>Lança a linha. {cfg.mode === 'chat' ? 'O peixe (ou uma bota velha) sai na hora' : 'Em alguns segundos sai um peixe (ou uma bota velha)'}. Depois é só esperar para lançar de novo.</p>
           </div>
           <div className="cmd">
             <kbd>!peixes</kbd>

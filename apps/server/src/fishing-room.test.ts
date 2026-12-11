@@ -102,7 +102,21 @@ describe('Pescaria na sala', () => {
     room.handleChat(chat('ana', '!comprar linha turbo'));
     run(room, 3000);
     expect(sent.some((t) => t.startsWith('⚡ ana usou a Linha turbo'))).toBe(true);
-    expect(room.economy.get('twitch:ana')!.c).toBe(coins + 5000 - 150 - 60);
+    // pagou os dois itens; a pesca da linha turbo já saiu (só no chat é na hora) e pode ter rendido moedas
+    expect(room.economy.get('twitch:ana')!.c).toBeGreaterThanOrEqual(coins + 5000 - 150 - 60);
+  });
+
+  it('só no chat o peixe sai na hora; na tela tem a espera da fisgada', () => {
+    const chatRoom = setup('chat');
+    chatRoom.room.handleChat(chat('ana', '!pescar'));
+    run(chatRoom.room, 1500);
+    expect(chatRoom.room.fisherDetail('twitch:ana')?.catches).toBe(1);
+    const screen = setup('screen');
+    screen.room.handleChat(chat('ana', '!pescar'));
+    run(screen.room, 1500);
+    expect(screen.room.fisherDetail('twitch:ana')?.catches ?? 0).toBe(0);
+    run(screen.room, 10_000);
+    expect(screen.room.fisherDetail('twitch:ana')?.catches).toBe(1);
   });
 });
 

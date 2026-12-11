@@ -212,7 +212,8 @@ export class FishingGame {
     if (shoal) luck *= 2;
     if (instant) luck *= 1.3;
     p.lastCastAt = now;
-    const bite = shoal ? 2500 + this.rng() * 2500 : 4000 + this.rng() * 5000;
+    // só no chat não tem lago para assistir: o peixe vem na hora
+    const bite = this.config.mode === 'chat' ? 0 : shoal ? 2500 + this.rng() * 2500 : 4000 + this.rng() * 5000;
     this.casts.set(key, {
       id: ++this.seq,
       key,
