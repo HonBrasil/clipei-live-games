@@ -126,134 +126,148 @@ function MainTab({ reload }: { reload: () => void }) {
   const cfg = me!.settings.fishing;
   const set = (patch: Partial<FishingConfig>) => saveSettings({ fishing: patch });
   const busy = status?.game ?? null;
+  const noObs = cfg.enabled && cfg.mode === 'screen' && status !== null && status.overlays === 0;
   return (
-    <div className="grid">
-      <div className="col">
-        <Card title="Pescaria no ar" right={<Switch label="Pescaria ligada" checked={cfg.enabled} onChange={(v) => set({ enabled: v })} />}>
-          <div className="field">
-            <span className="field-label">Onde a pescaria acontece</span>
-            <Options
-              name="fmode"
-              value={cfg.mode}
-              onChange={(v) => set({ mode: v })}
-              options={[
-                {
-                  value: 'screen' as const,
-                  label: '🖥️ Na tela e no chat',
-                  hint: 'Lago no OBS; o bot anuncia só os peixes raros',
-                },
-                {
-                  value: 'chat' as const,
-                  label: '💬 Só no chat',
-                  hint: 'Nada na tela; o bot conta cada pesca no chat',
-                },
-              ]}
-            />
+    <>
+      {noObs && (
+        <div className="banner" role="status">
+          <div className="grow">
+            <b>O overlay não está aberto no OBS</b>
+            <span>Enquanto ninguém estiver vendo o lago na tela, o bot responde as pescas no chat. Adicione o link do overlay como fonte de navegador no OBS para a pescaria aparecer na live.</span>
           </div>
-          <p className="muted" style={{ marginTop: 0 }}>
-            {!cfg.enabled
-              ? 'Desligada. Ligue para deixar o chat pescar a live inteira (seus mods também ligam com !pescaria ligar).'
-              : cfg.mode === 'chat'
-                ? 'Ligada só no chat: nada aparece no OBS e ela continua rodando mesmo com outro minigame na tela. Pescas que saem juntas vão numa mensagem só, para não lotar o chat.'
-                : 'Ligada: o lago aparece no OBS quando alguém pesca. Se você abrir outro minigame, ela pausa sozinha e volta quando ele terminar.'}
-          </p>
-          {cfg.enabled && busy && cfg.mode !== 'chat' && <p className="chat-error">{BUSY_TEXT[busy]} A pescaria está pausada até ele terminar.</p>}
-          {cfg.enabled && (
-            <div className="actions">
-              <button
-                className="btn primary"
-                disabled={!!busy || !!fishing?.shoalUntil}
-                onClick={async () => {
-                  try {
-                    await api('/api/fishing/shoal', {});
-                    toast('Cardume solto no lago! 🐟', 'ok');
-                    reload();
-                  } catch (err) {
-                    toast((err as Error).message, 'err');
-                  }
-                }}
-              >
-                🐟 {fishing?.shoalUntil ? 'Cardume no lago' : 'Soltar cardume'}
-              </button>
-            </div>
-          )}
-          <p className="muted foot-note">Cardume: peixes raros e pontos em dobro e espera pela metade por alguns minutos. Também vem com raid, e os mods soltam com !cardume.</p>
-        </Card>
-        {cfg.mode === 'chat' ? (
-          <ChatPreview />
-        ) : (
-          <Card title="Onde aparece" subtitle="Escolha o que mover e clique no lugar da tela">
-            <ScreenMap cfg={cfg} set={set} />
+          <Link className="btn" to="/app/overlay">
+            Configurar o OBS
+          </Link>
+        </div>
+      )}
+      <div className="grid">
+        <div className="col">
+          <Card title="Pescaria no ar" right={<Switch label="Pescaria ligada" checked={cfg.enabled} onChange={(v) => set({ enabled: v })} />}>
             <div className="field">
-              <span className="field-label">Fundo do lago</span>
+              <span className="field-label">Onde a pescaria acontece</span>
               <Options
-                tight
-                name="fscene"
-                value={cfg.scene}
-                onChange={(v) => set({ scene: v })}
+                name="fmode"
+                value={cfg.mode}
+                onChange={(v) => set({ mode: v })}
                 options={[
-                  { value: 'transparent' as const, label: 'Transparente' },
-                  { value: 'full' as const, label: 'Cenário completo' },
+                  {
+                    value: 'screen' as const,
+                    label: '🖥️ Na tela e no chat',
+                    hint: 'Lago no OBS; o bot anuncia só os peixes raros',
+                  },
+                  {
+                    value: 'chat' as const,
+                    label: '💬 Só no chat',
+                    hint: 'Nada na tela; o bot conta cada pesca no chat',
+                  },
                 ]}
               />
-              <small className="muted">Transparente mostra só a água por cima do jogo. Cenário completo é um cartão com céu e mata.</small>
             </div>
+            <p className="muted" style={{ marginTop: 0 }}>
+              {!cfg.enabled
+                ? 'Desligada. Ligue para deixar o chat pescar a live inteira (seus mods também ligam com !pescaria ligar).'
+                : cfg.mode === 'chat'
+                  ? 'Ligada só no chat: nada aparece no OBS e ela continua rodando mesmo com outro minigame na tela. Pescas que saem juntas vão numa mensagem só, para não lotar o chat.'
+                  : 'Ligada: o lago aparece no OBS quando alguém pesca. Se você abrir outro minigame, ela pausa sozinha e volta quando ele terminar.'}
+            </p>
+            {cfg.enabled && busy && cfg.mode !== 'chat' && <p className="chat-error">{BUSY_TEXT[busy]} A pescaria está pausada até ele terminar.</p>}
+            {cfg.enabled && (
+              <div className="actions">
+                <button
+                  className="btn primary"
+                  disabled={!!busy || !!fishing?.shoalUntil}
+                  onClick={async () => {
+                    try {
+                      await api('/api/fishing/shoal', {});
+                      toast('Cardume solto no lago! 🐟', 'ok');
+                      reload();
+                    } catch (err) {
+                      toast((err as Error).message, 'err');
+                    }
+                  }}
+                >
+                  🐟 {fishing?.shoalUntil ? 'Cardume no lago' : 'Soltar cardume'}
+                </button>
+              </div>
+            )}
+            <p className="muted foot-note">Cardume: peixes raros e pontos em dobro e espera pela metade por alguns minutos. Também vem com raid, e os mods soltam com !cardume.</p>
+          </Card>
+          {cfg.mode === 'chat' ? (
+            <ChatPreview />
+          ) : (
+            <Card title="Onde aparece" subtitle="Escolha o que mover e clique no lugar da tela">
+              <ScreenMap cfg={cfg} set={set} />
+              <div className="field">
+                <span className="field-label">Fundo do lago</span>
+                <Options
+                  tight
+                  name="fscene"
+                  value={cfg.scene}
+                  onChange={(v) => set({ scene: v })}
+                  options={[
+                    { value: 'transparent' as const, label: 'Transparente' },
+                    { value: 'full' as const, label: 'Cenário completo' },
+                  ]}
+                />
+                <small className="muted">Transparente mostra só a água por cima do jogo. Cenário completo é um cartão com céu e mata.</small>
+              </div>
+              <div className="field">
+                <span className="field-label">Pessoas no ranking</span>
+                <Options
+                  tight
+                  name="ftop"
+                  value={cfg.rankTop}
+                  onChange={(v) => set({ rankTop: v })}
+                  options={[3, 5, 10].map((v) => ({
+                    value: v as 3 | 5 | 10,
+                    label: `Top ${v}`,
+                  }))}
+                />
+              </div>
+              <Check checked={cfg.hint} onChange={(v) => set({ hint: v })}>
+                Mostrar o lembrete "🎣 !pescar" quando ninguém está pescando
+              </Check>
+            </Card>
+          )}
+        </div>
+        <div className="col">
+          <Card title="Regras">
             <div className="field">
-              <span className="field-label">Pessoas no ranking</span>
+              <span className="field-label">Espera entre lançamentos (por pessoa)</span>
               <Options
                 tight
-                name="ftop"
-                value={cfg.rankTop}
-                onChange={(v) => set({ rankTop: v })}
-                options={[3, 5, 10].map((v) => ({
-                  value: v as 3 | 5 | 10,
-                  label: `Top ${v}`,
+                name="fcool"
+                value={cfg.cooldownSec}
+                onChange={(v) => set({ cooldownSec: v })}
+                options={[30, 60, 120, 300].map((v) => ({
+                  value: v,
+                  label: v < 60 ? `${v}s` : `${v / 60} min`,
                 }))}
               />
+              <small className="muted">Espera menor = mais pesca e mais movimento no chat.</small>
             </div>
-            <Check checked={cfg.hint} onChange={(v) => set({ hint: v })}>
-              Mostrar o lembrete "🎣 !pescar" quando ninguém está pescando
-            </Check>
+            <div className="field">
+              <span className="field-label">{cfg.mode === 'chat' ? 'Mensagem de destaque (só para o peixe) a partir de' : 'O bot anuncia no chat'}</span>
+              <Options
+                tight
+                name="fann"
+                value={cfg.announce}
+                onChange={(v) => set({ announce: v })}
+                options={[
+                  { value: 'raro' as const, label: 'Raro ou melhor' },
+                  { value: 'epico' as const, label: 'Épico ou melhor' },
+                  { value: 'lendario' as const, label: 'Só lendário' },
+                  { value: 'nunca' as const, label: 'Nunca' },
+                ]}
+              />
+            </div>
+            <Odds cfg={cfg} />
+            <p className="muted foot-note">Chances de cada pesca sem isca rara nem cardume. Peixe mais pesado vale mais pontos.</p>
+            <CoinsNote />
           </Card>
-        )}
+        </div>
       </div>
-      <div className="col">
-        <Card title="Regras">
-          <div className="field">
-            <span className="field-label">Espera entre lançamentos (por pessoa)</span>
-            <Options
-              tight
-              name="fcool"
-              value={cfg.cooldownSec}
-              onChange={(v) => set({ cooldownSec: v })}
-              options={[30, 60, 120, 300].map((v) => ({
-                value: v,
-                label: v < 60 ? `${v}s` : `${v / 60} min`,
-              }))}
-            />
-            <small className="muted">Espera menor = mais pesca e mais movimento no chat.</small>
-          </div>
-          <div className="field">
-            <span className="field-label">{cfg.mode === 'chat' ? 'Mensagem de destaque (só para o peixe) a partir de' : 'O bot anuncia no chat'}</span>
-            <Options
-              tight
-              name="fann"
-              value={cfg.announce}
-              onChange={(v) => set({ announce: v })}
-              options={[
-                { value: 'raro' as const, label: 'Raro ou melhor' },
-                { value: 'epico' as const, label: 'Épico ou melhor' },
-                { value: 'lendario' as const, label: 'Só lendário' },
-                { value: 'nunca' as const, label: 'Nunca' },
-              ]}
-            />
-          </div>
-          <Odds cfg={cfg} />
-          <p className="muted foot-note">Chances de cada pesca sem isca rara nem cardume. Peixe mais pesado vale mais pontos.</p>
-          <CoinsNote />
-        </Card>
-      </div>
-    </div>
+    </>
   );
 }
 

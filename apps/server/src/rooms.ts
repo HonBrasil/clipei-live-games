@@ -646,7 +646,7 @@ export class Room {
     if (action.type === 'cast')
       this.audit.activity('fishing', { kind: 'fishing', test: this.simulator.status.running || undefined }, `${event.platform}:${event.user.id}`, Date.now());
     // só no chat: sem o lago na tela, avisa (uma vez) quanto falta para lançar de novo
-    if (action.type === 'cooldown' && this.settings.fishing.mode === 'chat') {
+    if (action.type === 'cooldown' && this.fishingInChat()) {
       const key = `${event.platform}:${event.user.id}`;
       const now = Date.now();
       if (now - (this.fishCooldownSaid.get(key) ?? 0) > 20_000) {
@@ -667,6 +667,11 @@ export class Room {
     }
     if (action.type === 'cast') this.broadcastFishing();
     return true;
+  }
+
+  /** A pescaria responde no chat: modo "só no chat" ou modo "na tela" sem nenhum OBS aberto. */
+  fishingInChat() {
+    return this.settings.fishing.mode === 'chat' || this.overlayCount === 0;
   }
 
   /** Cardume (botão do painel, !cardume dos mods ou raid). */
@@ -706,7 +711,8 @@ export class Room {
       return;
     }
     if (!paused) {
-      const chatOnly = this.settings.fishing.mode === 'chat';
+      // "na tela" sem nenhum OBS aberto: ninguém veria a pesca, então responde no chat
+      const chatOnly = this.fishingInChat();
       const eco = this.settings.economy;
       const coinEmoji = eco.enabled ? eco.emoji : '';
       for (const c of f.update(now)) {

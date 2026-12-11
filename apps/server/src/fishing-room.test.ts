@@ -105,3 +105,31 @@ describe('Pescaria na sala', () => {
     expect(room.economy.get('twitch:ana')!.c).toBe(coins + 5000 - 150 - 60);
   });
 });
+
+describe('Pescaria "na tela" sem OBS aberto', () => {
+  beforeEach(() => vi.useFakeTimers({ now: Date.UTC(2026, 11, 10, 22) }));
+  afterEach(() => vi.useRealTimers());
+
+  it('sem nenhum overlay conectado, a pesca aparece no chat (ninguém veria na tela)', () => {
+    const room = new Room('k', 'c1', 'Canal', false);
+    const sent: string[] = [];
+    // só o painel aberto: não conta como OBS
+    room.attach(
+      {
+        readyState: 1,
+        send: (raw: string) => {
+          const m = JSON.parse(raw) as ServerMessage;
+          if (m.type === 'toast') sent.push(m.text);
+        },
+        on: () => {},
+      } as never,
+      'panel',
+    );
+    room.updateSettings({ fishing: { enabled: true, mode: 'screen', announce: 'epico' } });
+    expect(room.overlayCount).toBe(0);
+    expect(room.fishingInChat()).toBe(true);
+    room.handleChat(chat('ana', '!pescar'));
+    for (let i = 0; i < 8 && !sent.some((t) => t.includes('ana')); i++) run(room, 5_000);
+    expect(sent.some((t) => t.includes('ana'))).toBe(true);
+  });
+});
