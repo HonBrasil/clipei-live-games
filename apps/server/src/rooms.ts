@@ -2836,6 +2836,11 @@ export class Room {
   }
 
   /** OBS (overlays) conectados agora. */
+  /** Painéis do streamer abertos agora (prévias contam como painel). */
+  get panelCount() {
+    return [...this.sockets].filter((ws) => this.panels.has(ws) && ws.readyState === 1).length;
+  }
+
   get overlayCount() {
     return [...this.sockets].filter((ws) => !this.panels.has(ws) && ws.readyState === 1).length;
   }

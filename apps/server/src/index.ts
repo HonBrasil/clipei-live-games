@@ -373,11 +373,11 @@ function ytStopChat(channelId: string) {
 }
 
 /** Procura a live ativa do canal e liga o chat dela. */
-async function ytCheck(channelId: string, force = false) {
+async function ytCheck(channelId: string, force = false, every = YT_CHECK_EVERY_MS) {
   const ch = store.getChannel(channelId);
   if (!ch?.youtube || !youtubeConfigured()) return;
   const w = ytState(channelId);
-  if (w.stream || w.checking || (!force && Date.now() - w.lastCheckAt < YT_CHECK_EVERY_MS)) return;
+  if (w.stream || w.checking || (!force && Date.now() - w.lastCheckAt < every)) return;
   w.checking = true;
   w.lastCheckAt = Date.now();
   try {
@@ -479,13 +479,24 @@ function ytFlush(channelId: string) {
   );
 }
 
-// procura a live só de quem está com o OBS aberto (ou com jogo rolando): economiza cota
+/** Sem OBS nem painel aberto, mas com pescaria/expedição/moedas ligadas: procura a live a cada 10 min. */
+const YT_CHECK_IDLE_MS = 10 * 60_000;
+
+/**
+ * Procura a live do YouTube (1 de cota por busca):
+ * - a cada 2 min com OBS aberto, painel aberto ou minigame rodando;
+ * - a cada 10 min se o canal tem jogos que vivem só do chat (pescaria, expedição, moedas),
+ *   que funcionam sem OBS e sem ninguém abrir o painel.
+ */
 setInterval(() => {
   if (!youtubeConfigured()) return;
   for (const ch of store.listChannels()) {
     if (!ch.youtube) continue;
     const room = rooms.byChannelId(ch.id);
-    if (room && (room.overlayCount > 0 || room.activeGame())) void ytCheck(ch.id);
+    if (!room) continue;
+    const s = room.getSettings();
+    if (room.overlayCount > 0 || room.panelCount > 0 || room.activeGame()) void ytCheck(ch.id);
+    else if (s.fishing.enabled || s.expedition.enabled || s.economy.enabled) void ytCheck(ch.id, false, YT_CHECK_IDLE_MS);
   }
 }, 30_000);
 
