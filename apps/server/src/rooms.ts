@@ -148,7 +148,7 @@ import {
 } from '@clipei/shared';
 import { ChatSimulator } from './simulator.ts';
 import { AuditLog } from './audit.ts';
-import { BetBook, parseBetCommand, type BetOption, type GameResults } from '@clipei/games';
+import { BetBook, GameStats, parseBetCommand, type BetOption, type GameResults } from '@clipei/games';
 
 export type ChatSender = (text: string) => Promise<void>;
 
@@ -398,6 +398,9 @@ export class Room {
   private fishCooldownSaid = new Map<string, number>();
   /** Página pública da pescaria (o !ranking manda o link). */
   fishingUrl = '';
+  /** Página pública dos rankings (o !rankings manda). */
+  rankingUrl = '';
+  private rankingSaidAt = 0;
   private lastPenaltyAt = 0;
   private lastKiteAt = 0;
 
@@ -1452,7 +1455,7 @@ export class Room {
     if (next === 'finished' || next === 'stopped') {
       if (next === 'finished') {
         this.say(termoResultAnnouncement(g.scores(3)), 'success');
-        this.payGameRewards('termo', g.results());
+        this.gameEnded('termo', g.results());
       }
       else this.say('🔤 Termo do Chat encerrado pelo streamer.', 'warning');
       this.spawner.fightEnded();
@@ -1524,7 +1527,7 @@ export class Room {
       if (next === 'finished' && g.result) {
         this.say(defenseResultAnnouncement(g.result, g.wave, g.config.waves, g.kills, g.mvp(1)[0] ?? null), g.result === 'won' ? 'success' : 'warning');
         if (g.result === 'won') this.clipVictory(`Defesa da Base · ${g.config.waves} ondas`);
-        this.payGameRewards('defense', g.results());
+        this.gameEnded('defense', g.results());
       } else if (prev === 'lobby' && g.humans === 0) {
         this.say('🏰 Ninguém virou torre dessa vez. Fica para a próxima!', 'warning');
       } else {
@@ -1605,7 +1608,7 @@ export class Room {
       if (next === 'finished') {
         this.say(penaltyResultAnnouncement(g.teamName(g.winner), g.scoreline, g.config, g.mvp), 'success');
         if (g.winner !== null) this.clipVictory(`Pênaltis · ${g.teamName(g.winner)}`);
-        this.payGameRewards('penalty', g.results());
+        this.gameEnded('penalty', g.results());
         this.settleBets('penalty', g.winner === null ? null : g.winner === 0 ? 'a' : 'b');
       } else if (prev === 'lobby') {
         this.say('⚽ Ninguém escolheu time dessa vez. Fica para a próxima!', 'warning');
@@ -1674,7 +1677,7 @@ export class Room {
       if (next === 'finished') {
         this.say(kiteResultAnnouncement(g.nameOf(g.winner), g.winner === null ? 0 : g.cutsOf(g.winner), g.winReason, g.topAparador()), 'success');
         if (g.winner !== null) this.clipVictory(`Pipa Combate · ${g.nameOf(g.winner)}`);
-        this.payGameRewards('kite', g.results());
+        this.gameEnded('kite', g.results());
       } else if (prev === 'lobby' && g.humans === 0) {
         this.say('🪁 Ninguém soltou pipa dessa vez. Fica para a próxima!', 'warning');
       } else {
@@ -1741,7 +1744,7 @@ export class Room {
       if (next === 'finished') {
         this.say(royaleResultAnnouncement(g.nameOf(g.winner), g.winner === null ? 0 : g.killsOf(g.winner), g.size), 'success');
         if (g.winner !== null) this.clipVictory(`Battle Royale · ${g.nameOf(g.winner)}`);
-        this.payGameRewards('royale', g.results());
+        this.gameEnded('royale', g.results());
       } else if (prev === 'lobby' && g.humans === 0) {
         this.say('🪂 Ninguém embarcou dessa vez. Fica para a próxima!', 'warning');
       } else {
@@ -1816,7 +1819,7 @@ export class Room {
           const w = d.winner;
           this.say(duelResultAnnouncement(w === null ? null : d.duelists[w], w === null ? null : d.duelists[1 - w], d.score, d.config.bestOf), 'success');
           if (w !== null) this.clipVictory(`Duelo · ${a} x ${b}`);
-          this.payGameRewards('duel', d.results());
+          this.gameEnded('duel', d.results());
           this.settleBets('duel', w === null ? null : d.duelistKeys[w]);
         } else if (prev === 'lobby') {
           this.say(a ? `🌵 Ninguém aceitou o desafio de ${a}. Fica para a próxima!` : '🌵 Ninguém apareceu para o duelo dessa vez.', 'warning');
@@ -1896,7 +1899,7 @@ export class Room {
         this.say(raceResultAnnouncement(r.podium(), r.humans), 'success');
         this.clipVictory(`Corrida · ${RACE_TRACKS[r.config.track].name}`);
         const res = r.results();
-        this.payGameRewards('race', res);
+        this.gameEnded('race', res);
         // piloto da Clipei (CPU) venceu: ninguém podia palpitar nele, devolve
         this.settleBets('race', res.ranked.find((p) => p.place === 1)?.key ?? null);
       } else if (prev === 'lobby' && r.humans === 0) {
@@ -1975,6 +1978,16 @@ export class Room {
     if (this.settings.expedition.enabled) this.trackExpedition(event);
 
     if (this.handleBetChat(event)) return;
+
+    // !rankings / !placar: link da página com o ranking de todos os minigames
+    if (/^!(rankings|placar)\b/i.test(event.text.trim())) {
+      if (this.rankingUrl && Date.now() - this.rankingSaidAt > 30_000) {
+        this.rankingSaidAt = Date.now();
+        const top = this.stats.ranking('all', 'week', 3);
+        this.say(`🏆 Rankings da semana${top.length ? `: ${top.map((r, i) => `${['🥇', '🥈', '🥉'][i]} ${r.name} ${r.score}`).join(' · ')}` : ''}. Todos os minigames: ${this.rankingUrl}`);
+      }
+      return;
+    }
 
     const loopCmd = parseLoopChatCommand(event);
     if (loopCmd) {
@@ -2477,6 +2490,19 @@ export class Room {
       this.tickAudit(now);
     }
     if (now - this.lastStatusAt >= STATUS_EVERY_MS && this.sockets.size) this.broadcastStatus();
+  }
+
+  // ─── Ranking e prêmios no fim das partidas ─────────────────
+
+  /** Ranking salvo de todos os minigames (a sala demo fica só na memória). */
+  stats = new GameStats(null);
+  statsBound = false;
+
+  /** Uma partida terminou: soma no ranking e paga os prêmios em moedas. */
+  private gameEnded(game: RewardGameId, r: GameResults) {
+    // o chat simulado (aba Testar) fica de fora do ranking: o placar ignora quem é "simulator:"
+    this.stats.record(game, r);
+    this.payGameRewards(game, r);
   }
 
   // ─── Prêmios em moedas ─────────────────────────────────────
@@ -3077,7 +3103,7 @@ export class Room {
       if (event.type === 'victory') this.clipVictory();
       if (event.type === 'victory' || event.type === 'escaped' || event.type === 'stopped') {
         this.recordFight(event.type);
-        if (event.type !== 'stopped' && this.game) this.payGameRewards('boss', this.game.results());
+        if (event.type !== 'stopped' && this.game) this.gameEnded('boss', this.game.results());
       }
       const text = bossAnnouncement(event, this.lastConfig.name);
       if (!text) continue;

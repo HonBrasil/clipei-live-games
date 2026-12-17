@@ -19,6 +19,11 @@ import {
   type TermoConfig,
   type PublicShop,
   type PublicFishing,
+  type PublicRanking,
+  type RankingGameId,
+  type RankingRow,
+  type RankingTab,
+  RANKING_TABS,
   type PlanFeature,
   featureName,
   tierFor,
@@ -80,7 +85,7 @@ import {
   verifyKickSignature,
 } from './kick/api.ts';
 import { mapKickEvent } from './kick/events.ts';
-import { Economy, FishingGame } from '@clipei/games';
+import { Economy, FishingGame, GameStats } from '@clipei/games';
 import { YT_BOT_SCOPES, YT_STREAMER_SCOPES, YoutubeApiError, youtubeConfigured, ytActiveBroadcast, ytAuthorizeUrl, ytEnsureFresh, ytExchangeCode, ytMe, ytSendChat } from './youtube/api.ts';
 import { YoutubeChatStream } from './youtube/chat.ts';
 import { mapYoutubeItem } from './youtube/events.ts';
@@ -615,6 +620,10 @@ function roomFor(ch: StoredChannel): Room {
     };
     room.auditBound = true;
   }
+  if (!room.statsBound) {
+    room.stats = new GameStats(store.getStats(ch.id), (st) => store.saveStats(ch.id, st));
+    room.statsBound = true;
+  }
   if (!room.fishingBound) {
     room.fishing = new FishingGame(store.getFishing(ch.id), (f) => store.saveFishing(ch.id, f));
     room.termoSave = {
@@ -636,6 +645,7 @@ function roomFor(ch: StoredChannel): Room {
     };
     room.shopUrl = `${config.webUrl}/loja/${encodeURIComponent((ch.login || ch.kick?.slug || '').toLowerCase())}`;
     room.fishingUrl = `${config.webUrl}/pesca/${encodeURIComponent((ch.login || ch.kick?.slug || '').toLowerCase())}`;
+    room.rankingUrl = `${config.webUrl}/ranking/${encodeURIComponent((ch.login || ch.kick?.slug || '').toLowerCase())}`;
     room.avatarBots = () => [store.getBot()?.login, store.getKickBot()?.name].filter((n): n is string => !!n).map((n) => n.toLowerCase());
     // quem está no chat da Twitch sem falar (precisa da permissão nova; sem ela, só quem fala)
     room.chattersFetch = async () => {
@@ -1969,6 +1979,66 @@ app.get('/api/fishing/stats', async (req) => {
 });
 
 /** Página pública da pescaria: ranking, recordes e o catálogo de peixes do canal. */
+/** Próxima segunda 0h em Brasília (virada da semana dos rankings). */
+function nextWeekReset(now = Date.now()) {
+  const br = new Date(now - 3 * 3600_000);
+  const day = (br.getUTCDay() + 6) % 7; // segunda = 0
+  return Date.UTC(br.getUTCFullYear(), br.getUTCMonth(), br.getUTCDate() - day + 7) + 3 * 3600_000;
+}
+
+/** Ranking de uma aba (todos somados, um minigame ou a pescaria). */
+function rankingRows(room: Room, tab: RankingTab, period: 'week' | 'total', limit: number): RankingRow[] {
+  if (tab !== 'fishing') return room.stats.ranking(tab, period, limit);
+  room.fishing.config = room.fishingCfg();
+  return room.fishing.fishers('', 2000)
+    .filter((f) => (period === 'week' ? f.week : f.total) > 0 && !f.key.startsWith('simulator:'))
+    .map((f) => ({ key: f.key, name: f.name, score: period === 'week' ? f.week : f.total, wins: 0, podiums: 0, games: f.catches, at: 0 }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+}
+
+/** Ranking público dos minigames: página e modo OBS (/ranking/<login>). */
+app.get<{ Params: { login: string }; Querystring: { jogo?: string; periodo?: string; limite?: string } }>('/api/public/ranking/:login', async (req, reply): Promise<PublicRanking | undefined> => {
+  // /ranking/demo mostra a sala de demonstração
+  const ch = req.params.login === 'demo' ? null : store.getChannelByLogin(req.params.login);
+  if (!ch && req.params.login !== 'demo') {
+    reply.code(404).send({ error: 'Canal não encontrado' });
+    return;
+  }
+  const room = ch ? roomFor(ch) : rooms.byOverlayKey(DEMO_KEY)!;
+  const tab = (RANKING_TABS as string[]).includes(String(req.query.jogo)) ? (req.query.jogo as RankingTab) : 'all';
+  const period = req.query.periodo === 'geral' || req.query.periodo === 'total' ? 'total' : 'week';
+  const limit = Math.max(3, Math.min(50, Number(req.query.limite) || 10));
+  const tabs = RANKING_TABS.map((id) => ({ id, players: id === 'all' ? 0 : rankingRows(room, id, period, 2000).length })).map((t) => ({
+    ...t,
+    players: t.id === 'all' ? room.stats.ranking('all', period, 5000).length : t.players,
+  }));
+  reply.header('cache-control', 'public, max-age=10');
+  return {
+    channel: ch?.displayName ?? 'Demo',
+    login: ch?.login ?? 'demo',
+    tab,
+    period,
+    rows: rankingRows(room, tab, period, limit),
+    tabs: tabs.filter((t) => t.players > 0 || t.id === 'all'),
+    resetsAt: nextWeekReset(),
+    updatedAt: Date.now(),
+  };
+});
+
+/** Zerar o ranking (painel). */
+app.post<{ Body: { tab?: string; period?: string } }>('/api/ranking/reset', async (req, reply) => {
+  const ch = currentChannel(req);
+  if (!ch) return reply.code(401).send({ error: 'Entre com a sua conta.' });
+  const room = roomFor(ch);
+  const tab = req.body?.tab;
+  const period = req.body?.period === 'all' ? 'all' : 'week';
+  if (tab === 'fishing') return reply.code(400).send({ error: 'O ranking da pescaria se zera na aba Pescadores.' });
+  if (tab !== 'all' && !(RANKING_TABS as string[]).includes(String(tab))) return reply.code(400).send({ error: 'Minigame inválido' });
+  room.stats.reset(tab as RankingGameId | 'all', period);
+  return { ok: true };
+});
+
 app.get<{ Params: { login: string } }>('/api/public/fishing/:login', async (req, reply) => {
   const ch = req.params.login === 'demo' ? null : store.getChannelByLogin(req.params.login);
   if (!ch && req.params.login !== 'demo') return reply.code(404).send({ error: 'Canal não encontrado.' });

@@ -5054,3 +5054,43 @@ export interface AdminAudit {
   now: number;
   keepDays: number;
 }
+
+// ─── Rankings dos minigames (página pública e OBS) ──────────
+
+/** Minigames com ranking salvo (os mesmos que pagam prêmio). */
+export type RankingGameId = RewardGameId;
+/** Abas da página: todos somados, cada minigame e a pescaria (que tem ranking próprio). */
+export type RankingTab = 'all' | RankingGameId | 'fishing';
+export const RANKING_TABS: RankingTab[] = ['all', 'boss', 'race', 'duel', 'royale', 'kite', 'penalty', 'defense', 'termo', 'fishing'];
+
+export interface RankingRow {
+  key: string;
+  name: string;
+  /** pontos do ranking (pescaria: pontos da pesca) */
+  score: number;
+  wins: number;
+  podiums: number;
+  /** partidas (pescaria: peixes) */
+  games: number;
+  /** última vez que jogou */
+  at: number;
+}
+
+export function rankingTabInfo(t: RankingTab): { name: string; emoji: string } {
+  if (t === 'all') return { name: 'Geral', emoji: '🏆' };
+  if (t === 'fishing') return { name: 'Pescaria', emoji: '🎣' };
+  return { name: LOOP_GAME_INFO[t]?.name ?? t, emoji: LOOP_GAME_INFO[t]?.emoji ?? '🎮' };
+}
+
+export interface PublicRanking {
+  channel: string;
+  login: string;
+  tab: RankingTab;
+  period: 'week' | 'total';
+  rows: RankingRow[];
+  /** abas com alguém no ranking (no período pedido) */
+  tabs: { id: RankingTab; players: number }[];
+  /** próxima virada da semana (segunda 0h em Brasília) */
+  resetsAt: number;
+  updatedAt: number;
+}

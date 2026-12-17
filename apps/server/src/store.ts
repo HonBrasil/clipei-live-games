@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from '
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { newTrial, type AuditSave, type ClipRecord, type FightRecord, type FishReward, type RoomSettings, type Subscription } from '@clipei/shared';
-import type { AvatarSave, ExpeditionSave, FishingSave, TermoSave, WalletSave } from '@clipei/games';
+import type { AvatarSave, ExpeditionSave, FishingSave, GameStatsSave, TermoSave, WalletSave } from '@clipei/games';
 import { config } from './config.ts';
 import { SupabaseKv } from './kv.ts';
 
@@ -96,6 +96,7 @@ interface StoreShape {
   avatars?: Record<string, AvatarSave>;
   wallets?: Record<string, WalletSave>;
   expedition?: Record<string, ExpeditionSave>;
+  stats?: Record<string, GameStatsSave>;
 }
 
 const FILE = resolve(config.dataDir, 'store.json');
@@ -128,6 +129,7 @@ export async function initStore() {
     else if (r.key.startsWith('avatars:')) (next.avatars ??= {})[r.key.slice(8)] = r.value as AvatarSave;
     else if (r.key.startsWith('wallet:')) (next.wallets ??= {})[r.key.slice(7)] = r.value as WalletSave;
     else if (r.key.startsWith('expedition:')) (next.expedition ??= {})[r.key.slice(11)] = r.value as ExpeditionSave;
+    else if (r.key.startsWith('stats:')) (next.stats ??= {})[r.key.slice(6)] = r.value as GameStatsSave;
     else if (r.key.startsWith('channel:')) next.channels[r.key.slice(8)] = r.value as StoredChannel;
     persisted.set(r.key, JSON.stringify(r.value));
   }
@@ -169,6 +171,7 @@ async function flush() {
   for (const [id, t] of Object.entries(data.avatars ?? {})) if (data.channels[id]) current.set(`avatars:${id}`, JSON.stringify(t));
   for (const [id, t] of Object.entries(data.wallets ?? {})) if (data.channels[id]) current.set(`wallet:${id}`, JSON.stringify(t));
   for (const [id, t] of Object.entries(data.expedition ?? {})) if (data.channels[id]) current.set(`expedition:${id}`, JSON.stringify(t));
+  for (const [id, t] of Object.entries(data.stats ?? {})) if (data.channels[id]) current.set(`stats:${id}`, JSON.stringify(t));
   const changed = [...current].filter(([k, json]) => persisted.get(k) !== json).map(([key, json]) => ({ key, json }));
   const removed = [...persisted.keys()].filter((k) => !current.has(k));
   if (!changed.length && !removed.length) return;
@@ -396,12 +399,19 @@ export const store = {
     if (data.avatars) delete data.avatars[id];
     if (data.wallets) delete data.wallets[id];
     if (data.expedition) delete data.expedition[id];
+    if (data.stats) delete data.stats[id];
     save();
   },
   getFishing: (id: string) => data.fishing?.[id] ?? null,
   /** O objeto da pescaria é o mesmo que o jogo altera: só marca para gravar. */
   saveFishing(id: string, f: FishingSave) {
     (data.fishing ??= {})[id] = f;
+    save();
+  },
+  getStats: (id: string) => data.stats?.[id] ?? null,
+  /** Ranking dos minigames: o objeto é o mesmo que o jogo altera, só marca para gravar. */
+  saveStats(id: string, s: GameStatsSave) {
+    (data.stats ??= {})[id] = s;
     save();
   },
   getWallets: (id: string) => data.wallets?.[id] ?? null,

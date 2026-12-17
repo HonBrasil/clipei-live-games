@@ -21,3 +21,4 @@ export * from './giveaway.ts';
 export * from './expedition.ts';
 export * from './results.ts';
 export * from './bets.ts';
+export * from './stats.ts';

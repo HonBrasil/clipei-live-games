@@ -35,6 +35,8 @@ import { ShopPage } from './pages/ShopPage.tsx';
 import { GiveawayPage } from './pages/GiveawayPage.tsx';
 import { PublicShopPage } from './pages/PublicShop.tsx';
 import { PublicFishingPage } from './pages/PublicFishing.tsx';
+import { PublicRankingPage } from './pages/PublicRanking.tsx';
+import { RankingsPage } from './pages/RankingsPage.tsx';
 import { PrivacyPage, TermsPage } from './pages/Legal.tsx';
 
 createRoot(document.getElementById('root')!).render(
@@ -45,6 +47,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/entrar" element={<Login />} />
         <Route path="/loja/:login" element={<PublicShopPage />} />
         <Route path="/pesca/:login" element={<PublicFishingPage />} />
+        <Route path="/ranking/:login" element={<PublicRankingPage />} />
         <Route path="/privacidade" element={<PrivacyPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/termos" element={<TermsPage />} />
@@ -93,6 +96,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="testar" element={<TestPage />} />
           <Route path="plano" element={<PlanPage />} />
           <Route path="conta" element={<Account />} />
+          <Route path="rankings" element={<RankingsPage />} />
           <Route path="admin" element={<Admin />} />
           <Route path="admin/canal/:id" element={<AdminAudit />} />
         </Route>

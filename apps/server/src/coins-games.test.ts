@@ -69,6 +69,11 @@ describe('Moedas nos minigames', () => {
     // vencedor leva o 1º lugar; o outro, a participação
     expect([coins(room, 'ana'), coins(room, 'beto')].sort((a, b) => a - b)).toEqual([5, 100]);
     expect(toasts.some((t) => t.includes('Prêmios em moedas'))).toBe(true);
+    // e o duelo entrou no ranking: o vencedor com 1 vitória, os dois com 1 partida
+    const rank = room.stats.ranking('duel', 'week');
+    expect(rank).toHaveLength(2);
+    expect(rank[0]).toMatchObject({ wins: 1, games: 1, score: 11 });
+    expect(rank[1]).toMatchObject({ wins: 0, games: 1, score: 1 });
   });
 
   it('Pênaltis cancelado: palpites devolvidos', () => {
