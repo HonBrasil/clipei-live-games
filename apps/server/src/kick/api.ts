@@ -124,6 +124,8 @@ export interface KickUser {
   user_id: number;
   name: string;
   profile_picture?: string;
+  /** só vem para o próprio usuário autorizado */
+  email?: string;
 }
 
 export interface KickChannel {
@@ -144,6 +146,7 @@ export async function kickMe(token: string) {
     id: String(user.user_id),
     name: user.name,
     avatar: user.profile_picture || undefined,
+    email: user.email || undefined,
     slug: channel?.slug ?? user.name.toLowerCase(),
     live: Boolean(channel?.stream?.is_live),
   };

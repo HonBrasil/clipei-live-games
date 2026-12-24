@@ -5420,3 +5420,42 @@ html.obs-page #root {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ─── Conta: e-mail de contato ────────────────────────────── */
+.account-cards {
+  display: grid;
+  gap: 16px;
+}
+.email-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+.email-form .field {
+  flex: 1 1 240px;
+  margin-bottom: 0;
+}
+.email-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.email-note.err {
+  color: var(--danger, #ff6b81);
+}
+.admin-mail {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+  text-decoration: none;
+  /* a tabela já é apertada: o e-mail quebra em vez de criar rolagem lateral */
+  overflow-wrap: anywhere;
+}
+a.admin-mail:hover {
+  color: var(--accent);
+}
+.admin-mail.none {
+  color: var(--text-3);
+}

@@ -1,10 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { newTrial, type AuditSave, type ClipRecord, type FightRecord, type FishReward, type RoomSettings, type Subscription } from '@clipei/shared';
+import { cleanEmail, newTrial, type AuditSave, type ClipRecord, type ContactSource, type FightRecord, type FishReward, type RoomSettings, type Subscription } from '@clipei/shared';
 import type { AvatarSave, ExpeditionSave, FishingSave, GameStatsSave, TermoSave, WalletSave } from '@clipei/games';
 import { config } from './config.ts';
 import { SupabaseKv } from './kv.ts';
+import { deriveKey, hasTokens, openRow, sealRow } from './secrets.ts';
 
 /**
  * Armazenamento simples em JSON para o MVP.
@@ -44,6 +45,14 @@ export interface StoredYoutubeBot {
   tokens: OAuthTokens;
 }
 
+/** E-mail do streamer para os avisos da assinatura (vencimento). */
+export interface Contact {
+  /** vazio = o streamer removeu o e-mail na página Conta (não preencher de novo pelo login) */
+  email: string;
+  source: ContactSource;
+  at: number;
+}
+
 /**
  * Conta de streamer na Clipei. O id é o id da Twitch (contas antigas e de quem
  * entra pela Twitch) ou "kick:<id>" para quem entra só pela Kick.
@@ -68,6 +77,7 @@ export interface StoredChannel {
   history?: FightRecord[];
   /** Teste/assinatura. Criada no primeiro acesso (teste de 7 dias). */
   subscription?: Subscription;
+  contact?: Contact;
 }
 
 export interface StoredBot {
@@ -113,14 +123,26 @@ function load(): StoreShape {
   return { channels: {}, bot: null };
 }
 
+/** Chaves para abrir os tokens do banco (a atual e, durante uma troca, a antiga). */
+const tokenKeys = [config.tokens.key, config.tokens.oldKey].filter(Boolean).map(deriveKey);
+/** Chave para gravar os tokens cifrados; null = grava em texto puro. */
+const sealKey = config.tokens.key && !config.tokens.plaintext ? tokenKeys[0]! : null;
+
 /** Carrega tudo do Supabase antes do servidor começar (chamado uma vez no início). */
 export async function initStore() {
   if (!remote) return;
   const rows = await remote.all();
   const next: StoreShape = { channels: {}, bot: null };
+  /** linhas gravadas no formato errado (texto puro com a chave ligada, ou o contrário): regravar */
+  const rewrite: string[] = [];
   for (const r of rows) {
     // jogos em andamento: lidos e apagados por conta própria (liveStore), fora da sincronização geral
     if (r.key.startsWith(LIVE_PREFIX) || r.key.startsWith(AUDIT_PREFIX)) continue;
+    if (hasTokens(r.key)) {
+      // falha aqui derruba a inicialização de propósito: melhor não subir do que subir sem os tokens
+      const found = openRow(r.key, r.value, tokenKeys);
+      if (sealKey ? found.plain > 0 || (config.tokens.oldKey && found.sealed > 0) : found.sealed > 0) rewrite.push(r.key);
+    }
     if (r.key === 'bot') next.bot = r.value as StoredBot;
     else if (r.key === 'ytbot') next.ytBot = r.value as StoredYoutubeBot;
     else if (r.key === 'kickbot') next.kickBot = r.value as StoredKickBot;
@@ -135,6 +157,11 @@ export async function initStore() {
   }
   data = next;
   console.log(`[store] Supabase: ${Object.keys(next.channels).length} canais carregados`);
+  if (rewrite.length) {
+    for (const k of rewrite) persisted.delete(k);
+    console.log(`[store] tokens: regravando ${rewrite.length} linhas ${sealKey ? 'com criptografia' : 'em texto puro'}`);
+    save();
+  }
 }
 
 // ─── Gravação ────────────────────────────────────────────────
@@ -176,7 +203,8 @@ async function flush() {
   const removed = [...persisted.keys()].filter((k) => !current.has(k));
   if (!changed.length && !removed.length) return;
   try {
-    await remote.upsert(changed);
+    // `persisted` guarda o JSON em texto puro (o IV muda a cada gravação); só o que vai ao banco é cifrado
+    await remote.upsert(sealKey ? changed.map((c) => (hasTokens(c.key) ? { key: c.key, json: JSON.stringify(sealRow(c.key, JSON.parse(c.json), sealKey)) } : c)) : changed);
     await remote.remove(removed);
     for (const { key, json } of changed) persisted.set(key, json);
     for (const k of removed) persisted.delete(k);
@@ -202,10 +230,11 @@ export const store = {
   getChannelByYoutubeId: (ytChannelId: string) => Object.values(data.channels).find((c) => c.youtube?.channelId === ytChannelId) ?? null,
   getChannelByOverlayKey: (key: string) => Object.values(data.channels).find((c) => c.overlayKey === key) ?? null,
   listChannels: () => Object.values(data.channels),
-  upsertChannel(input: Omit<StoredChannel, 'overlayKey' | 'connectedAt' | 'settings' | 'rewardId' | 'clips' | 'kick' | 'youtube'>) {
+  upsertChannel(input: Omit<StoredChannel, 'overlayKey' | 'connectedAt' | 'settings' | 'rewardId' | 'clips' | 'kick' | 'youtube' | 'contact'>) {
     const existing = data.channels[input.id];
     data.channels[input.id] = {
       ...input,
+      contact: existing?.contact,
       kick: existing?.kick,
       youtube: existing?.youtube,
       settings: existing?.settings,
@@ -254,6 +283,26 @@ export const store = {
     Object.assign(sub, patch);
     save();
     return sub;
+  },
+  /**
+   * E-mail que veio do login numa plataforma. Não troca o que o streamer digitou (ou removeu)
+   * na página Conta, nem o e-mail que veio de outra plataforma.
+   */
+  captureEmail(id: string, value: unknown, source: Exclude<ContactSource, 'manual'>) {
+    const ch = data.channels[id];
+    const email = cleanEmail(value);
+    if (!ch || !email) return;
+    if (ch.contact && ch.contact.source !== source) return;
+    if (ch.contact?.email === email) return;
+    ch.contact = { email, source, at: Date.now() };
+    save();
+  },
+  /** E-mail digitado na página Conta ('' = remover e não receber avisos). */
+  setEmail(id: string, email: string) {
+    const ch = data.channels[id];
+    if (!ch) return;
+    ch.contact = { email, source: 'manual', at: Date.now() };
+    save();
   },
   foundersUsed: () => Object.values(data.channels).filter((c) => c.subscription?.founderNumber != null).length,
   updateChannelSettings(id: string, settings: RoomSettings) {
@@ -335,6 +384,7 @@ export const store = {
     into.youtube = into.youtube ?? from.youtube;
     into.settings = into.settings ?? from.settings;
     into.subscription = into.subscription ?? from.subscription;
+    into.contact = into.contact ?? from.contact;
     into.overlayKey = from.overlayKey;
     into.clips = [...(from.clips ?? []), ...(into.clips ?? [])].slice(0, 20);
     if (data.fishing?.[fromId]) {
@@ -423,7 +473,8 @@ export const store = {
   getChannelByLogin: (login: string) => {
     const l = login.toLowerCase();
     const all = Object.values(data.channels);
-    return all.find((c) => c.login.toLowerCase() === l) ?? all.find((c) => c.kick?.slug.toLowerCase() === l) ?? null;
+    // conta da Twitch primeiro: uma conta só da Kick ou do YouTube com o mesmo nome não toma o endereço dela
+    return all.find((c) => c.tokens && c.login.toLowerCase() === l) ?? all.find((c) => c.login.toLowerCase() === l) ?? all.find((c) => c.kick?.slug.toLowerCase() === l) ?? null;
   },
   getExpedition: (id: string) => data.expedition?.[id] ?? null,
   saveExpedition(id: string, e: ExpeditionSave) {

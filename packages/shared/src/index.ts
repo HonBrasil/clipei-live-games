@@ -2324,6 +2324,23 @@ export interface ConnectionHealth {
   checkedAt: number;
 }
 
+/** De onde veio o e-mail da conta: do login na plataforma ou digitado na página Conta. */
+export type ContactSource = 'twitch' | 'kick' | 'manual';
+
+export interface ContactView {
+  /** vazio = sem e-mail (nunca informado ou removido pelo streamer) */
+  email: string;
+  source: ContactSource | null;
+}
+
+/** Confere o formato do e-mail e devolve em minúsculas, ou null se não servir. */
+export function cleanEmail(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const email = value.trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[a-z]{2,}$/.test(email)) return null;
+  return email;
+}
+
 export interface MeResponse {
   demo: boolean;
   settings: RoomSettings;
@@ -2380,6 +2397,8 @@ export interface MeResponse {
     displayName: string;
     avatar?: string;
   } | null;
+  /** E-mail para os avisos da assinatura (null no modo demo). */
+  contact: ContactView | null;
   overlayKey: string;
   twitch: {
     configured: boolean;
@@ -2707,6 +2726,8 @@ export interface Subscription {
   passUntil?: number | null;
   /** Já assinava antes dos planos novos: paga o preço antigo do Completo. */
   priceLock?: 'v1' | null;
+  /** Avisos de vencimento por e-mail já enviados para o período `periodEnd` (dias antes: 5, 2, 0). */
+  reminders?: { periodEnd: number; sent: number[] };
   /** Versão do modelo (2 = planos Grátis/Essencial/Completo). */
   v?: 2;
 }
@@ -2884,8 +2905,14 @@ export interface AdminOverview {
     games7d: number;
     connectedAt: number;
     billing: BillingView;
+    /** e-mail de contato do streamer ('' = não informado) */
+    email: string;
+    /** avisos de vencimento já enviados para o período atual (dias antes: 5, 2, 0) */
+    remindersSent: number[];
   }[];
   founders: { used: number; total: number };
+  /** envio de e-mails configurado no servidor */
+  emailReady: boolean;
 }
 
 // ─── Corrida ────────────────────────────────────────────────

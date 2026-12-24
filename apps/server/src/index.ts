@@ -52,16 +52,22 @@ import {
   type SimulatorStatus,
   type AdminOverview,
   type SupportKind,
+  cleanEmail,
+  type ContactView,
 } from '@clipei/shared';
 import { config, twitchConfigured } from './config.ts';
 import { auditStore, flushStore, initStore, liveStore, store, type LiveSave, type StoredChannel } from './store.ts';
 import { AUDIT_IMPORT_V, AuditLog } from './audit.ts';
+import { isAdminAccount } from './admin.ts';
+import { check as checkRate, RateLimiter } from './ratelimit.ts';
+import { emailConfigured, sendEmail } from './email.ts';
+import { dueReminder, markSent, reminderEmail, sentReminders } from './reminders.ts';
 /** Quando a auditoria entrou no ar (10/12/2026 10:51 em Brasília): antes disso só há histórico importado. */
 const AUDIT_STARTED_AT = Date.UTC(2026, 11, 10, 13, 51);
 import * as billing from './billing.ts';
 import { ipConfigured } from './infinitepay.ts';
 import { RoomManager, type LiveRoomDump, type Room } from './rooms.ts';
-import { BOT_SCOPES, STREAMER_SCOPES, getChatters, authorizeUrl, ensureFresh, exchangeCode, getAppToken, getMe, helix, sendChatMessage } from './twitch/api.ts';
+import { BOT_SCOPES, STREAMER_OPTIONAL_SCOPES, STREAMER_SCOPES, getChatters, authorizeUrl, ensureFresh, exchangeCode, getAppToken, getMe, helix, sendChatMessage } from './twitch/api.ts';
 import { TwitchEventSub } from './twitch/eventsub.ts';
 import type { EventSubSocket } from './twitch/socket.ts';
 import { SUPPORT_SCOPES, createClip, createSupportSocket, deleteCustomReward, resolveRedemption, saveCustomReward, setRewardPaused, upsertReward } from './twitch/channel.ts';
@@ -111,6 +117,31 @@ const app = Fastify({
 
 await app.register(cookie, { secret: config.sessionSecret });
 await app.register(websocket);
+
+// ─── Limite de requisições ───────────────────────────────────
+// Regras em ratelimit.ts. RATE_LIMIT=off desliga na hora (variável do servidor), se um dia atrapalhar uma live.
+if (config.rateLimit) {
+  const limiter = new RateLimiter();
+  setInterval(() => limiter.sweep(), 60_000).unref();
+  const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.split(',')[0]?.trim() || '';
+  app.addHook('onRequest', async (req, reply) => {
+    const path = req.url.split('?')[0]!;
+    const raw = req.cookies[SESSION_COOKIE];
+    const session = raw ? req.unsignCookie(raw) : null;
+    const result = checkRate(limiter, req.method, path, {
+      account: session?.valid && session.value ? session.value : null,
+      // a Vercel informa o IP de quem acessou o site; a Railway, o IP que conectou nela
+      clientIp: header(req.headers['x-vercel-forwarded-for']) || req.ip,
+      originIp: header(req.headers['x-real-ip']) || req.socket.remoteAddress || req.ip,
+    });
+    if (result.ok) return;
+    if (result.first) req.log.warn({ rule: result.rule, key: result.key, path }, 'limite de requisições atingido');
+    return reply
+      .code(429)
+      .header('Retry-After', result.retryAfter)
+      .send({ error: `Muitas requisições em pouco tempo. Aguarde ${result.retryAfter} s e tente de novo.` });
+  });
+}
 
 const rooms = new RoomManager();
 rooms.ensure(DEMO_KEY, 'demo', 'Canal demo', true);
@@ -1152,7 +1183,7 @@ app.get<{ Querystring: { as?: string } }>('/api/auth/twitch/login', async (req, 
     ...cookieOpts,
     maxAge: 600,
   });
-  const scopes = role === 'bot' ? BOT_SCOPES : STREAMER_SCOPES;
+  const scopes = role === 'bot' ? BOT_SCOPES : [...STREAMER_SCOPES, ...STREAMER_OPTIONAL_SCOPES];
   // force_verify no bot para permitir trocar de conta na tela da Twitch
   return reply.redirect(authorizeUrl(scopes, state, role === 'bot'));
 });
@@ -1200,6 +1231,7 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/ap
     });
     // entrou antes só com a Kick: junta tudo na conta da Twitch
     if (previous && (previous.id.startsWith('kick:') || previous.id.startsWith('yt:'))) ch = store.mergeInto(previous.id, ch.id) ?? ch;
+    store.captureEmail(ch.id, me.email, 'twitch');
     activateChannel(ch, true);
     auditLogin(ch, 'Twitch');
     reply.setCookie(SESSION_COOKIE, ch.id, {
@@ -1380,6 +1412,7 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/ap
         ch = store.createKickAccount(link);
       }
     }
+    store.captureEmail(ch.id, me.email, 'kick');
     activateChannel(ch);
     auditLogin(ch, 'Kick');
     reply.setCookie(SESSION_COOKIE, ch.id, {
@@ -1493,6 +1526,22 @@ app.post<{ Body: { confirm?: string } }>('/api/account/delete', async (req, repl
   return { ok: true };
 });
 
+/** E-mail para os avisos da assinatura. Corpo: { email } ('' remove e para os avisos). */
+app.post<{ Body: { email?: unknown } }>('/api/account/email', async (req, reply) => {
+  const ch = currentChannel(req);
+  if (!ch) return reply.code(401).send({ error: 'Entre na sua conta' });
+  const raw = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  const email = raw ? cleanEmail(raw) : '';
+  if (email === null) return reply.code(400).send({ error: 'Esse e-mail não parece válido. Confira e tente de novo.' });
+  store.setEmail(ch.id, email);
+  return { ok: true, contact: contactView(ch.id) };
+});
+
+function contactView(id: string): ContactView {
+  const c = store.getChannel(id)?.contact;
+  return { email: c?.email ?? '', source: c?.source ?? null };
+}
+
 app.post('/api/auth/logout', async (_req, reply) => {
   reply.clearCookie(SESSION_COOKIE, { path: '/' });
   return { ok: true };
@@ -1514,6 +1563,7 @@ app.get('/api/me', async (req): Promise<MeResponse> => {
           avatar: ch.avatar,
         }
       : null,
+    contact: ch ? contactView(ch.id) : null,
     overlayKey: room.key,
     twitch: {
       configured: twitchConfigured(),
@@ -2501,7 +2551,7 @@ app.get('/api/admin/overview', async (req, reply): Promise<AdminOverview | undef
   }
   const bot = store.getBot();
   return {
-    openAdmin: !config.twitch.botAdmins.length,
+    openAdmin: !config.twitch.botAdmins.length && !config.twitch.adminIds.length,
     platforms: {
       twitch: twitchConfigured(),
       kick: kickConfigured(),
@@ -2538,12 +2588,49 @@ app.get('/api/admin/overview', async (req, reply): Promise<AdminOverview | undef
           ...auditSummary(room?.audit.list() ?? new AuditLog(auditStore.get(c.id)).list()),
           connectedAt: c.connectedAt,
           billing: billing.view(c.id)!,
+          email: c.contact?.email ?? '',
+          remindersSent: c.subscription ? sentReminders(c.subscription) : [],
         };
       })
       .sort((a, b) => b.connectedAt - a.connectedAt),
     founders: { used: store.foundersUsed(), total: FOUNDER_SLOTS },
+    emailReady: emailConfigured(),
   };
 });
+
+// ─── Avisos de vencimento por e-mail ─────────────────────────
+// Regras em reminders.ts. Confere a cada 15 min; cada aviso sai uma vez por período pago.
+
+/** tentativas que falharam nesta execução do servidor: para de insistir depois de 3 (e-mail recusado etc.) */
+const reminderFailures = new Map<string, number>();
+
+async function sendDueReminders(now = Date.now()) {
+  if (!emailConfigured()) return;
+  for (const ch of store.listChannels()) {
+    const sub = ch.subscription;
+    const to = ch.contact?.email;
+    if (!sub || !to) continue;
+    const stage = dueReminder(sub, now);
+    if (stage === null) continue;
+    const key = `venc-${ch.id}-${sub.periodEnd}-${stage}`;
+    if ((reminderFailures.get(key) ?? 0) >= 3) continue;
+    try {
+      const mail = reminderEmail({ name: ch.displayName, sub, now, webUrl: config.webUrl });
+      await sendEmail({ to, ...mail, idempotencyKey: key });
+      store.updateSubscription(ch.id, { reminders: markSent(sub, stage) });
+      app.log.info({ channelId: ch.id, stage }, 'aviso de vencimento enviado');
+    } catch (err) {
+      reminderFailures.set(key, (reminderFailures.get(key) ?? 0) + 1);
+      app.log.error({ channelId: ch.id, stage, err: (err as Error).message }, 'falha ao enviar o aviso de vencimento');
+    }
+  }
+}
+if (emailConfigured()) {
+  setTimeout(() => void sendDueReminders(), 60_000).unref();
+  setInterval(() => void sendDueReminders(), 15 * 60_000).unref();
+} else if (config.isProd) {
+  app.log.warn('e-mail não configurado (RESEND_API_KEY e EMAIL_FROM): os avisos de vencimento não serão enviados');
+}
 
 app.get('/api/health', async () => ({
   ok: true,
@@ -2595,15 +2682,9 @@ function pickOther(current: BossConfig['skin']) {
   return options[Math.floor(Math.random() * options.length)];
 }
 
-/**
- * Admin da Clipei: logins em ADMIN_LOGINS. Sem a variável, em desenvolvimento
- * qualquer conta conectada vira admin (para testar); em produção, ninguém.
- */
+/** Admin da Clipei (regras em admin.ts): sempre uma conta da Twitch, pelo id ou pelo login. */
 function isAdmin(ch: StoredChannel | null) {
-  if (!ch) return false;
-  const admins = config.twitch.botAdmins;
-  if (!admins.length) return !config.isProd;
-  return admins.includes(ch.login.toLowerCase());
+  return isAdminAccount(ch, { logins: config.twitch.botAdmins, ids: config.twitch.adminIds, isProd: config.isProd });
 }
 
 /** Explica em português por que o chat ainda não está conectado. */

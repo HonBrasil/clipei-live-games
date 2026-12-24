@@ -238,9 +238,21 @@ export function Admin() {
                           <b>{c.displayName}</b>
                           <small>{c.login} · ver auditoria →</small>
                         </Link>
+                        {c.email ? (
+                          <a className="admin-mail" href={`mailto:${c.email}`} title={`${c.email} · e-mail para os avisos da assinatura`}>
+                            {c.email}
+                          </a>
+                        ) : (
+                          c.billing.status === 'active' && !c.billing.courtesy && <small className="admin-mail none">sem e-mail: avise por fora</small>
+                        )}
                       </td>
                       <td>
                         <PlanCell b={c.billing} />
+                        {c.remindersSent.length > 0 && (
+                          <small className="admin-mail none" title="Avisos de vencimento enviados por e-mail neste período">
+                            ✉️ avisado: {[...c.remindersSent].sort((a, b) => b - a).map((d) => (d === 0 ? 'no dia' : `${d} dias antes`)).join(', ')}
+                          </small>
+                        )}
                       </td>
                       <td>{c.platforms.map((p) => (p === 'twitch' ? 'Twitch' : 'Kick')).join(' + ') || '—'}</td>
                       <td>

@@ -116,6 +116,30 @@ describe('InfinitePay', () => {
     expect(await billing.processPayment({ orderNsu: ref, transactionNsu: 'a b', slug: 'y' })).toMatchObject({ ok: false });
   });
 
+  it('pedido montado por fora não libera plano por valor menor que a tabela', async () => {
+    mk('fake');
+    const chan = Buffer.from('fake').toString('base64url');
+    // anual do Completo "por R$ 1,00", pago de verdade na InfinitePay: recusa e nem consulta
+    const cheap = ['clipei', chan, 'cy', '100', 'p', 'abcdef0123'].join('.');
+    const never = async () => {
+      throw new Error('não deveria consultar');
+    };
+    expect(await billing.processPayment(ids(cheap, 'tx-f1'), undefined, never)).toMatchObject({ ok: false });
+    // teste do admin sem assinatura: recusa
+    const fakeTest = ['clipei', chan, 'cm', '100', 't', 'abcdef0123'].join('.');
+    expect(await billing.processPayment(ids(fakeTest, 'tx-f2'), undefined, never)).toMatchObject({ ok: false });
+    // assinatura adulterada (mesmo formato, valor trocado): cai na regra de pedido sem assinatura
+    const good = billing.paymentReference('fake', { kind: 'plan', plan: 'completo', cycle: 'yearly' }, 31920);
+    const forged = good.replace('.31920.', '.100.');
+    expect(billing.parseReference(good)?.signed).toBe(true);
+    expect(billing.parseReference(forged)?.signed).toBe(false);
+    expect(await billing.processPayment(ids(forged, 'tx-f3'), undefined, never)).toMatchObject({ ok: false });
+    expect(billing.view('fake')!.status).toBe('trial');
+    // link antigo (sem assinatura) no preço de tabela continua valendo
+    const old = ['clipei', chan, 'cm', '3192', 'p', 'abcdef0123'].join('.');
+    expect(await billing.processPayment(ids(old, 'tx-f4'), undefined, paid({ amount: 3192 }))).toMatchObject({ result: 'activated' });
+  });
+
   it('acha a URL do link nos formatos de resposta conhecidos', async () => {
     const { pickUrl } = await import('./infinitepay.ts');
     expect(pickUrl({ url: 'https://checkout.infinitepay.io/x' })).toBe('https://checkout.infinitepay.io/x');

@@ -13,6 +13,12 @@ const HELIX = 'https://api.twitch.tv/helix';
  *  clips:edit                  → clip automático da vitória
  */
 export const STREAMER_SCOPES = ['channel:bot', 'bits:read', 'channel:read:subscriptions', 'channel:manage:redemptions', 'clips:edit', 'moderator:read:chatters'];
+/**
+ * Pedido no login do streamer, mas não exigido: sem ele o painel funciona igual e o
+ * streamer pode informar o e-mail na página Conta (não entra no aviso de "permissões faltando").
+ *  user:read:email → e-mail verificado da conta, para os avisos de vencimento da assinatura
+ */
+export const STREAMER_OPTIONAL_SCOPES = ['user:read:email'];
 /** Escopos pedidos à conta do bot. */
 export const BOT_SCOPES = ['user:read:chat', 'user:write:chat', 'user:bot'];
 
@@ -111,6 +117,8 @@ export interface TwitchUser {
   login: string;
   display_name: string;
   profile_image_url: string;
+  /** e-mail verificado; só vem com o escopo user:read:email */
+  email?: string;
 }
 
 export async function getMe(userToken: string) {

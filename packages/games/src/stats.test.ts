@@ -34,7 +34,7 @@ describe('Ranking dos minigames', () => {
       ),
       T0 + 1000,
     );
-    const r = s.ranking('race', 'week');
+    const r = s.ranking('race', 'week', 10, T0 + 2000); // sem o relógio real: a semana do teste é fixa
     expect(r.map((x) => [x.name, x.score, x.wins, x.podiums, x.games])).toEqual([
       ['ana', 18, 1, 2, 2],
       ['beto', 18, 1, 2, 2],

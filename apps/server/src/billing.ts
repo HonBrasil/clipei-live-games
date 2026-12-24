@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   accessTier,
   addMonths,
@@ -172,15 +172,22 @@ function parseProduct(code: string | undefined): Product | null {
   return { kind: 'plan', plan: m[1] === 'e' ? 'essencial' : 'completo', cycle: m[2] === 'y' ? 'yearly' : 'monthly' };
 }
 
-/**
- * Número do pedido (order_nsu): clipei.<canal em base64url>.<produto>.<centavos>.<t se teste>.<aleatório>
- * Produto: cm/cy (Completo), em/ey (Essencial), p1/p7 (passes). Conferido depois em /payment_check.
- */
-export function paymentReference(channelId: string, product: Product, cents: number, test = false) {
-  return ['clipei', Buffer.from(channelId).toString('base64url'), productCode(product), String(cents), test ? 't' : 'p', randomBytes(5).toString('hex')].join('.');
+/** Assinatura curta do pedido: prova que o número saiu deste servidor (ninguém de fora monta um pedido com outro valor). */
+function signReference(body: string) {
+  return createHmac('sha256', config.sessionSecret).update(`pedido:${body}`).digest('hex').slice(0, 12);
 }
 
-export function parseReference(ref: string | null | undefined): { channelId: string; product: Product; cents: number; test: boolean } | null {
+/**
+ * Número do pedido (order_nsu): clipei.<canal em base64url>.<produto>.<centavos>.<t se teste>.<aleatório + assinatura>
+ * Produto: cm/cy (Completo), em/ey (Essencial), p1/p7 (passes). Conferido depois em /payment_check.
+ * O último trecho tem 4 caracteres aleatórios e 12 de assinatura (HMAC do resto do pedido).
+ */
+export function paymentReference(channelId: string, product: Product, cents: number, test = false) {
+  const body = ['clipei', Buffer.from(channelId).toString('base64url'), productCode(product), String(cents), test ? 't' : 'p', randomBytes(2).toString('hex')].join('.');
+  return body + signReference(body);
+}
+
+export function parseReference(ref: string | null | undefined): { channelId: string; product: Product; cents: number; test: boolean; signed: boolean } | null {
   const parts = (ref ?? '').split('.');
   if (parts.length !== 6 || parts[0] !== 'clipei') return null;
   const product = parseProduct(parts[2]);
@@ -192,7 +199,25 @@ export function parseReference(ref: string | null | undefined): { channelId: str
     return null;
   }
   if (!product || !channelId || !Number.isInteger(cents) || cents < 100) return null;
-  return { channelId, product, cents, test: parts[4] === 't' };
+  // pedidos criados por este servidor: 4 aleatórios + 12 de assinatura no fim
+  const tail = parts[5]!;
+  let signed = false;
+  if (/^[0-9a-f]{16}$/.test(tail)) {
+    const expected = Buffer.from(signReference([...parts.slice(0, 5), tail.slice(0, 4)].join('.')));
+    const got = Buffer.from(tail.slice(4));
+    signed = expected.length === got.length && timingSafeEqual(expected, got);
+  }
+  return { channelId, product, cents, test: parts[4] === 't', signed };
+}
+
+/**
+ * Menor valor que a tabela aceita para o produto (com o desconto de Fundador e, se a conta tem, o preço antigo).
+ * Usado para pedidos sem assinatura (links criados antes dela): abaixo disso, nunca libera.
+ */
+export function floorPriceCents(channelId: string, product: Product, now = Date.now()) {
+  if (product.kind === 'pass') return Math.round(PASSES[product.pass].price * 100);
+  const sub = store.subscription(channelId);
+  return Math.round(offerPrice(product.cycle, true, product.plan, !!sub && product.plan === 'completo' && legacyPrice(sub, now)) * 100);
 }
 
 /** Preço que o canal paga agora (Fundador tem desconto; quem ainda não assinou também, enquanto houver vaga; passe não tem desconto). */
@@ -245,6 +270,13 @@ export async function processPayment(
   if (!order) return { ok: true, result: 'ignored' };
   if (!/^[\w-]{1,80}$/.test(transactionNsu) || !/^[\w-]{1,80}$/.test(slug)) return { ok: false, error: 'pagamento incompleto' };
   if (onlyChannel && order.channelId !== onlyChannel) return { ok: false, error: 'pagamento de outro canal' };
+  if (!order.signed) {
+    // pedido que não saiu deste servidor (ou link de antes da assinatura): o valor escrito nele não é confiável.
+    // Só vale pelo preço de tabela, e nunca como pagamento de teste.
+    if (order.test) return { ok: false, error: 'pedido de teste sem assinatura' };
+    const floor = floorPriceCents(order.channelId, order.product);
+    if (order.cents < floor) return { ok: false, error: `pedido sem assinatura de ${order.cents} centavos, abaixo da tabela (${floor})` };
+  }
   const sub = store.subscription(order.channelId);
   if (!sub) return { ok: true, result: 'ignored' };
   const payments = sub.payments ?? [];
