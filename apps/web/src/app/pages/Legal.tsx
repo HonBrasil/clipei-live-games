@@ -5,7 +5,7 @@ import { Logo } from '../components/ui.tsx';
 
 const COMPANY = 'Clipei Studio Digital';
 const EMAIL = 'g4master01@gmail.com';
-const UPDATED = '10 de dezembro de 2026';
+const UPDATED = '24 de dezembro de 2026';
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 function LegalPage({ title, children }: { title: string; children: ReactNode }) {
@@ -60,6 +60,10 @@ export function PrivacyPage() {
       <ul>
         <li>
           <b>Dados da conta da plataforma:</b> identificador, nome de usuário, nome de exibição e foto do perfil ou do canal (Twitch, Kick e/ou YouTube).
+        </li>
+        <li>
+          <b>E-mail:</b> o e-mail verificado da sua conta da Twitch ou da Kick, quando você autoriza no login, ou o que você informar em <b>Conta</b>. Serve só para os avisos da sua assinatura
+          (vencimento e renovação). Você pode trocar ou remover quando quiser.
         </li>
         <li>
           <b>Tokens de acesso:</b> as chaves que a plataforma entrega quando você autoriza a Clipei. Elas permitem ler o chat da sua live, receber apoios e, conforme a plataforma, criar a recompensa
@@ -118,7 +122,7 @@ export function PrivacyPage() {
       <ul>
         <li>Rodar os minigames, mostrar o overlay e falar no chat pelo bot.</li>
         <li>Aplicar os apoios do público dentro dos jogos.</li>
-        <li>Manter sua conta, seu teste grátis e sua assinatura.</li>
+        <li>Manter sua conta, seu teste grátis e sua assinatura, e avisar por e-mail quando ela está perto de vencer.</li>
         <li>Corrigir erros, evitar abuso e manter a plataforma segura.</li>
       </ul>
       <p>Não vendemos dados pessoais e não usamos os dados para anúncios.</p>
@@ -129,6 +133,7 @@ export function PrivacyPage() {
         <li>Supabase (banco de dados), Railway (servidor dos jogos) e Vercel (site e painel);</li>
         <li>Twitch, Kick e YouTube/Google, nas chamadas necessárias para ler o chat, receber apoios e publicar mensagens;</li>
         <li>InfinitePay (CloudWalk), para pagamentos;</li>
+        <li>Resend, para enviar os e-mails de aviso da assinatura;</li>
         <li>autoridades, quando a lei exigir.</li>
       </ul>
       <p>Esses serviços podem guardar dados fora do Brasil, com as proteções previstas na LGPD.</p>
@@ -140,6 +145,7 @@ export function PrivacyPage() {
       <ul>
         <li>Dados da conta, configurações, clips e histórico: enquanto a conta existir.</li>
         <li>Tokens de uma plataforma: até você desconectar essa plataforma ou excluir a conta.</li>
+        <li>E-mail: até você remover em Conta ou excluir a conta.</li>
         <li>Mensagens do chat: não são guardadas.</li>
         <li>Registros técnicos do servidor: por poucos dias, para segurança e correção de erros.</li>
         <li>Dados de cobrança: pelo prazo exigido pela lei fiscal.</li>
@@ -153,7 +159,7 @@ export function PrivacyPage() {
 
       <h2>9. Segurança</h2>
       <p>
-        As conexões usam HTTPS, os tokens ficam em banco de dados com acesso restrito ao servidor e o acesso administrativo é limitado à equipe da Clipei. Nenhum sistema é 100% seguro; se houver um
+        As conexões usam HTTPS, os tokens ficam criptografados em banco de dados com acesso restrito ao servidor e o acesso administrativo é limitado à equipe da Clipei. Nenhum sistema é 100% seguro; se houver um
         incidente que afete você, avisaremos conforme a LGPD.
       </p>
 

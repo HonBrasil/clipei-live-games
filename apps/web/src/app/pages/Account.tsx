@@ -1,4 +1,5 @@
-import { TIER_INFO } from '@clipei/shared';
+import { useEffect, useState } from 'react';
+import { TIER_INFO, cleanEmail } from '@clipei/shared';
 import { Link } from 'react-router-dom';
 import { api, fmtLeft } from '../api.ts';
 import { Card } from '../components/ui.tsx';
@@ -19,7 +20,7 @@ export function Account() {
           <p>Seus dados na Clipei.</p>
         </div>
       </section>
-      <div className="narrow">
+      <div className="narrow account-cards">
         {ch ? (
           <Card title="Perfil">
             <div className="profile">
@@ -73,6 +74,7 @@ export function Account() {
             </Link>
           </Card>
         )}
+        {ch && <EmailCard />}
         {ch && (
           <Card title="Seus dados" subtitle="Privacidade e exclusão">
             <p className="muted">
@@ -94,5 +96,64 @@ export function Account() {
         )}
       </div>
     </>
+  );
+}
+
+/** E-mail para os avisos da assinatura: vem do login (Twitch/Kick) ou é digitado aqui. */
+function EmailCard() {
+  const { me, refresh, toast } = useApp();
+  const saved = me?.contact?.email ?? '';
+  const source = me?.contact?.source ?? null;
+  const [value, setValue] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setValue(saved), [saved]);
+  const typed = value.trim();
+  const valid = typed === '' || cleanEmail(typed) !== null;
+  const changed = typed.toLowerCase() !== saved;
+
+  async function save(email: string) {
+    setBusy(true);
+    try {
+      await api('/api/account/email', { email });
+      await refresh();
+      toast(email ? 'E-mail salvo' : 'E-mail removido: você não recebe mais os avisos', 'ok');
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="E-mail de contato" subtitle="Avisos da assinatura">
+      <p className="muted">
+        O pagamento não é automático. Avisamos por e-mail 5 dias antes, 2 dias antes e no dia em que a assinatura vence, para você não voltar ao plano Grátis sem querer. Não mandamos propaganda.
+      </p>
+      <form
+        className="email-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid && changed && !busy) void save(typed);
+        }}
+      >
+        <label className="field">
+          <span className="field-label">Seu e-mail</span>
+          <input className="input" type="email" inputMode="email" autoComplete="email" maxLength={254} placeholder="voce@exemplo.com" value={value} onChange={(e) => setValue(e.target.value)} />
+        </label>
+        <button className="btn primary" type="submit" disabled={!valid || !changed || busy || typed === ''}>
+          Salvar
+        </button>
+        {saved && (
+          <button className="btn ghost" type="button" disabled={busy} onClick={() => void save('')}>
+            Remover
+          </button>
+        )}
+      </form>
+      {!valid && <p className="email-note err">Esse e-mail não parece válido.</p>}
+      {valid && saved && !changed && (
+        <p className="email-note">{source === 'twitch' ? 'Veio da sua conta da Twitch. Pode trocar por outro se preferir.' : source === 'kick' ? 'Veio da sua conta da Kick. Pode trocar por outro se preferir.' : 'Os avisos vão para este e-mail.'}</p>
+      )}
+      {valid && !saved && !changed && <p className="email-note">{source === 'manual' ? 'Você removeu o e-mail: os avisos de vencimento aparecem só no painel.' : 'Sem e-mail, os avisos de vencimento aparecem só no painel.'}</p>}
+    </Card>
   );
 }

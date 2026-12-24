@@ -169,6 +169,17 @@ export function AppShell() {
               </Link>
             </div>
           )}
+          {me.billing?.status === 'active' && !me.billing.courtesy && me.billing.daysLeft > 3 && me.contact && !me.contact.email && me.contact.source === null && pathname === '/app' && (
+            <div className="banner">
+              <div className="grow">
+                <b>Cadastre um e-mail para ser avisado antes de a assinatura vencer</b>
+                <span>O pagamento não é automático. Com o e-mail, avisamos 5 dias antes, 2 dias antes e no dia do vencimento.</span>
+              </div>
+              <Link className="btn primary" to="/app/conta">
+                Cadastrar e-mail
+              </Link>
+            </div>
+          )}
           {me.billing?.status === 'trial' && me.billing.daysLeft <= 2 && pathname !== '/app/plano' && (
             <div className="banner warn">
               <div className="grow">
