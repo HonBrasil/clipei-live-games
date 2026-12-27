@@ -54,6 +54,15 @@ describe('parceiros', () => {
     expect(partners.view('beto')).toBeNull();
   });
 
+  it('conta de admin entra sozinha, e encerrar a própria parceria vale', () => {
+    mk('chefe');
+    partners.enrollAdmin('chefe');
+    expect(partners.view('chefe')).toMatchObject({ code: 'chefe', acceptedAt: expect.any(Number) });
+    partners.remove('chefe');
+    partners.enrollAdmin('chefe');
+    expect(partners.view('chefe')).toBeNull();
+  });
+
   it('entrar de novo na conta não apaga a parceria', () => {
     mk('ana');
     expect(partners.view('ana')?.code).toBe('ana');

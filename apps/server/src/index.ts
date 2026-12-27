@@ -1557,6 +1557,7 @@ app.post('/api/auth/logout', async (_req, reply) => {
 app.get('/api/me', async (req): Promise<MeResponse> => {
   const ch = currentChannel(req);
   if (ch) applyPartnerCookie(req, ch);
+  if (ch && isAdmin(ch)) partners.enrollAdmin(ch.id);
   const room = currentRoom(req);
   const bot = store.getBot();
   return {

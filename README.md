@@ -197,7 +197,7 @@ Um plano só, com tudo liberado:
 
 ## Parceiros
 
-- **Quem entra:** só quem o admin convida em **Admin → Parceiros** (a conta precisa já existir). A aba **Parceiros** só aparece para essas contas.
+- **Quem entra:** só quem o admin convida em **Admin → Parceiros** (a conta precisa já existir). A aba **Parceiros** só aparece para essas contas e para as contas de admin, que entram sozinhas, já com as regras aceitas.
 - **Link:** `/p/<código>`. Abrir a página guarda a indicação num cookie assinado (`clipei_ref`, 30 dias); ela passa para a conta no primeiro acesso ao painel. Vale o último link usado. O código também pode ser digitado em **Plano**.
 - **Desconto:** 15% só no primeiro pagamento do Essencial ou do Completo, somado ao de Fundador. Passes não entram.
 - **Recompensa:** 7 dias do Completo por pessoa que paga (uma vez por pessoa). Para quem já paga o Completo, os dias entram no período; para os outros, viram passe. Pagamento marcado como devolvido no Admin tira os dias. Pagamento registrado por fora também conta, se a conta veio pelo link.

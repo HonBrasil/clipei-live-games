@@ -44,6 +44,13 @@ export function invite(channelId: string, rawCode?: unknown, now = Date.now()): 
   return { ok: true, code };
 }
 
+/** Conta de admin entra como parceira sozinha, já com as regras aceitas. Se ela encerrar a própria parceria, fica encerrada. */
+export function enrollAdmin(channelId: string, now = Date.now()) {
+  const ch = store.getChannel(channelId);
+  if (!ch || ch.partner || !invite(channelId, undefined, now).ok) return;
+  accept(channelId, now);
+}
+
 /** Encerra a parceria: a aba some e o link para de dar desconto. O histórico fica. */
 export function remove(channelId: string) {
   if (!store.getChannel(channelId)?.partner) return false;

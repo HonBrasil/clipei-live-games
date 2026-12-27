@@ -338,7 +338,7 @@ function PartnersCard({ data, onChange }: { data: AdminOverview | null; onChange
 
   return (
     <div style={{ marginTop: 20 }}>
-      <Card title="Parceiros" subtitle="Só quem você convida vê a aba Parceiros. A pessoa precisa ter entrado na plataforma pelo menos uma vez">
+      <Card title="Parceiros" subtitle="A sua conta de admin já tem a aba Parceiros; os outros só veem depois do seu convite. A pessoa precisa ter entrado na plataforma pelo menos uma vez">
         <form
           className="partner-invite"
           onSubmit={(e) => {
