@@ -153,7 +153,7 @@ function MainTab({ reload }: { reload: () => void }) {
                   {
                     value: 'screen' as const,
                     label: '🖥️ Na tela e no chat',
-                    hint: 'Lago no OBS com a espera da fisgada; o bot anuncia só os peixes raros',
+                    hint: 'Lago no OBS com a espera da fisgada; o bot anuncia no chat os peixes que você escolher',
                   },
                   {
                     value: 'chat' as const,
@@ -251,9 +251,11 @@ function MainTab({ reload }: { reload: () => void }) {
               <Options
                 tight
                 name="fann"
-                value={cfg.announce}
+                value={cfg.mode === 'chat' && cfg.announce === 'todos' ? 'raro' : cfg.announce}
                 onChange={(v) => set({ announce: v })}
                 options={[
+                  // só no chat todo peixe já é contado: lá a escolha é só o destaque
+                  ...(cfg.mode === 'chat' ? [] : [{ value: 'todos' as const, label: 'Todos os peixes' }]),
                   { value: 'raro' as const, label: 'Raro ou melhor' },
                   { value: 'epico' as const, label: 'Épico ou melhor' },
                   { value: 'lendario' as const, label: 'Só lendário' },

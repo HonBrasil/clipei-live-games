@@ -4171,8 +4171,8 @@ export interface FishingConfig {
   cooldownSec: number;
   /** Canto do overlay onde fica o lago. */
   corner: FishingCorner;
-  /** O bot anuncia no chat a partir desta raridade (ou nunca). */
-  announce: 'raro' | 'epico' | 'lendario' | 'nunca';
+  /** O bot anuncia no chat a partir desta raridade (todos = qualquer pesca, até bota velha; nunca = nenhuma). */
+  announce: 'todos' | 'raro' | 'epico' | 'lendario' | 'nunca';
   /** Mostrar o lembrete "🎣 !pescar" quando ninguém está pescando. */
   hint: boolean;
   /** transparent = só a água, sem caixa nem céu (some dentro do jogo); full = cartão com céu e mata. */
@@ -4193,7 +4193,7 @@ export function normalizeFishingConfig(c: Partial<FishingConfig> | undefined): F
     curses: normalizeCurses(c?.curses),
     cooldownSec: Number.isFinite(n) ? Math.min(600, Math.max(10, n)) : 60,
     corner: (['bl', 'br', 'tl', 'tr'] as const).includes(c?.corner as FishingCorner) ? (c!.corner as FishingCorner) : 'bl',
-    announce: (['raro', 'epico', 'lendario', 'nunca'] as const).includes(c?.announce as FishingConfig['announce']) ? c!.announce! : 'epico',
+    announce: (['todos', 'raro', 'epico', 'lendario', 'nunca'] as const).includes(c?.announce as FishingConfig['announce']) ? c!.announce! : 'epico',
     hint: c?.hint !== false,
     scene: c?.scene === 'full' ? 'full' : 'transparent',
     rankPos: FISHING_RANK_POS.includes(c?.rankPos as FishingRankPos) ? (c!.rankPos as FishingRankPos) : 'lake',

@@ -85,6 +85,20 @@ describe('Pescaria na sala', () => {
     expect(room.fishingStats().totalCatches).toBe(1);
   });
 
+  it('na tela com "todos": o bot conta cada pesca, juntando as que saem perto', () => {
+    const { room, sent } = setup('screen');
+    room.updateSettings({ fishing: { announce: 'todos' } });
+    expect(room.fishingInChat()).toBe(false);
+    const names = ['ana', 'beto', 'caio', 'duda', 'edu', 'fabi'];
+    for (const n of names) room.handleChat(chat(n, '!pescar'));
+    run(room, 25_000);
+    const reports = sent.filter((t) => names.some((n) => t.includes(n)));
+    for (const n of names) expect(reports.join(' ')).toContain(n);
+    // peixe épico ou lendário sai sozinho; o resto vai junto
+    expect(reports.length).toBeLessThan(names.length);
+    expect(room.fishingStats().totalCatches).toBe(names.length);
+  });
+
   it('loja única: peixe rende moedas e itens de pescaria funcionam na hora', () => {
     const { room, sent } = setup('chat');
     room.updateSettings({ economy: { enabled: true, onlyLive: false, fishPct: 100 } });
