@@ -7,6 +7,7 @@ import { Logo, Toasts } from './components/ui.tsx';
 import { useApp } from './state.tsx';
 import { useOnboarding } from './pages/Onboarding.tsx';
 import { ConnectionBanner } from './components/ConnectionStatus.tsx';
+import { MeasureAccount } from './components/Measurement.tsx';
 
 const NAV = [
   { to: '/app', label: 'Início', icon: 'home', end: true },
@@ -226,6 +227,7 @@ export function AppShell() {
         ))}
       </nav>
       <Toasts />
+      <MeasureAccount />
     </div>
   );
 }
