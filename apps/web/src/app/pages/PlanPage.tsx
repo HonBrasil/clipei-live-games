@@ -7,6 +7,7 @@ import {
   LOOP_GAME_INFO,
   LOOP_GAMES,
   PASSES,
+  PARTNER_DISCOUNT,
   planOffer,
   TIER_INFO,
   tierCan,
@@ -244,9 +245,11 @@ export function PlanPage() {
         <h2>Escolha seu plano</h2>
         <CycleToggle cycle={cycle} onChange={setCycle} />
       </div>
+      <PartnerDiscount />
       <TierCards
         cycle={cycle}
         discounted={discounted}
+        partner={!!me.referral}
         legacy={!!b?.legacy}
         current={b ? (passOn ? null : b.status === 'trial' ? null : b.tier) : null}
         action={(t) => {
@@ -358,5 +361,53 @@ export function PlanPage() {
         somam ao passe que ainda estiver valendo.
       </p>
     </>
+  );
+}
+
+/** Desconto do link de parceiro: mostra o que está valendo ou aceita o código (só antes do primeiro pagamento). */
+function PartnerDiscount() {
+  const { me, toast, refresh } = useApp();
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!me?.channel || !me.billing) return null;
+  if (me.referral)
+    return (
+      <div className="partner-off">
+        <span className="partner-off-pct">{Math.round(PARTNER_DISCOUNT * 100)}% OFF</span>
+        <div className="grow">
+          <b>Indicação de {me.referral.name}</b>
+          <span>Desconto no primeiro pagamento do Essencial ou do Completo, até {fmtDate(me.referral.expiresAt)}. Não vale para os passes.</span>
+        </div>
+      </div>
+    );
+  // quem já pagou um plano não tem mais o desconto
+  if (me.billing.periodEnd && !me.billing.courtesy) return null;
+  if (!open)
+    return (
+      <button type="button" className="partner-ask" onClick={() => setOpen(true)}>
+        Tem um código de parceiro?
+      </button>
+    );
+  return (
+    <form
+      className="partner-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        api('/api/billing/referral', { code })
+          .then(() => {
+            toast('Código aplicado! O desconto já aparece nos planos.', 'ok');
+            return refresh();
+          })
+          .catch((err: Error) => toast(err.message, 'err'))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Código do parceiro" aria-label="Código do parceiro" maxLength={21} autoFocus autoComplete="off" />
+      <button className="btn primary" disabled={busy || code.trim().length < 3}>
+        Aplicar
+      </button>
+    </form>
   );
 }

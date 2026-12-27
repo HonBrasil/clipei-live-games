@@ -2389,6 +2389,10 @@ export interface MeResponse {
   /** Assinatura do canal (null no modo demo). */
   billing: BillingView | null;
   founderSlotsLeft: number;
+  /** Aba Parceiros: só para quem a Clipei convidou. */
+  partner: { code: string; accepted: boolean } | null;
+  /** Desconto de parceiro valendo no próximo pagamento. */
+  referral: ReferralView | null;
   /** Pagamento online (InfinitePay) ligado; adminTest = mostra o botão de teste de R$ 1,00. */
   checkout: { enabled: boolean; adminTest: boolean };
   channel: {
@@ -2693,10 +2697,96 @@ export function tierFor(f: PlanFeature): AccessTier {
 
 export const planOffer = (cycle: BillingCycle) => PLAN_OFFERS.find((o) => o.id === cycle)!;
 
-/** Preço do ciclo, com o desconto de Fundador quando for o caso (e o preço antigo de quem já assinava). */
-export function offerPrice(cycle: BillingCycle, founder = false, plan: PlanId = 'completo', legacy = false) {
+/**
+ * Preço do ciclo, com o desconto de Fundador quando for o caso (e o preço antigo de quem já assinava).
+ * `partner`: primeiro pagamento de quem veio pelo link de um parceiro (soma com o de Fundador).
+ */
+export function offerPrice(cycle: BillingCycle, founder = false, plan: PlanId = 'completo', legacy = false, partner = false) {
   const base = legacy && plan === 'completo' ? LEGACY_PRICES[cycle] : PLAN_PRICES[plan][cycle];
-  return Math.round(base * (founder ? 1 - FOUNDER_DISCOUNT : 1) * 100) / 100;
+  return Math.round(base * (founder ? 1 - FOUNDER_DISCOUNT : 1) * (partner ? 1 - PARTNER_DISCOUNT : 1) * 100) / 100;
+}
+
+// ─── Parceiros ───────────────────────────────────────────────
+
+/** Desconto de quem assina pelo link de um parceiro (só no primeiro pagamento). */
+export const PARTNER_DISCOUNT = 0.15;
+/** Dias do Completo que o parceiro ganha por pessoa que assina pelo link dele. */
+export const PARTNER_REWARD_DAYS = 7;
+/** Por quantos dias a indicação vale depois do clique no link. */
+export const PARTNER_LINK_DAYS = 30;
+
+/** Código do parceiro: vai no link (/p/<código>) e pode ser digitado na página do Plano. */
+export function cleanPartnerCode(raw: unknown): string | null {
+  const code = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, '');
+  return /^[a-z0-9_]{3,20}$/.test(code) ? code : null;
+}
+
+/** Quem indicou esta conta (vale até o primeiro pagamento de um plano). */
+export interface Referral {
+  partnerId: string;
+  at: number;
+}
+
+/** Uma assinatura feita pelo link do parceiro. */
+export interface PartnerSale {
+  /** conta que assinou (só para a Clipei; o parceiro não vê) */
+  channelId: string;
+  at: number;
+  plan: PlanId;
+  cycle: BillingCycle;
+  /** dias do Completo que a venda deu ao parceiro */
+  days: number;
+  /** onde os dias entraram: no período da assinatura ou como passe */
+  into: 'period' | 'pass';
+  /** pagamento na InfinitePay (null = registrado pelo admin) */
+  paymentId: string | null;
+  status: 'approved' | 'refunded';
+}
+
+/** O que o parceiro vê na aba dele. */
+export interface PartnerView {
+  code: string;
+  link: string;
+  name: string;
+  /** aceitou as regras da parceria (null = ainda não) */
+  acceptedAt: number | null;
+  clicks: number;
+  /** contas que chegaram pelo link (com assinatura ou não) */
+  signups: number;
+  sales: Pick<PartnerSale, 'at' | 'plan' | 'cycle' | 'days' | 'status'>[];
+  /** dias do Completo já ganhos (sem as vendas devolvidas) */
+  daysEarned: number;
+}
+
+/** Dados públicos do parceiro (página do link e arte do OBS). */
+export interface PublicPartner {
+  code: string;
+  name: string;
+  avatar: string | null;
+}
+
+/** Indicação que está valendo para a conta (desconto no primeiro pagamento). */
+export interface ReferralView {
+  code: string;
+  name: string;
+  expiresAt: number;
+}
+
+export interface AdminPartner {
+  channelId: string;
+  name: string;
+  login: string;
+  code: string;
+  active: boolean;
+  invitedAt: number;
+  acceptedAt: number | null;
+  clicks: number;
+  signups: number;
+  sales: (PartnerSale & { name: string })[];
+  daysEarned: number;
 }
 
 export const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -2728,6 +2818,8 @@ export interface Subscription {
   priceLock?: 'v1' | null;
   /** Avisos de vencimento por e-mail já enviados para o período `periodEnd` (dias antes: 5, 2, 0). */
   reminders?: { periodEnd: number; sent: number[] };
+  /** Chegou pelo link ou código de um parceiro. */
+  referral?: Referral;
   /** Versão do modelo (2 = planos Grátis/Essencial/Completo). */
   v?: 2;
 }
@@ -2909,7 +3001,10 @@ export interface AdminOverview {
     email: string;
     /** avisos de vencimento já enviados para o período atual (dias antes: 5, 2, 0) */
     remindersSent: number[];
+    /** código do parceiro que indicou a conta */
+    referredBy: string | null;
   }[];
+  partners: AdminPartner[];
   founders: { used: number; total: number };
   /** envio de e-mails configurado no servidor */
   emailReady: boolean;

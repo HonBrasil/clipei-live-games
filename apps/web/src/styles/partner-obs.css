@@ -1,0 +1,267 @@
+/* ─── Arte do parceiro (OBS) ─── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: #fff;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+.pa {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+}
+.pa[hidden] {
+  display: none;
+}
+.pa-box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 26px;
+  background: radial-gradient(90% 160% at 20% 0%, rgba(229, 9, 20, 0.55), transparent 60%), linear-gradient(135deg, #17171a, #08080a);
+  border: 3px solid rgba(255, 31, 45, 0.85);
+  box-shadow: 0 10px 30px -8px rgba(0, 0, 0, 0.8);
+  opacity: 0;
+  clip-path: inset(0 100% 0 0 round 26px);
+  transition: clip-path 0.7s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s ease;
+}
+.pa.in .pa-box {
+  opacity: 1;
+  clip-path: inset(0 0 0 0 round 26px);
+}
+.pa-shine {
+  position: absolute;
+  z-index: 3;
+  top: -20%;
+  bottom: -20%;
+  left: -30%;
+  width: 90px;
+  transform: skewX(-18deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  animation: pa-shine 5s ease-in-out infinite;
+}
+@keyframes pa-shine {
+  0%,
+  60% {
+    left: -30%;
+  }
+  85%,
+  100% {
+    left: 125%;
+  }
+}
+.pa-shots {
+  position: absolute;
+  overflow: hidden;
+  background: #000;
+}
+.pa-shots img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.02);
+  transition: opacity 0.5s ease, transform 4.6s linear;
+}
+.pa-shots img.on {
+  opacity: 1;
+  transform: scale(1.14);
+}
+.pa-game {
+  position: absolute;
+  left: 0;
+  bottom: 12px;
+  padding: 5px 14px 5px 12px;
+  border-radius: 0 9px 9px 0;
+  background: #ff1f2d;
+  font: italic 900 19px 'Exo 2', sans-serif;
+}
+.pa-logo {
+  display: block;
+}
+.pa-lines {
+  position: relative;
+}
+.pa-line {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.pa-line.on {
+  opacity: 1;
+  transform: none;
+}
+.pa-line b,
+.pa-line strong {
+  display: block;
+  font-family: 'Exo 2', 'Inter', sans-serif;
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1.02;
+  white-space: nowrap;
+}
+.pa-line strong {
+  color: #ff3a46;
+}
+.pa-link span {
+  display: inline-block;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.pa-qr svg {
+  display: block;
+  border-radius: 12px;
+}
+.pa-qr span {
+  display: block;
+  text-align: center;
+  font-weight: 700;
+  color: #d5d5dc;
+  white-space: nowrap;
+}
+.pa-qr b {
+  color: #fff;
+}
+.pa-qr i {
+  display: inline-block;
+  font-style: normal;
+}
+.pa-publi {
+  position: absolute;
+  z-index: 4;
+  font: 800 10px 'Inter', sans-serif;
+  letter-spacing: 0.4px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+}
+
+/* faixa: 960 × 210 */
+.pa-faixa .pa-shots {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 330px;
+  clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+}
+.pa-faixa .pa-copy {
+  position: absolute;
+  left: 340px;
+  top: 14px;
+  width: 420px;
+}
+.pa-faixa .pa-logo {
+  height: 52px;
+}
+.pa-faixa .pa-lines {
+  height: 88px;
+  margin-top: 6px;
+}
+.pa-faixa .pa-line b {
+  font-size: 32px;
+}
+.pa-faixa .pa-line strong {
+  font-size: 46px;
+}
+.pa-faixa .pa-link {
+  margin-top: 4px;
+  font-size: 18px;
+}
+.pa-faixa .pa-qr {
+  position: absolute;
+  right: 18px;
+  top: 13px;
+  width: 150px;
+}
+.pa-faixa .pa-qr svg {
+  width: 150px;
+}
+.pa-faixa .pa-qr span {
+  margin-top: 5px;
+  font-size: 13px;
+}
+.pa-faixa .pa-publi {
+  left: 10px;
+  top: 8px;
+}
+
+/* card: 420 × 560 */
+.pa-card .pa-shots {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 222px;
+  clip-path: polygon(0 0, 100% 0, 100% 90%, 0 100%);
+}
+.pa-card .pa-game {
+  bottom: 34px;
+}
+.pa-card .pa-copy {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: 226px;
+}
+.pa-card .pa-logo {
+  height: 62px;
+}
+.pa-card .pa-lines {
+  height: 96px;
+  margin-top: 8px;
+}
+.pa-card .pa-line b {
+  font-size: 33px;
+}
+.pa-card .pa-line strong {
+  font-size: 48px;
+}
+.pa-card .pa-link {
+  position: absolute;
+  top: 294px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 16.5px;
+}
+.pa-card .pa-qr {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 42px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.pa-card .pa-qr svg {
+  width: 124px;
+  flex: none;
+}
+.pa-card .pa-qr span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 17px;
+}
+.pa-card .pa-qr b {
+  display: block;
+  font: italic 900 1.76em 'Exo 2', sans-serif;
+}
+.pa-card .pa-publi {
+  right: 14px;
+  top: 10px;
+}

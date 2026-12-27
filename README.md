@@ -195,6 +195,15 @@ Um plano só, com tudo liberado:
 - **Admin → Canais conectados → Ações:** registrar pagamento mensal ou anual (o período soma ao que já existe), dar cortesia, dar +7 dias de teste ou encerrar o acesso.
 - **InfinitePay (Checkout Integrado):** `apps/server/src/infinitepay.ts` + `billing.ts`. Cada pagamento (Pix ou cartão até 12x) libera 1 ou 12 meses, sem cobrança automática; renovar antes soma ao período. Fluxo: `POST /api/billing/checkout` cria o link em `api.checkout.infinitepay.io/links` (preço com desconto de Fundador; `order_nsu` = `clipei.<canal base64url>.<m|y>.<centavos>.<p|t>.<aleatório>`, com `webhook_url` e `redirect_url`) → o streamer paga → volta em `/app/plano?order_nsu=…&transaction_nsu=…&slug=…`, que chama `POST /api/billing/confirm` → e o webhook `POST /api/webhooks/infinitepay` também confirma. O webhook não tem assinatura: os dois conferem em `/payment_check` (pago, valor, canal) e não somam duas vezes. Sem ambiente de teste: o admin tem um botão de pagamento real de R$ 1,00 no Plano. Devolução é feita no app da InfinitePay; no Admin, "Último pagamento devolvido" desconta o período. Variáveis: `INFINITEPAY_HANDLE` (obrigatória), `INFINITEPAY_API_KEY` (recomendada), `INFINITEPAY_WEBHOOK_URL` (opcional). Sem o handle, o botão mostra "Pagamento online em breve".
 
+## Parceiros
+
+- **Quem entra:** só quem o admin convida em **Admin → Parceiros** (a conta precisa já existir). A aba **Parceiros** só aparece para essas contas e para as contas de admin, que entram sozinhas, já com as regras aceitas.
+- **Link:** `/p/<código>`. Abrir a página guarda a indicação num cookie assinado (`clipei_ref`, 30 dias); ela passa para a conta no primeiro acesso ao painel. Vale o último link usado. O código também pode ser digitado em **Plano**.
+- **Desconto:** 15% só no primeiro pagamento do Essencial ou do Completo, somado ao de Fundador. Passes não entram.
+- **Recompensa:** 7 dias do Completo por pessoa que paga (uma vez por pessoa). Para quem já paga o Completo, os dias entram no período; para os outros, viram passe. Pagamento marcado como devolvido no Admin tira os dias. Pagamento registrado por fora também conta, se a conta veio pelo link.
+- **Artes:** `parceiro.html` é a fonte de navegador do OBS (`?c=código&f=faixa|card&a=minutos&d=segundos`). Imagens e vídeos são montados no navegador do parceiro (`apps/web/src/partner/`); os trechos dos minigames ficam em `apps/web/public/parceiros/`. Os vídeos em loop para o OBS (`loop.ts`) saem em WebM VP9 com transparência, 12 s, e entram como Fonte de mídia com repetição; as imagens sem fundo são as de `KIT_CLEAR` em `kit.ts`.
+- Regras em `apps/server/src/partners.ts`.
+
 ## Produção (Vercel + servidor do jogo + Supabase)
 
 ```

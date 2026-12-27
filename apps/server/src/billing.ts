@@ -22,6 +22,7 @@ import {
 } from '@clipei/shared';
 import { config } from './config.ts';
 import { ipConfigured, ipCreateLink, ipPaymentCheck, type IpPaymentCheck, type IpPaymentRef } from './infinitepay.ts';
+import { activeReferral, creditSale } from './partners.ts';
 import { store } from './store.ts';
 
 const DAY = 86_400_000;
@@ -178,16 +179,17 @@ function signReference(body: string) {
 }
 
 /**
- * Número do pedido (order_nsu): clipei.<canal em base64url>.<produto>.<centavos>.<t se teste>.<aleatório + assinatura>
+ * Número do pedido (order_nsu): clipei.<canal em base64url>.<produto>.<centavos>.<tipo>.<aleatório + assinatura>
+ * Tipo: p (normal), r (com desconto de parceiro) ou t (teste do admin).
  * Produto: cm/cy (Completo), em/ey (Essencial), p1/p7 (passes). Conferido depois em /payment_check.
  * O último trecho tem 4 caracteres aleatórios e 12 de assinatura (HMAC do resto do pedido).
  */
-export function paymentReference(channelId: string, product: Product, cents: number, test = false) {
-  const body = ['clipei', Buffer.from(channelId).toString('base64url'), productCode(product), String(cents), test ? 't' : 'p', randomBytes(2).toString('hex')].join('.');
+export function paymentReference(channelId: string, product: Product, cents: number, test = false, referred = false) {
+  const body = ['clipei', Buffer.from(channelId).toString('base64url'), productCode(product), String(cents), test ? 't' : referred ? 'r' : 'p', randomBytes(2).toString('hex')].join('.');
   return body + signReference(body);
 }
 
-export function parseReference(ref: string | null | undefined): { channelId: string; product: Product; cents: number; test: boolean; signed: boolean } | null {
+export function parseReference(ref: string | null | undefined): { channelId: string; product: Product; cents: number; test: boolean; referred: boolean; signed: boolean } | null {
   const parts = (ref ?? '').split('.');
   if (parts.length !== 6 || parts[0] !== 'clipei') return null;
   const product = parseProduct(parts[2]);
@@ -207,7 +209,7 @@ export function parseReference(ref: string | null | undefined): { channelId: str
     const got = Buffer.from(tail.slice(4));
     signed = expected.length === got.length && timingSafeEqual(expected, got);
   }
-  return { channelId, product, cents, test: parts[4] === 't', signed };
+  return { channelId, product, cents, test: parts[4] === 't', referred: signed && parts[4] === 'r', signed };
 }
 
 /**
@@ -220,12 +222,12 @@ export function floorPriceCents(channelId: string, product: Product, now = Date.
   return Math.round(offerPrice(product.cycle, true, product.plan, !!sub && product.plan === 'completo' && legacyPrice(sub, now)) * 100);
 }
 
-/** Preço que o canal paga agora (Fundador tem desconto; quem ainda não assinou também, enquanto houver vaga; passe não tem desconto). */
+/** Preço que o canal paga agora (Fundador tem desconto; quem ainda não assinou também, enquanto houver vaga; indicado por parceiro, no primeiro pagamento; passe não tem desconto). */
 export function checkoutPrice(channelId: string, product: Product, now = Date.now()) {
   if (product.kind === 'pass') return PASSES[product.pass].price;
   const sub = store.subscription(channelId);
   const founder = sub?.founderNumber != null || founderSlotsLeft() > 0;
-  return offerPrice(product.cycle, founder, product.plan, !!sub && product.plan === 'completo' && legacyPrice(sub, now));
+  return offerPrice(product.cycle, founder, product.plan, !!sub && product.plan === 'completo' && legacyPrice(sub, now), !!activeReferral(channelId, now));
 }
 
 /**
@@ -237,6 +239,7 @@ export async function createCheckout(channelId: string, product: Product, test =
   const ch = store.getChannel(channelId);
   if (!ch) return null;
   const cents = test ? TEST_PRICE_CENTS : Math.round(checkoutPrice(channelId, product) * 100);
+  const referred = product.kind === 'plan' && !test && !!activeReferral(channelId);
   const what =
     product.kind === 'pass'
       ? PASSES[product.pass].name
@@ -244,13 +247,13 @@ export async function createCheckout(channelId: string, product: Product, test =
   const url = await ipCreateLink({
     description: test ? 'Clipei Live Games · teste da integração (R$ 1,00)' : `Clipei Live Games · ${what} · canal ${ch.displayName}`,
     priceCents: cents,
-    orderNsu: paymentReference(channelId, product, cents, test),
+    orderNsu: paymentReference(channelId, product, cents, test, referred),
     redirectUrl: `${config.webUrl}/app/plano?pagamento=retorno`,
   });
   return { url };
 }
 
-export type PaymentOutcome = { ok: true; result: 'activated' | 'already' | 'pending' | 'ignored'; channelId?: string } | { ok: false; error: string };
+export type PaymentOutcome = { ok: true; result: 'activated' | 'already' | 'pending' | 'ignored'; channelId?: string; partnerId?: string | null } | { ok: false; error: string };
 
 /**
  * Processa um pagamento (do webhook ou da volta do checkout). Sempre confere na InfinitePay
@@ -305,7 +308,9 @@ export async function processPayment(
     test: order.test,
   };
   store.updateSubscription(order.channelId, { payments: [rec, ...(store.subscription(order.channelId)!.payments ?? [])].slice(0, 24) });
-  return { ok: true, result: 'activated', channelId: order.channelId };
+  // pago com o desconto do parceiro: os dias dele entram agora
+  const partnerId = order.referred && p.kind === 'plan' ? creditSale(order.channelId, { plan: p.plan, cycle: p.cycle, paymentId: transactionNsu }) : null;
+  return { ok: true, result: 'activated', channelId: order.channelId, partnerId };
 }
 
 /** Admin devolveu um pagamento pela InfinitePay: desconta o período que ele tinha dado. */

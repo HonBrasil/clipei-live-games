@@ -31,6 +31,8 @@ export function ruleFor(method: string, path: string, logged: boolean): Rule | n
   if (path === '/api/webhooks/infinitepay') return { name: 'webhook-pagamento', perMinute: 60 };
   if (path === '/ws') return { name: 'ws', perMinute: 240 };
   if (path === '/api/billing/checkout') return { name: 'checkout', perMinute: 10 };
+  if (path === '/api/billing/referral') return { name: 'codigo-parceiro', perMinute: 10 };
+  if (/^\/api\/public\/partner\/[^/]+\/visit$/.test(path)) return { name: 'visita-parceiro', perMinute: 20 };
   if (path === '/api/billing/confirm') return { name: 'confirmar-pagamento', perMinute: 30 };
   if (path === '/api/account/delete' || path === '/api/account/email') return { name: 'conta', perMinute: 10 };
   if (path.startsWith('/api/auth/')) return { name: 'login', perMinute: 30 };

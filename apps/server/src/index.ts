@@ -54,6 +54,10 @@ import {
   type SupportKind,
   cleanEmail,
   type ContactView,
+  PARTNER_LINK_DAYS,
+  type BillingCycle,
+  type PlanId,
+  type PublicPartner,
 } from '@clipei/shared';
 import { config, twitchConfigured } from './config.ts';
 import { auditStore, flushStore, initStore, liveStore, store, type LiveSave, type StoredChannel } from './store.ts';
@@ -65,6 +69,7 @@ import { dueReminder, markSent, reminderEmail, sentReminders } from './reminders
 /** Quando a auditoria entrou no ar (10/12/2026 10:51 em Brasília): antes disso só há histórico importado. */
 const AUDIT_STARTED_AT = Date.UTC(2026, 11, 10, 13, 51);
 import * as billing from './billing.ts';
+import * as partners from './partners.ts';
 import { ipConfigured } from './infinitepay.ts';
 import { RoomManager, type LiveRoomDump, type Room } from './rooms.ts';
 import { BOT_SCOPES, STREAMER_OPTIONAL_SCOPES, STREAMER_SCOPES, getChatters, authorizeUrl, ensureFresh, exchangeCode, getAppToken, getMe, helix, sendChatMessage } from './twitch/api.ts';
@@ -1551,6 +1556,8 @@ app.post('/api/auth/logout', async (_req, reply) => {
 
 app.get('/api/me', async (req): Promise<MeResponse> => {
   const ch = currentChannel(req);
+  if (ch) applyPartnerCookie(req, ch);
+  if (ch && isAdmin(ch)) partners.enrollAdmin(ch.id);
   const room = currentRoom(req);
   const bot = store.getBot();
   return {
@@ -1613,6 +1620,8 @@ app.get('/api/me', async (req): Promise<MeResponse> => {
     admin: isAdmin(ch),
     billing: ch ? billing.view(ch.id) : null,
     founderSlotsLeft: billing.founderSlotsLeft(),
+    partner: ch?.partner?.active ? { code: ch.partner.code, accepted: ch.partner.acceptedAt !== null } : null,
+    referral: ch ? partners.activeReferral(ch.id) : null,
     checkout: {
       enabled: ipConfigured(),
       adminTest: ipConfigured() && !!ch && isAdmin(ch),
@@ -1624,6 +1633,93 @@ app.get('/api/connection', async (req, reply): Promise<ConnectionHealth | void> 
   const ch = currentChannel(req);
   if (!ch) return reply.code(401).send({ error: 'Entre com a sua conta.' });
   return connectionHealth(ch, roomFor(ch));
+});
+
+// ─── Parceiros ───────────────────────────────────────────────
+// Regras em partners.ts. Quem abre /p/<código> guarda a indicação num cookie assinado;
+// ela passa para a conta no primeiro acesso ao painel depois do login.
+
+const PARTNER_COOKIE = 'clipei_ref';
+
+function partnerCookie(req: FastifyRequest): { code: string; at: number } | null {
+  const raw = req.cookies[PARTNER_COOKIE];
+  const unsigned = raw ? req.unsignCookie(raw) : null;
+  if (!unsigned?.valid || !unsigned.value) return null;
+  const [code, at] = unsigned.value.split('.');
+  return code && Number(at) ? { code, at: Number(at) } : null;
+}
+
+function applyPartnerCookie(req: FastifyRequest, ch: StoredChannel) {
+  const saved = partnerCookie(req);
+  if (saved) partners.refer(ch.id, partners.partnerByCode(saved.code), saved.at);
+}
+
+const publicPartner = (c: StoredChannel): PublicPartner => ({ code: c.partner!.code, name: c.displayName, avatar: c.avatar ?? null });
+
+/** Parceiro do código (arte do OBS confere se a parceria continua ativa). Não conta visita. */
+app.get<{ Params: { code: string } }>('/api/public/partner/:code', async (req, reply) => {
+  const partner = partners.partnerByCode(req.params.code);
+  if (!partner) return reply.code(404).send({ error: 'Este link de parceiro não está ativo.' });
+  reply.header('cache-control', 'public, max-age=60');
+  return publicPartner(partner);
+});
+
+/** Alguém abriu o link do parceiro: guarda a indicação e conta a visita. */
+app.post<{ Params: { code: string } }>('/api/public/partner/:code/visit', async (req, reply) => {
+  const partner = partners.partnerByCode(req.params.code);
+  if (!partner) return reply.code(404).send({ error: 'Este link de parceiro não está ativo.' });
+  const ch = currentChannel(req);
+  const now = Date.now();
+  const before = partnerCookie(req);
+  // recarregar a página não conta de novo; o próprio parceiro também não
+  const again = before?.code === partner.partner!.code && now - before.at < 86_400_000;
+  if (!again && ch?.id !== partner.id) partners.countClick(partner);
+  reply.setCookie(PARTNER_COOKIE, `${partner.partner!.code}.${now}`, { ...cookieOpts, maxAge: PARTNER_LINK_DAYS * 86_400 });
+  const problem = ch ? partners.refer(ch.id, partner, now) : null;
+  return { partner: publicPartner(partner), problem };
+});
+
+/** Código digitado na página do Plano. */
+app.post<{ Body: { code?: unknown } }>('/api/billing/referral', async (req, reply) => {
+  const ch = currentChannel(req);
+  if (!ch) return reply.code(401).send({ error: 'Entre com a sua conta.' });
+  const partner = partners.partnerByCode(req.body?.code);
+  const problem = partners.refer(ch.id, partner);
+  if (problem)
+    return reply.code(400).send({
+      error: {
+        invalid: 'Não achamos esse código. Confira com quem indicou.',
+        self: 'Você não pode usar o seu próprio código.',
+        paid: 'O desconto de parceiro vale só no primeiro pagamento, e esta conta já assinou antes.',
+      }[problem],
+    });
+  return { ok: true, referral: partners.activeReferral(ch.id) };
+});
+
+app.get('/api/partner', async (req, reply) => {
+  const ch = currentChannel(req);
+  const view = ch && partners.view(ch.id);
+  return view ?? reply.code(403).send({ error: 'Esta área é só para parceiros convidados.' });
+});
+
+app.post('/api/partner/accept', async (req, reply) => {
+  const ch = currentChannel(req);
+  if (!ch || !partners.accept(ch.id)) return reply.code(403).send({ error: 'Esta área é só para parceiros convidados.' });
+  return partners.view(ch.id);
+});
+
+/** Convidar, trocar o código ou encerrar uma parceria. */
+app.post<{ Body: { channelId?: string; action?: string; code?: unknown } }>('/api/admin/partner', async (req, reply) => {
+  if (!isAdmin(currentChannel(req))) return reply.code(403).send({ error: 'Só administradores da Clipei' });
+  const id = String(req.body?.channelId ?? '');
+  if (req.body?.action === 'remove') {
+    if (!partners.remove(id)) return reply.code(404).send({ error: 'Esse canal não é parceiro.' });
+  } else if (req.body?.action === 'invite') {
+    const r = partners.invite(id, req.body.code);
+    if (!r.ok) return reply.code(400).send({ error: r.error });
+  } else return reply.code(400).send({ error: 'Ação inválida' });
+  rooms.byChannelId(id)?.billingChanged();
+  return { ok: true, partners: partners.adminList() };
 });
 
 // ─── Planos ──────────────────────────────────────────────────
@@ -1687,7 +1783,7 @@ app.post<{ Body: IpReturn }>('/api/billing/confirm', async (req, reply) => {
   try {
     const out = await billing.processPayment(ipRef(req.body ?? {}), ch.id);
     if (!out.ok) return reply.code(400).send({ error: 'Não reconhecemos esse pagamento para o seu canal.' });
-    if (out.result === 'activated') onPaid(ch.id);
+    if (out.result === 'activated') onPaid(ch.id, out.partnerId);
     return { result: out.result, billing: billing.view(ch.id) };
   } catch (err) {
     app.log.warn({ err }, `infinitepay: falha ao conferir pagamento: ${(err as Error).message}`);
@@ -1706,7 +1802,7 @@ app.post<{ Body: IpReturn }>('/api/webhooks/infinitepay', async (req, reply) => 
   if (!ipConfigured() || !body.order_nsu) return { ok: true, ignored: true };
   try {
     const out = await billing.processPayment(ipRef(body));
-    if (out.ok && out.result === 'activated' && out.channelId) onPaid(out.channelId);
+    if (out.ok && out.result === 'activated' && out.channelId) onPaid(out.channelId, out.partnerId);
     app.log.info(`infinitepay: pedido ${String(body.order_nsu).slice(0, 60)} → ${out.ok ? out.result : `erro: ${out.error}`}`);
     if (!out.ok) return reply.code(400).send({ ok: false });
     // ainda não confirmado na InfinitePay: pede para avisar de novo
@@ -1719,10 +1815,12 @@ app.post<{ Body: IpReturn }>('/api/webhooks/infinitepay', async (req, reply) => 
 });
 
 /** Pagamento aprovado: atualiza o painel do canal e libera os jogos na hora. */
-function onPaid(channelId: string) {
+function onPaid(channelId: string, partnerId?: string | null) {
   rooms.byChannelId(channelId)?.billingChanged();
   // recompensas de pontos da pescaria voltam (ou pausam) conforme o plano
   void syncFishRewards(channelId).catch(() => {});
+  // quem indicou ganhou (ou perdeu) dias do Completo
+  if (partnerId) onPaid(partnerId);
 }
 
 app.post<{ Body: { channelId?: string; action?: string } }>('/api/admin/subscription', async (req, reply) => {
@@ -1730,8 +1828,15 @@ app.post<{ Body: { channelId?: string; action?: string } }>('/api/admin/subscrip
   const id = String(req.body?.channelId ?? '');
   if (!store.getChannel(id)) return reply.code(404).send({ error: 'Canal não encontrado' });
   const action = req.body?.action;
-  if (action === 'monthly' || action === 'yearly') billing.activate(id, action, { plan: 'completo' });
-  else if (action === 'ess-monthly' || action === 'ess-yearly') billing.activate(id, action === 'ess-yearly' ? 'yearly' : 'monthly', { plan: 'essencial' });
+  let partnerId: string | null = null;
+  /** pagamento feito por fora: se a conta veio pelo link de um parceiro, a venda conta para ele */
+  const paid = (plan: PlanId, cycle: BillingCycle) => {
+    const referred = partners.activeReferral(id);
+    billing.activate(id, cycle, { plan });
+    if (referred) partnerId = partners.creditSale(id, { plan, cycle, paymentId: null });
+  };
+  if (action === 'monthly' || action === 'yearly') paid('completo', action);
+  else if (action === 'ess-monthly' || action === 'ess-yearly') paid('essencial', action === 'ess-yearly' ? 'yearly' : 'monthly');
   else if (action === 'pass24h' || action === 'pass7d') billing.activatePass(id, action);
   else if (action === 'courtesy') billing.activate(id, 'monthly', { courtesy: true });
   else if (action === 'trial7') billing.extendTrial(id, 7);
@@ -1743,8 +1848,9 @@ app.post<{ Body: { channelId?: string; action?: string } }>('/api/admin/subscrip
       return reply.code(400).send({
         error: 'Nenhum pagamento online para marcar como devolvido',
       });
+    partnerId = partners.refundSale(last.id);
   } else return reply.code(400).send({ error: 'Ação inválida' });
-  onPaid(id);
+  onPaid(id, partnerId);
   return { ok: true, billing: billing.view(id) };
 });
 
@@ -2590,9 +2696,11 @@ app.get('/api/admin/overview', async (req, reply): Promise<AdminOverview | undef
           billing: billing.view(c.id)!,
           email: c.contact?.email ?? '',
           remindersSent: c.subscription ? sentReminders(c.subscription) : [],
+          referredBy: (c.subscription?.referral && store.getChannel(c.subscription.referral.partnerId)?.partner?.code) || null,
         };
       })
       .sort((a, b) => b.connectedAt - a.connectedAt),
+    partners: partners.adminList(),
     founders: { used: store.foundersUsed(), total: FOUNDER_SLOTS },
     emailReady: emailConfigured(),
   };

@@ -83,7 +83,7 @@ export function AppShell() {
               <span>Primeiros passos</span>
             </NavLink>
           )}
-          {[...NAV, ...(me.admin ? ([{ to: '/app/admin', label: 'Admin', icon: 'bolt' }] as const) : [])].map((n) => (
+          {[...NAV, ...(me.partner ? ([{ to: '/app/parceiros', label: 'Parceiros', icon: 'gift' }] as const) : []), ...(me.admin ? ([{ to: '/app/admin', label: 'Admin', icon: 'bolt' }] as const) : [])].map((n) => (
             <NavLink key={n.to} to={n.to} end={'end' in n ? n.end : false} className="nav-item">
               <Icon name={n.icon} />
               <span>{n.label}</span>
@@ -193,6 +193,24 @@ export function AppShell() {
                 Assinar
               </Link>
             </div>
+          )}
+          {me.partner && !me.partner.accepted && pathname !== '/app/parceiros' && (
+            <div className="banner">
+              <div className="grow">
+                <b>Você recebeu um convite de parceria da Clipei Live Games</b>
+                <span>Ative a parceria para receber o seu link com desconto e as artes prontas para divulgar.</span>
+              </div>
+              <Link className="btn primary" to="/app/parceiros">
+                Ver convite
+              </Link>
+            </div>
+          )}
+          {/* no celular o menu de baixo não tem a aba: o acesso fica no Início */}
+          {me.partner?.accepted && pathname === '/app' && (
+            <Link className="partner-mobile" to="/app/parceiros">
+              <Icon name="gift" />
+              Área do parceiro
+            </Link>
           )}
           <ConnectionBanner />
           <Outlet />

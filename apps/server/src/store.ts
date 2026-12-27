@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { cleanEmail, newTrial, type AuditSave, type ClipRecord, type ContactSource, type FightRecord, type FishReward, type RoomSettings, type Subscription } from '@clipei/shared';
+import { cleanEmail, newTrial, type AuditSave, type ClipRecord, type ContactSource, type FightRecord, type FishReward, type PartnerSale, type RoomSettings, type Subscription } from '@clipei/shared';
 import type { AvatarSave, ExpeditionSave, FishingSave, GameStatsSave, TermoSave, WalletSave } from '@clipei/games';
 import { config } from './config.ts';
 import { SupabaseKv } from './kv.ts';
@@ -57,6 +57,17 @@ export interface Contact {
  * Conta de streamer na Clipei. O id é o id da Twitch (contas antigas e de quem
  * entra pela Twitch) ou "kick:<id>" para quem entra só pela Kick.
  */
+/** Dados do parceiro, guardados no canal dele. */
+export interface PartnerRecord {
+  code: string;
+  /** false = parceria encerrada (o histórico fica) */
+  active: boolean;
+  invitedAt: number;
+  acceptedAt: number | null;
+  clicks: number;
+  sales: PartnerSale[];
+}
+
 export interface StoredChannel {
   id: string;
   login: string;
@@ -78,6 +89,8 @@ export interface StoredChannel {
   /** Teste/assinatura. Criada no primeiro acesso (teste de 7 dias). */
   subscription?: Subscription;
   contact?: Contact;
+  /** Parceiro convidado pela Clipei (link de indicação). */
+  partner?: PartnerRecord;
 }
 
 export interface StoredBot {
@@ -230,11 +243,12 @@ export const store = {
   getChannelByYoutubeId: (ytChannelId: string) => Object.values(data.channels).find((c) => c.youtube?.channelId === ytChannelId) ?? null,
   getChannelByOverlayKey: (key: string) => Object.values(data.channels).find((c) => c.overlayKey === key) ?? null,
   listChannels: () => Object.values(data.channels),
-  upsertChannel(input: Omit<StoredChannel, 'overlayKey' | 'connectedAt' | 'settings' | 'rewardId' | 'clips' | 'kick' | 'youtube' | 'contact'>) {
+  upsertChannel(input: Omit<StoredChannel, 'overlayKey' | 'connectedAt' | 'settings' | 'rewardId' | 'clips' | 'kick' | 'youtube' | 'contact' | 'partner'>) {
     const existing = data.channels[input.id];
     data.channels[input.id] = {
       ...input,
       contact: existing?.contact,
+      partner: existing?.partner,
       kick: existing?.kick,
       youtube: existing?.youtube,
       settings: existing?.settings,
@@ -339,6 +353,7 @@ export const store = {
       settings: existing?.settings,
       clips: existing?.clips ?? [],
       subscription: existing?.subscription ?? newTrial(),
+      partner: existing?.partner,
       youtube: yt,
     };
     save();
@@ -385,6 +400,13 @@ export const store = {
     into.settings = into.settings ?? from.settings;
     into.subscription = into.subscription ?? from.subscription;
     into.contact = into.contact ?? from.contact;
+    into.partner = into.partner ?? from.partner;
+    if (into.subscription && !into.subscription.referral && from.subscription?.referral) into.subscription.referral = from.subscription.referral;
+    // indicações e vendas que apontavam para a conta antiga
+    for (const c of Object.values(data.channels)) {
+      if (c.subscription?.referral?.partnerId === fromId) c.subscription.referral.partnerId = intoId;
+      for (const s of c.partner?.sales ?? []) if (s.channelId === fromId) s.channelId = intoId;
+    }
     into.overlayKey = from.overlayKey;
     into.clips = [...(from.clips ?? []), ...(into.clips ?? [])].slice(0, 20);
     if (data.fishing?.[fromId]) {
@@ -424,6 +446,7 @@ export const store = {
       connectedAt: existing?.connectedAt ?? Date.now(),
       settings: existing?.settings,
       clips: existing?.clips ?? [],
+      partner: existing?.partner,
       kick,
     };
     save();
@@ -442,8 +465,19 @@ export const store = {
     save();
     return ch.overlayKey;
   },
+  /** Cria ou altera os dados de parceiro do canal. */
+  updatePartner(id: string, patch: Partial<PartnerRecord>) {
+    const ch = data.channels[id];
+    if (!ch) return null;
+    ch.partner = { code: '', active: true, invitedAt: Date.now(), acceptedAt: null, clicks: 0, sales: [], ...ch.partner, ...patch };
+    save();
+    return ch.partner;
+  },
+  getChannelByPartnerCode: (code: string) => Object.values(data.channels).find((c) => c.partner?.code === code) ?? null,
   removeChannel(id: string) {
     delete data.channels[id];
+    // a venda continua contando para o parceiro, sem a identificação de quem saiu
+    for (const c of Object.values(data.channels)) for (const s of c.partner?.sales ?? []) if (s.channelId === id) s.channelId = '';
     if (data.fishing) delete data.fishing[id];
     if (data.termo) delete data.termo[id];
     if (data.avatars) delete data.avatars[id];
