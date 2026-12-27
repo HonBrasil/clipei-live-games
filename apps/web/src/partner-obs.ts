@@ -1,5 +1,5 @@
 import './styles/partner-obs.css';
-import { cleanPartnerCode, GAMES } from '@clipei/shared';
+import { cleanPartnerCode, TRIAL_DAYS } from '@clipei/shared';
 import { OFF, qrSvg, shortLink } from './partner/kit.ts';
 
 // ─── Arte do parceiro para o OBS ─────────────────────────────
@@ -23,12 +23,11 @@ const everyMs = num('a', 10, 0, 120) * 60_000;
 const showMs = num('d', 20, 8, 120) * 1000;
 const always = preview || everyMs === 0;
 
-const SHOTS = ['boss', 'race', 'kite', 'penalty', 'royale'];
-/** Uma cena a cada 4 s: a chamada e a oferta se alternam. */
+/** Uma cena a cada 4 s: as três chamadas se alternam. */
 const SCENE_MS = 4000;
 
 const art = document.getElementById('art')!;
-const size = card ? { w: 420, h: 560 } : { w: 580, h: 64 };
+const size = card ? { w: 200, h: 306 } : { w: 580, h: 64 };
 
 /** A arte tem tamanho fixo e acompanha o tamanho da fonte no OBS. */
 function fit() {
@@ -40,7 +39,7 @@ function fit() {
 function shrink() {
   const wasHidden = art.hidden;
   art.hidden = false;
-  art.querySelectorAll<HTMLElement>('.pa-link, .pa-qr span, .pa-code, .pa-faixa .pa-line b, .pa-faixa .pa-line strong').forEach((box) => {
+  art.querySelectorAll<HTMLElement>('.pa-code, .pa-line b, .pa-line strong').forEach((box) => {
     box.style.fontSize = '';
     const inner = box.firstElementChild instanceof HTMLElement ? box.firstElementChild : box;
     inner.style.fontSize = '';
@@ -52,53 +51,32 @@ function shrink() {
 
 function build(partner: string) {
   const link = `${location.origin}/p/${partner}`;
-  const shots = SHOTS.map((id) => `<img src="/games/${id}.webp" alt="" />`).join('');
   art.className = `pa ${card ? 'pa-card' : 'pa-faixa'}`;
   art.style.width = `${size.w}px`;
   art.style.height = `${size.h}px`;
   // `partner` só tem letras, números e _ (cleanPartnerCode)
   const [host, path] = shortLink(link).split('/p/');
-  if (!card) {
-    // faixa fina: sem foto nem QR code, para não cobrir a live
-    art.innerHTML = `
+  const line = (small: string, big: string, off = false) => `<p class="pa-line"><b><span>${small}</span></b><strong${off ? ' class="pa-off"' : ''}><span>${big}</span></strong></p>`;
+  // a faixa vai sem QR code, para ficar fina; o card mostra o QR no lugar do link escrito
+  art.innerHTML = `
     <div class="pa-box">
       <i class="pa-shine"></i>
       <img class="pa-logo" src="/logo.png" alt="Clipei Live Games" />
       <div class="pa-lines">
-        <p class="pa-line"><b><span>Seu chat no</span></b><strong><span>controle da live</span></strong></p>
-        <p class="pa-line"><b><span>No primeiro pagamento</span></b><strong class="pa-off"><span>${OFF}</span></strong></p>
-        <p class="pa-line"><b><span>${host}</span></b><strong><span>/p/${path}</span></strong></p>
+        ${line('Seu chat no', 'controle da live')}
+        ${line('No primeiro pagamento', OFF, true)}
+        ${card ? line('Teste grátis', `${TRIAL_DAYS} dias sem cartão`) : line(host, `/p/${path}`)}
       </div>
+      ${card ? `<div class="pa-qr">${qrSvg(link)}</div>` : ''}
       <div class="pa-code"><span>${partner.toUpperCase()}</span></div>
-      <em class="pa-publi">PUBLICIDADE</em>
-    </div>`;
-    return;
-  }
-  art.innerHTML = `
-    <div class="pa-box">
-      <i class="pa-shine"></i>
-      <div class="pa-shots">${shots}<b class="pa-game"></b></div>
-      <div class="pa-copy">
-        <img class="pa-logo" src="/logo.png" alt="Clipei Live Games" />
-        <div class="pa-lines">
-          <p class="pa-line"><b>Seu chat no</b><strong>controle da live</strong></p>
-          <p class="pa-line"><strong class="pa-off">${OFF}</strong><b>no primeiro pagamento</b></p>
-        </div>
-        <div class="pa-link"><span>${shortLink(link)}</span></div>
-      </div>
-      <div class="pa-qr">${qrSvg(link)}<span><i>Código <b>${partner.toUpperCase()}</b></i></span></div>
       <em class="pa-publi">PUBLICIDADE</em>
     </div>`;
 }
 
 let scene = 0;
 function nextScene() {
-  const imgs = art.querySelectorAll('.pa-shots img');
-  imgs.forEach((el, i) => el.classList.toggle('on', i === scene % imgs.length));
   const lines = art.querySelectorAll('.pa-line');
   lines.forEach((el, i) => el.classList.toggle('on', i === scene % lines.length));
-  const game = art.querySelector('.pa-game');
-  if (game) game.textContent = GAMES.find((g) => g.id === SHOTS[scene % SHOTS.length])?.name ?? '';
   scene++;
 }
 

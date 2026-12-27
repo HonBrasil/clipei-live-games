@@ -242,7 +242,7 @@ function ObsArt({ code }: { code: string }) {
   const [every, setEvery] = useState(10);
   const [secs, setSecs] = useState(20);
   const url = `${location.origin}/parceiro.html?c=${code}&f=${format}&a=${every}&d=${secs}`;
-  const size = format === 'faixa' ? '604 × 88' : '440 × 580';
+  const size = format === 'faixa' ? '604 × 88' : '224 × 330';
   return (
     <section className="partner-obs">
       <Card title="Arte animada para o OBS" subtitle="Fundo transparente, com o seu link e código">
@@ -428,7 +428,7 @@ function LoopCard({ loop, art }: { loop: KitLoop; art: PartnerArt }) {
       <div className="kit-info">
         <b>{loop.name}</b>
         <span>
-          {loop.about} · {LOOP.seconds} s · {Math.round((loop.w * loop.scale) / 2) * 2} × {Math.round((loop.h * loop.scale) / 2) * 2}
+          {loop.about} · {LOOP.seconds} s · {loop.w} × {loop.h}
         </span>
         <button className="btn primary block" disabled={busy} onClick={() => void make()}>
           {pct === null ? 'Baixar loop (WebM)' : `Montando… ${pct}%`}
