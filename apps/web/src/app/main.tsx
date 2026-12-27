@@ -1,7 +1,7 @@
 import '@fontsource/silkscreen/400.css';
 import '../styles/dashboard.css';
 import '../styles/app.css';
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './AppShell.tsx';
@@ -36,8 +36,12 @@ import { GiveawayPage } from './pages/GiveawayPage.tsx';
 import { PublicShopPage } from './pages/PublicShop.tsx';
 import { PublicFishingPage } from './pages/PublicFishing.tsx';
 import { PublicRankingPage } from './pages/PublicRanking.tsx';
+import { PartnerLinkPage } from './pages/PartnerLink.tsx';
 import { RankingsPage } from './pages/RankingsPage.tsx';
 import { PrivacyPage, TermsPage } from './pages/Legal.tsx';
+
+// a área do parceiro traz o gerador de artes e vídeos: só carrega para quem abre
+const PartnerPage = lazy(() => import('./pages/PartnerPage.tsx').then((m) => ({ default: m.PartnerPage })));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -48,6 +52,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/loja/:login" element={<PublicShopPage />} />
         <Route path="/pesca/:login" element={<PublicFishingPage />} />
         <Route path="/ranking/:login" element={<PublicRankingPage />} />
+        <Route path="/p/:code" element={<PartnerLinkPage />} />
         <Route path="/privacidade" element={<PrivacyPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/termos" element={<TermsPage />} />
@@ -97,6 +102,14 @@ createRoot(document.getElementById('root')!).render(
           <Route path="plano" element={<PlanPage />} />
           <Route path="conta" element={<Account />} />
           <Route path="rankings" element={<RankingsPage />} />
+          <Route
+            path="parceiros"
+            element={
+              <Suspense fallback={<div className="loading">Carregando…</div>}>
+                <PartnerPage />
+              </Suspense>
+            }
+          />
           <Route path="admin" element={<Admin />} />
           <Route path="admin/canal/:id" element={<AdminAudit />} />
         </Route>

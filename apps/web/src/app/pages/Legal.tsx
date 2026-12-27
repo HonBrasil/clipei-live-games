@@ -1,11 +1,11 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ESSENCIAL_PICKS, FOUNDER_DISCOUNT, FOUNDER_SLOTS, LEGACY_PRICES, PASSES, PICKS_CHANGE_DAYS, PLAN_PRICES, TRIAL_DAYS } from '@clipei/shared';
+import { ESSENCIAL_PICKS, FOUNDER_DISCOUNT, FOUNDER_SLOTS, LEGACY_PRICES, PARTNER_DISCOUNT, PARTNER_LINK_DAYS, PASSES, PICKS_CHANGE_DAYS, PLAN_PRICES, TRIAL_DAYS } from '@clipei/shared';
 import { Logo } from '../components/ui.tsx';
 
 const COMPANY = 'Clipei Studio Digital';
 const EMAIL = 'g4master01@gmail.com';
-const UPDATED = '24 de dezembro de 2026';
+const UPDATED = '27 de dezembro de 2026';
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 function LegalPage({ title, children }: { title: string; children: ReactNode }) {
@@ -139,7 +139,7 @@ export function PrivacyPage() {
       <p>Esses serviços podem guardar dados fora do Brasil, com as proteções previstas na LGPD.</p>
 
       <h2>6. Cookies</h2>
-      <p>Usamos apenas um cookie de sessão, para manter você conectado ao painel, e um cookie temporário durante o login. Não usamos cookies de publicidade nem de rastreamento de terceiros.</p>
+      <p>Usamos apenas um cookie de sessão, para manter você conectado ao painel, e um cookie temporário durante o login e, se você chegar pelo link de um parceiro, um cookie de {PARTNER_LINK_DAYS} dias que guarda o código dele para aplicar o desconto. O parceiro vê quantas pessoas usaram o link e quantas assinaram, mas não quem são. Não usamos cookies de publicidade nem de rastreamento de terceiros.</p>
 
       <h2>7. Por quanto tempo guardamos</h2>
       <ul>
@@ -225,6 +225,10 @@ export function TermsPage() {
         <li>
           Os {FOUNDER_SLOTS} primeiros assinantes recebem o selo Fundador e {Math.round(FOUNDER_DISCOUNT * 100)}% de desconto nos planos enquanto mantiverem a assinatura. Quem já assinava antes destes
           planos mantém o preço que pagava ({brl(LEGACY_PRICES.monthly)} por mês ou {brl(LEGACY_PRICES.yearly)} por ano) enquanto continuar renovando o Completo.
+        </li>
+        <li>
+          Quem chega pelo link ou código de um parceiro da Clipei tem {Math.round(PARTNER_DISCOUNT * 100)}% de desconto no primeiro pagamento do Essencial ou do Completo, por até {PARTNER_LINK_DAYS} dias
+          depois de usar o link. O desconto soma com o de Fundador e não vale para passes nem para contas que já assinaram antes.
         </li>
         <li>Ao trocar de plano no meio do período, os dias que sobraram viram dias do plano novo, proporcionalmente ao valor de cada um.</li>
         <li>Fora do plano, os recursos pagos ficam pausados; configurações e histórico continuam salvos.</li>

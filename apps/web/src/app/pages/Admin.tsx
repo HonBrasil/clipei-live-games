@@ -248,6 +248,7 @@ export function Admin() {
                       </td>
                       <td>
                         <PlanCell b={c.billing} />
+                        {c.referredBy && <small className="admin-mail none">indicado por {c.referredBy}</small>}
                         {c.remindersSent.length > 0 && (
                           <small className="admin-mail none" title="Avisos de vencimento enviados por e-mail neste período">
                             ✉️ avisado: {[...c.remindersSent].sort((a, b) => b - a).map((d) => (d === 0 ? 'no dia' : `${d} dias antes`)).join(', ')}
@@ -304,11 +305,119 @@ export function Admin() {
           )}
         </Card>
       </div>
+      <PartnersCard data={data} onChange={load} />
       <p className="muted foot-note">
         Pagamentos pela InfinitePay entram sozinhos (💳 na coluna do plano). Use as ações só para pagamentos feitos por fora: o período soma ao que já existe e os 10 primeiros pagantes viram
         Fundadores automaticamente. Devolveu um pagamento no app da InfinitePay? Marque aqui "Último pagamento devolvido" para descontar o período.
       </p>
     </>
+  );
+}
+
+/** Convidar parceiros e acompanhar as vendas de cada um. */
+function PartnersCard({ data, onChange }: { data: AdminOverview | null; onChange: () => Promise<void> }) {
+  const { toast, refresh } = useApp();
+  const [id, setId] = useState('');
+  const [code, setCode] = useState('');
+  const partners = data?.partners ?? [];
+  const active = new Set(partners.filter((p) => p.active).map((p) => p.channelId));
+  const free = [...(data?.channels ?? [])].filter((c) => !active.has(c.id)).sort((a, b) => a.displayName.localeCompare(b.displayName, 'pt-BR'));
+
+  async function send(body: { channelId: string; action: 'invite' | 'remove'; code?: string }, done: string) {
+    try {
+      await api('/api/admin/partner', body);
+      toast(done, 'ok');
+      setId('');
+      setCode('');
+      void onChange();
+      void refresh();
+    } catch (err) {
+      toast((err as Error).message, 'err');
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 20 }}>
+      <Card title="Parceiros" subtitle="Só quem você convida vê a aba Parceiros. A pessoa precisa ter entrado na plataforma pelo menos uma vez">
+        <form
+          className="partner-invite"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send({ channelId: id, action: 'invite', code }, 'Convite enviado: a aba Parceiros já aparece no painel dessa conta.');
+          }}
+        >
+          <select className="input" value={id} aria-label="Canal para convidar" onChange={(e) => setId(e.target.value)}>
+            <option value="">Escolha o canal…</option>
+            {free.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.displayName}
+              </option>
+            ))}
+          </select>
+          <input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Código (vazio = nome do canal)" aria-label="Código do parceiro" maxLength={20} />
+          <button className="btn primary" disabled={!id}>
+            Convidar
+          </button>
+        </form>
+        {partners.length ? (
+          <div className="scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Parceiro</th>
+                  <th>Código</th>
+                  <th className="num">Visitas</th>
+                  <th className="num">Contas</th>
+                  <th>Assinaturas</th>
+                  <th className="num">Dias ganhos</th>
+                  <th aria-label="Ações" />
+                </tr>
+              </thead>
+              <tbody>
+                {partners.map((p) => (
+                  <tr key={p.channelId} className={p.active ? '' : 'off'}>
+                    <td>
+                      <b>{p.name}</b>
+                      <small className="admin-mail none">{!p.active ? 'parceria encerrada' : p.acceptedAt ? `desde ${new Date(p.acceptedAt).toLocaleDateString('pt-BR')}` : 'convite enviado, ainda não aceitou'}</small>
+                    </td>
+                    <td>
+                      <code>{p.code}</code>
+                    </td>
+                    <td className="num">{nf.format(p.clicks)}</td>
+                    <td className="num">{nf.format(p.signups)}</td>
+                    <td>
+                      {p.sales.length
+                        ? p.sales.slice(0, 5).map((s) => (
+                            <small key={s.at} className="admin-mail none">
+                              {s.name} · {TIER_INFO[s.plan].name} {s.cycle === 'yearly' ? 'anual' : 'mensal'} · {new Date(s.at).toLocaleDateString('pt-BR')}
+                              {s.status === 'refunded' ? ' · devolvida' : ''}
+                            </small>
+                          ))
+                        : '—'}
+                      {p.sales.length > 5 && <small className="admin-mail none">e mais {p.sales.length - 5}</small>}
+                    </td>
+                    <td className="num">{nf.format(p.daysEarned)}</td>
+                    <td>
+                      {p.active ? (
+                        <button className="btn sm" onClick={() => void send({ channelId: p.channelId, action: 'remove' }, 'Parceria encerrada. O link parou de dar desconto.')}>
+                          Encerrar
+                        </button>
+                      ) : (
+                        <button className="btn sm" onClick={() => void send({ channelId: p.channelId, action: 'invite' }, 'Parceria reativada.')}>
+                          Reativar
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="empty">Nenhum parceiro ainda.</p>
+        )}
+      </Card>
+    </div>
   );
 }
 
