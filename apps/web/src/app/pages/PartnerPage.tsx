@@ -178,7 +178,7 @@ function Area({ data }: { data: PartnerView }) {
       <div className="plans-head">
         <h2>Vídeos em loop para o OBS</h2>
         <p className="muted">
-          Fundo transparente, sem som e com o seu link e QR code. No OBS: Fontes → + → Fonte de mídia → escolha o arquivo e marque a opção de repetir (loop). Use pequeno, num canto ou no rodapé: em
+          Fundo transparente, sem som e com o seu link e código. No OBS: Fontes → + → Fonte de mídia → escolha o arquivo e marque a opção de repetir (loop). Use pequeno, num canto ou no rodapé: em
           tela cheia vira comercial, e isso pode dar problema com as regras da Twitch e do YouTube.
         </p>
       </div>
@@ -242,10 +242,10 @@ function ObsArt({ code }: { code: string }) {
   const [every, setEvery] = useState(10);
   const [secs, setSecs] = useState(20);
   const url = `${location.origin}/parceiro.html?c=${code}&f=${format}&a=${every}&d=${secs}`;
-  const size = format === 'faixa' ? '980 × 230' : '440 × 580';
+  const size = format === 'faixa' ? '604 × 88' : '224 × 330';
   return (
     <section className="partner-obs">
-      <Card title="Arte animada para o OBS" subtitle="Fundo transparente, com o seu link e QR code">
+      <Card title="Arte animada para o OBS" subtitle="Fundo transparente, com o seu link e código">
         <div className="partner-obs-grid">
           <div className={`partner-stage ${format}`}>
             <iframe key={format} title="Prévia da arte do OBS" src={`/parceiro.html?c=${code}&f=${format}&preview=1`} />
@@ -258,8 +258,8 @@ function ObsArt({ code }: { code: string }) {
                 value={format}
                 onChange={setFormat}
                 options={[
-                  { value: 'faixa', label: 'Faixa', hint: 'Embaixo ou no topo' },
-                  { value: 'card', label: 'Card', hint: 'No canto da tela' },
+                  { value: 'faixa', label: 'Faixa', hint: 'Fina, embaixo ou no topo' },
+                  { value: 'card', label: 'Card', hint: 'No canto, com QR code' },
                 ]}
               />
             </div>
@@ -428,7 +428,7 @@ function LoopCard({ loop, art }: { loop: KitLoop; art: PartnerArt }) {
       <div className="kit-info">
         <b>{loop.name}</b>
         <span>
-          {loop.about} · {LOOP.seconds} s · {Math.round((loop.w * loop.scale) / 2) * 2} × {Math.round((loop.h * loop.scale) / 2) * 2}
+          {loop.about} · {LOOP.seconds} s · {loop.w} × {loop.h}
         </span>
         <button className="btn primary block" disabled={busy} onClick={() => void make()}>
           {pct === null ? 'Baixar loop (WebM)' : `Montando… ${pct}%`}

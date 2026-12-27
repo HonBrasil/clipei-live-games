@@ -1933,16 +1933,16 @@ fieldset.plain:disabled {
   color-scheme: normal;
 }
 .partner-stage.faixa iframe {
-  left: 4%;
-  width: 92%;
+  left: 34%;
+  width: 32%;
   bottom: 3%;
-  height: 40%;
+  height: 9%;
 }
 .partner-stage.card iframe {
-  right: 1.5%;
-  top: 3%;
-  width: 41%;
-  height: 94%;
+  right: 2%;
+  top: 4%;
+  width: 12%;
+  height: 31%;
 }
 .partner-obs-row {
   display: grid;

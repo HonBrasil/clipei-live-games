@@ -374,21 +374,21 @@ export const KIT_CLEAR: KitImage[] = [
   {
     id: 'faixa-transparente',
     name: 'Faixa solta',
-    use: 'Rodapé ou topo da live (1800 × 320)',
-    w: 1800,
-    h: 320,
+    use: 'Rodapé ou topo da live (640 × 96)',
+    w: 640,
+    h: 96,
     shots: [],
     clear: true,
     draw(c, art, { logo }) {
-      plate(c, 24, 60, 470, 200, 36, 5);
-      drawLogo(c, logo, 259, 84, 420);
-      const off = outlined(c, OFF, 536, 172, 136, RED);
-      const x = 536 + off + 44;
-      outlined(c, 'no primeiro pagamento', x, 94, 38, '#fff', { maxW: 1500 - x });
-      badge(c, art.code.toUpperCase(), x, 114, badgeSize(c, art.code.toUpperCase(), 1500 - x, 54));
-      outlined(c, shortLink(art.link), 540, 248, 42, '#fff', { style: '800', family: TEXT, maxW: 950 });
-      drawQr(c, art.link, 1530, 38, 244);
-      publiChip(c, 24, 274, 17);
+      plate(c, 8, 8, 146, 60, 14, 2);
+      drawLogo(c, logo, 81, 15, 130);
+      const x = 168 + outlined(c, OFF, 168, 41, 36, RED) + 14;
+      outlined(c, 'no primeiro', x, 25, 15, '#fff');
+      const w = outlined(c, 'pagamento', x, 41, 15, '#fff');
+      const left = x + w + 18;
+      badge(c, art.code.toUpperCase(), left, 9, badgeSize(c, art.code.toUpperCase(), 630 - left, 22));
+      outlined(c, shortLink(art.link), 168, 68, 18, '#fff', { style: '800', family: TEXT, maxW: 460 });
+      publiChip(c, 8, 75, 8);
     },
   },
   {

@@ -62,7 +62,7 @@ const back = (v: number) => {
   return 1 + 2.4 * x * x * x + 1.4 * x * x;
 };
 /** Aparece com um "pulo" a partir de `at`, girando em volta de (x, y). */
-export function pop(c: Ctx, t: number, at: number, x: number, y: number, draw: () => void, len = 0.32) {
+function pop(c: Ctx, t: number, at: number, x: number, y: number, draw: () => void, len = 0.32) {
   if (t < at) return;
   const k = (t - at) / len;
   const s = 0.55 + 0.45 * back(k);
@@ -88,7 +88,7 @@ function label(c: Ctx, s: string, y: number, size: number, color = '#fff', maxW 
 }
 
 /** Mensagem do chat: nome colorido e comando em destaque. */
-export function bubble(c: Ctx, who: number, cmd: string, cx: number, y: number, size = 50) {
+function bubble(c: Ctx, who: number, cmd: string, cx: number, y: number, size = 50) {
   const [name, color] = PEOPLE[who % PEOPLE.length];
   c.font = `800 ${size}px ${TEXT}`;
   const nw = c.measureText(name).width;
