@@ -4,7 +4,8 @@ import { PARTNER_DISCOUNT, PARTNER_LINK_DAYS, PARTNER_REWARD_DAYS, TIER_INFO, ty
 import { api, nf } from '../api.ts';
 import { Card, Check, Options } from '../components/ui.tsx';
 import { useApp } from '../state.tsx';
-import { download, KIT_IMAGES, qrSvg, renderImage, type KitImage, type PartnerArt } from '../../partner/kit.ts';
+import { download, KIT_CLEAR, KIT_IMAGES, qrSvg, renderImage, type KitImage, type PartnerArt } from '../../partner/kit.ts';
+import { KIT_LOOPS, LOOP, prepareLoop, renderLoop, type KitLoop } from '../../partner/loop.ts';
 import { drawPoster, KIT_VIDEOS, renderVideo, videoSeconds, type KitVideo } from '../../partner/video.ts';
 
 const PCT = `${Math.round(PARTNER_DISCOUNT * 100)}%`;
@@ -173,6 +174,30 @@ function Area({ data }: { data: PartnerView }) {
       </div>
 
       <ObsArt code={data.code} />
+
+      <div className="plans-head">
+        <h2>Vídeos em loop para o OBS</h2>
+        <p className="muted">
+          Fundo transparente, sem som e com o seu link e QR code. No OBS: Fontes → + → Fonte de mídia → escolha o arquivo e marque a opção de repetir (loop). Use pequeno, num canto ou no rodapé: em
+          tela cheia vira comercial, e isso pode dar problema com as regras da Twitch e do YouTube.
+        </p>
+      </div>
+      <div className="kit-grid loops">
+        {KIT_LOOPS.map((l) => (
+          <LoopCard key={l.id} loop={l} art={art} />
+        ))}
+      </div>
+
+      <div className="plans-head">
+        <h2>Artes com fundo transparente</h2>
+        <p className="muted">Imagens PNG para pôr por cima da live, da câmera ou das suas cenas. No OBS: Fontes → + → Imagem.</p>
+      </div>
+      <div className="kit-grid">
+        {KIT_CLEAR.map((k) => (
+          <ImageCard key={k.id} kit={k} art={art} />
+        ))}
+      </div>
+
       <Texts data={data} />
 
       <div className="plans-head">
@@ -188,8 +213,7 @@ function Area({ data }: { data: PartnerView }) {
       <div className="plans-head">
         <h2>Vídeos para Reels, Shorts e TikTok</h2>
         <p className="muted">
-          Montados no seu navegador, com o seu código no fim. Vêm sem som: escolha a música no aplicativo. Use nas redes, não dentro da live: Twitch e YouTube não permitem vídeo de propaganda na
-          transmissão.
+          Montados no seu navegador, com o seu código no fim. Vêm sem som: escolha a música no aplicativo. Use nas redes, não dentro da live. Para o OBS, use os vídeos em loop.
         </p>
       </div>
       <div className="kit-grid videos">
@@ -326,13 +350,90 @@ function ImageCard({ kit, art }: { kit: KitImage; art: PartnerArt }) {
   }, [kit, art, toast]);
   return (
     <article className="kit-card">
-      <div className="kit-shot" ref={box} role="img" aria-label={`Prévia: ${kit.name}`} />
+      <div className={`kit-shot${kit.clear ? ' clear' : ''}`} ref={box} role="img" aria-label={`Prévia: ${kit.name}`} />
       <div className="kit-info">
         <b>{kit.name}</b>
         <span>{kit.use}</span>
         <button className="btn block" disabled={!canvas} onClick={() => canvas?.toBlob((b) => b && download(b, `clipei-${art.code}-${kit.id}.png`), 'image/png')}>
           Baixar imagem
         </button>
+      </div>
+    </article>
+  );
+}
+
+/** Prévia ao vivo no próprio card; o arquivo só é montado quando a pessoa pede. */
+function LoopCard({ loop, art }: { loop: KitLoop; art: PartnerArt }) {
+  const { toast } = useApp();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const abort = useRef<AbortController | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [ready, setReady] = useState<{ blob: Blob; art: PartnerArt } | null>(null);
+  const busy = progress !== null;
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el || busy) return;
+    let alive = true;
+    let visible = true;
+    let raf = 0;
+    const seen = new IntersectionObserver(([e]) => (visible = e.isIntersecting));
+    seen.observe(el);
+    prepareLoop(loop, art, el)
+      .then((draw) => {
+        if (!alive) return;
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        draw(1);
+        const tick = (now: number) => {
+          if (!alive) return;
+          if (visible) draw(now / 1000);
+          raf = requestAnimationFrame(tick);
+        };
+        if (!still) tick(performance.now());
+      })
+      .catch((e: Error) => alive && toast(e.message, 'err'));
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      seen.disconnect();
+    };
+  }, [loop, art, busy, toast]);
+  useEffect(() => () => abort.current?.abort(), [loop, art]);
+
+  const save = (blob: Blob) => download(blob, `clipei-${art.code}-${loop.id}.webm`);
+  async function make() {
+    if (ready?.art === art) return save(ready.blob);
+    abort.current = new AbortController();
+    setProgress(0);
+    try {
+      const { blob } = await renderLoop(loop, art, setProgress, abort.current.signal);
+      setReady({ blob, art });
+      save(blob);
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') toast((err as Error).message || 'Não deu para montar o vídeo.', 'err');
+    } finally {
+      setProgress(null);
+    }
+  }
+  const pct = progress === null ? null : Math.round(progress * 100);
+  return (
+    <article className="kit-card">
+      <div className="kit-shot clear">
+        <canvas ref={canvas} role="img" aria-label={`Prévia: ${loop.name}`} />
+        {pct !== null && (
+          <div className="kit-progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <i style={{ width: `${pct}%` }} />
+          </div>
+        )}
+      </div>
+      <div className="kit-info">
+        <b>{loop.name}</b>
+        <span>
+          {loop.about} · {LOOP.seconds} s · {Math.round((loop.w * loop.scale) / 2) * 2} × {Math.round((loop.h * loop.scale) / 2) * 2}
+        </span>
+        <button className="btn primary block" disabled={busy} onClick={() => void make()}>
+          {pct === null ? 'Baixar loop (WebM)' : `Montando… ${pct}%`}
+        </button>
+        {busy && <span>Deixe esta aba aberta na frente até terminar.</span>}
       </div>
     </article>
   );

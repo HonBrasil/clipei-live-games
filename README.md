@@ -201,7 +201,7 @@ Um plano só, com tudo liberado:
 - **Link:** `/p/<código>`. Abrir a página guarda a indicação num cookie assinado (`clipei_ref`, 30 dias); ela passa para a conta no primeiro acesso ao painel. Vale o último link usado. O código também pode ser digitado em **Plano**.
 - **Desconto:** 15% só no primeiro pagamento do Essencial ou do Completo, somado ao de Fundador. Passes não entram.
 - **Recompensa:** 7 dias do Completo por pessoa que paga (uma vez por pessoa). Para quem já paga o Completo, os dias entram no período; para os outros, viram passe. Pagamento marcado como devolvido no Admin tira os dias. Pagamento registrado por fora também conta, se a conta veio pelo link.
-- **Artes:** `parceiro.html` é a fonte de navegador do OBS (`?c=código&f=faixa|card&a=minutos&d=segundos`). Imagens e vídeos são montados no navegador do parceiro (`apps/web/src/partner/`); os trechos dos minigames ficam em `apps/web/public/parceiros/`.
+- **Artes:** `parceiro.html` é a fonte de navegador do OBS (`?c=código&f=faixa|card&a=minutos&d=segundos`). Imagens e vídeos são montados no navegador do parceiro (`apps/web/src/partner/`); os trechos dos minigames ficam em `apps/web/public/parceiros/`. Os vídeos em loop para o OBS (`loop.ts`) saem em WebM VP9 com transparência, 12 s, e entram como Fonte de mídia com repetição; as imagens sem fundo são as de `KIT_CLEAR` em `kit.ts`.
 - Regras em `apps/server/src/partners.ts`.
 
 ## Produção (Vercel + servidor do jogo + Supabase)

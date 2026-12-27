@@ -199,6 +199,8 @@ export interface KitImage {
   w: number;
   h: number;
   shots: string[];
+  /** fundo transparente: a prévia mostra o xadrez */
+  clear?: boolean;
   draw: (c: Ctx, art: PartnerArt, img: { logo: HTMLImageElement; shots: HTMLImageElement[] }) => void;
 }
 
@@ -301,6 +303,165 @@ export const KIT_IMAGES: KitImage[] = [
       framed(c, shots[2], 960, 540, 150, 850, 780, 439, 28, '#fff', 8);
       offerBox(c, art, 60, 1370, 960, 270);
       publi(c, 1080, 22, 200, 40);
+    },
+  },
+];
+
+/** Texto com contorno escuro grosso: dá para ler em cima de qualquer live. */
+export function outlined(c: Ctx, s: string, x: number, y: number, size: number, color = '#fff', opts: { align?: CanvasTextAlign; maxW?: number; style?: string; family?: string } = {}) {
+  const px = fitFont(c, s, opts.maxW ?? Infinity, size, opts.style ?? 'italic 900', opts.family ?? DISPLAY);
+  c.textAlign = opts.align ?? 'left';
+  c.textBaseline = 'alphabetic';
+  c.lineJoin = 'round';
+  c.lineWidth = px * 0.24;
+  c.strokeStyle = '#0b0b0d';
+  c.strokeText(s, x, y);
+  c.fillStyle = color;
+  c.fillText(s, x, y);
+  return c.measureText(s).width;
+}
+
+/** Placa escura com borda vermelha: segura o logo branco em fundo claro. */
+export function plate(c: Ctx, x: number, y: number, w: number, h: number, r: number, border = 4) {
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,0.55)';
+  c.shadowBlur = Math.min(16, h * 0.08);
+  c.shadowOffsetY = 5;
+  c.fillStyle = '#0c0c0f';
+  rounded(c, x, y, w, h, r);
+  c.fill();
+  c.restore();
+  c.save();
+  rounded(c, x, y, w, h, r);
+  c.clip();
+  const g = c.createRadialGradient(x + w * 0.2, y, 0, x + w * 0.2, y, Math.max(w, h) * 0.8);
+  g.addColorStop(0, 'rgba(229,9,20,0.5)');
+  g.addColorStop(1, 'rgba(229,9,20,0)');
+  c.fillStyle = g;
+  c.fillRect(x, y, w, h);
+  c.restore();
+  c.strokeStyle = RED;
+  c.lineWidth = border;
+  rounded(c, x, y, w, h, r);
+  c.stroke();
+}
+
+/** Aviso de publicidade com fundo próprio, para peças sem fundo. (x, y) = canto de cima; devolve a largura. */
+export function publiChip(c: Ctx, x: number, y: number, size: number, align: 'left' | 'right' = 'left') {
+  c.save();
+  c.font = `800 ${size}px ${TEXT}`;
+  const w = c.measureText('PUBLICIDADE').width + size * 1.2;
+  const left = align === 'right' ? x - w : x;
+  c.fillStyle = 'rgba(0,0,0,0.78)';
+  rounded(c, left, y, w, size * 1.8, size * 0.5);
+  c.fill();
+  c.fillStyle = '#fff';
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText('PUBLICIDADE', left + size * 0.6, y + size * 0.95);
+  c.restore();
+  return w;
+}
+
+/** Maior letra em que o selo inteiro cabe na largura. */
+export function badgeSize(c: Ctx, label: string, maxW: number, max: number) {
+  c.font = `italic 900 100px ${DISPLAY}`;
+  return Math.min(max, maxW / (c.measureText(label).width / 100 + 1));
+}
+
+/** Artes sem fundo, para pôr por cima da live, da câmera ou de uma cena do parceiro. */
+export const KIT_CLEAR: KitImage[] = [
+  {
+    id: 'faixa-transparente',
+    name: 'Faixa solta',
+    use: 'Rodapé ou topo da live (1800 × 320)',
+    w: 1800,
+    h: 320,
+    shots: [],
+    clear: true,
+    draw(c, art, { logo }) {
+      plate(c, 24, 60, 470, 200, 36, 5);
+      drawLogo(c, logo, 259, 84, 420);
+      const off = outlined(c, OFF, 536, 172, 136, RED);
+      const x = 536 + off + 44;
+      outlined(c, 'no primeiro pagamento', x, 94, 38, '#fff', { maxW: 1500 - x });
+      badge(c, art.code.toUpperCase(), x, 114, badgeSize(c, art.code.toUpperCase(), 1500 - x, 54));
+      outlined(c, shortLink(art.link), 540, 248, 42, '#fff', { style: '800', family: TEXT, maxW: 950 });
+      drawQr(c, art.link, 1530, 38, 244);
+      publiChip(c, 24, 274, 17);
+    },
+  },
+  {
+    id: 'selo-transparente',
+    name: 'Selo com QR code',
+    use: 'Canto da live ou cena de pausa (900 × 900)',
+    w: 900,
+    h: 900,
+    shots: [shot('boss')],
+    clear: true,
+    draw(c, art, { logo, shots }) {
+      tilted(c, 450, 330, -4, () => framed(c, shots[0], 960, 540, 70, 130, 760, 428, 34, '#fff', 12));
+      plate(c, 240, 24, 420, 178, 34, 5);
+      drawLogo(c, logo, 450, 44, 380);
+      outlined(c, OFF, 50, 684, 150, RED, { maxW: 510 });
+      outlined(c, 'no primeiro pagamento', 54, 738, 42, '#fff', { maxW: 500 });
+      badge(c, art.code.toUpperCase(), 52, 766, badgeSize(c, art.code.toUpperCase(), 510, 56));
+      drawQr(c, art.link, 600, 580, 260);
+      publiChip(c, 860, 854, 17, 'right');
+    },
+  },
+  {
+    id: 'moldura-camera',
+    name: 'Moldura da câmera',
+    use: 'Por cima da webcam em 16:9 (1280 × 900)',
+    w: 1280,
+    h: 900,
+    shots: [],
+    clear: true,
+    draw(c, art, { logo }) {
+      // janela da câmera: 1200 × 675 em (40, 40)
+      const ring = (w: number, color: string | CanvasGradient) => {
+        c.strokeStyle = color;
+        c.lineWidth = w;
+        rounded(c, 40 - w / 2, 40 - w / 2, 1200 + w, 675 + w, 30 + w / 2);
+        c.stroke();
+      };
+      const g = c.createLinearGradient(0, 0, 1280, 760);
+      g.addColorStop(0, '#ff4a55');
+      g.addColorStop(0.5, '#a3000c');
+      g.addColorStop(1, '#ff1f2d');
+      ring(28, '#0b0b0d');
+      ring(16, g);
+      plate(c, 14, 690, 1252, 190, 36, 5);
+      drawLogo(c, logo, 205, 722, 340);
+      text(c, OFF, 396, 792, `italic 900 92px ${DISPLAY}`, RED);
+      const x = 396 + c.measureText(OFF).width + 34;
+      const w = 1072 - x;
+      fitFont(c, 'no primeiro pagamento', w, 32, '700', TEXT);
+      c.fillStyle = '#fff';
+      c.fillText('no primeiro pagamento', x, 744);
+      badge(c, art.code.toUpperCase(), x, 758, badgeSize(c, art.code.toUpperCase(), w, 34));
+      fitFont(c, shortLink(art.link), 672, 32, '700', TEXT);
+      c.fillStyle = '#fff';
+      c.fillText(shortLink(art.link), 398, 850);
+      drawQr(c, art.link, 1096, 708, 154);
+      publiChip(c, 1226, 54, 16, 'right');
+    },
+  },
+  {
+    id: 'logo-e-codigo',
+    name: 'Logo e código',
+    use: 'Discreto, para deixar fixo na tela (900 × 500)',
+    w: 900,
+    h: 500,
+    shots: [],
+    clear: true,
+    draw(c, art, { logo }) {
+      plate(c, 90, 20, 720, 296, 50, 6);
+      drawLogo(c, logo, 450, 50, 640);
+      badge(c, `${OFF} · ${art.code.toUpperCase()}`, 450, 288, badgeSize(c, `${OFF} · ${art.code.toUpperCase()}`, 860, 66), { align: 'center' });
+      outlined(c, shortLink(art.link), 450, 440, 40, '#fff', { style: '800', family: TEXT, maxW: 860, align: 'center' });
+      publiChip(c, 520, 462, 17, 'right');
     },
   },
 ];

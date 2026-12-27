@@ -1,4 +1,5 @@
 import { TRIAL_DAYS } from '@clipei/shared';
+import { encodeCanvas, type VideoFile } from './encode.ts';
 import { badge, brandBackground, DISPLAY, drawLogo, fitFont, framed, loadFonts, loadImage, OFF, publi, RED, rounded, shortLink, TEXT, type Ctx, type PartnerArt } from './kit.ts';
 
 /**
@@ -54,14 +55,14 @@ export interface KitVideo {
 
 // ─── Movimento ───────────────────────────────────────────────
 
-const clamp = (v: number) => Math.min(1, Math.max(0, v));
-const out = (v: number) => 1 - Math.pow(1 - clamp(v), 3);
+export const clamp = (v: number) => Math.min(1, Math.max(0, v));
+export const out = (v: number) => 1 - Math.pow(1 - clamp(v), 3);
 const back = (v: number) => {
   const x = clamp(v) - 1;
   return 1 + 2.4 * x * x * x + 1.4 * x * x;
 };
 /** Aparece com um "pulo" a partir de `at`, girando em volta de (x, y). */
-function pop(c: Ctx, t: number, at: number, x: number, y: number, draw: () => void, len = 0.32) {
+export function pop(c: Ctx, t: number, at: number, x: number, y: number, draw: () => void, len = 0.32) {
   if (t < at) return;
   const k = (t - at) / len;
   const s = 0.55 + 0.45 * back(k);
@@ -87,7 +88,7 @@ function label(c: Ctx, s: string, y: number, size: number, color = '#fff', maxW 
 }
 
 /** Mensagem do chat: nome colorido e comando em destaque. */
-function bubble(c: Ctx, who: number, cmd: string, cx: number, y: number, size = 50) {
+export function bubble(c: Ctx, who: number, cmd: string, cx: number, y: number, size = 50) {
   const [name, color] = PEOPLE[who % PEOPLE.length];
   c.font = `800 ${size}px ${TEXT}`;
   const nw = c.measureText(name).width;
@@ -319,43 +320,13 @@ async function play(video: KitVideo, art: PartnerArt, c: CanvasRenderingContext2
   }
 }
 
-export interface VideoFile {
-  blob: Blob;
-  /** false = o navegador não tem H.264; alguns aplicativos podem recusar o arquivo */
-  universal: boolean;
-}
-
 /** Monta o MP4 no navegador. `progress` vai de 0 a 1. */
-export async function renderVideo(video: KitVideo, art: PartnerArt, canvas: HTMLCanvasElement, progress: (p: number) => void, signal?: AbortSignal): Promise<VideoFile> {
-  const { BufferTarget, CanvasSource, getFirstEncodableVideoCodec, Mp4OutputFormat, Output } = await import('mediabunny');
+export function renderVideo(video: KitVideo, art: PartnerArt, canvas: HTMLCanvasElement, progress: (p: number) => void, signal?: AbortSignal): Promise<VideoFile> {
   canvas.width = W;
   canvas.height = H;
   const c = canvas.getContext('2d', { alpha: false })!;
-  const bitrate = 9_000_000;
-  const codec = await getFirstEncodableVideoCodec(['avc', 'hevc', 'vp9', 'av1'], { width: W, height: H, bitrate });
-  if (!codec) throw new Error('Este navegador não consegue montar o vídeo. Abra esta página no Chrome ou no Edge atualizado.');
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
-  const source = new CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2 });
-  output.addVideoTrack(source, { frameRate: FPS });
-  await output.start();
   const total = video.scenes.reduce((n, s) => n + Math.round(s.dur * FPS), 0);
-  try {
-    await play(video, art, c, async (i) => {
-      if (signal?.aborted) throw new DOMException('cancelado', 'AbortError');
-      await source.add(i / FPS, 1 / FPS);
-      if (i % 5 === 0) {
-        progress(i / total);
-        // deixa a tela respirar
-        await new Promise((r) => setTimeout(r));
-      }
-    });
-    await output.finalize();
-  } catch (err) {
-    await output.cancel().catch(() => {});
-    throw err;
-  }
-  progress(1);
-  return { blob: new Blob([output.target.buffer!], { type: 'video/mp4' }), universal: codec === 'avc' };
+  return encodeCanvas({ canvas, fps: FPS, total, bitrate: 9_000_000, progress, signal, frames: (add) => play(video, art, c, add) });
 }
 
 /** Um quadro parado, para a capa do card. */
