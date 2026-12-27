@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ESSENCIAL_PICKS, FOUNDER_DISCOUNT, FOUNDER_SLOTS, LEGACY_PRICES, PARTNER_DISCOUNT, PARTNER_LINK_DAYS, PASSES, PICKS_CHANGE_DAYS, PLAN_PRICES, TRIAL_DAYS } from '@clipei/shared';
+import { CookieChoice } from '../components/Measurement.tsx';
 import { Logo } from '../components/ui.tsx';
 
 const COMPANY = 'Clipei Studio Digital';
@@ -115,7 +116,7 @@ export function PrivacyPage() {
         <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">
           Política de Dados do Usuário dos Serviços de API do Google
         </a>
-        , incluindo os requisitos de Uso Limitado. Dados do Google e do YouTube não são vendidos, não são usados para publicidade e não são usados para treinar modelos de inteligência artificial.
+        , incluindo os requisitos de Uso Limitado. Dados do Google e do YouTube não são vendidos, não são usados para publicidade, não são enviados à Meta e não são usados para treinar modelos de inteligência artificial.
       </p>
 
       <h2>4. Como usamos os dados</h2>
@@ -124,8 +125,11 @@ export function PrivacyPage() {
         <li>Aplicar os apoios do público dentro dos jogos.</li>
         <li>Manter sua conta, seu teste grátis e sua assinatura, e avisar por e-mail quando ela está perto de vencer.</li>
         <li>Corrigir erros, evitar abuso e manter a plataforma segura.</li>
+        <li>Se você aceitar os cookies de medição, saber quais anúncios nossos trazem cadastros e assinaturas (item 6).</li>
       </ul>
-      <p>Não vendemos dados pessoais e não usamos os dados para anúncios.</p>
+      <p>
+        Não vendemos dados pessoais e não mostramos anúncios na Clipei. Os dados da sua conta, das suas lives e do público do chat não são usados para anúncios.
+      </p>
 
       <h2>5. Com quem compartilhamos</h2>
       <p>Só com os serviços que fazem a Clipei funcionar, sob contrato e apenas para essa finalidade:</p>
@@ -134,12 +138,29 @@ export function PrivacyPage() {
         <li>Twitch, Kick e YouTube/Google, nas chamadas necessárias para ler o chat, receber apoios e publicar mensagens;</li>
         <li>InfinitePay (CloudWalk), para pagamentos;</li>
         <li>Resend, para enviar os e-mails de aviso da assinatura;</li>
+        <li>Meta (Facebook e Instagram), só se você aceitar os cookies de medição, para medir o resultado dos nossos anúncios;</li>
         <li>autoridades, quando a lei exigir.</li>
       </ul>
       <p>Esses serviços podem guardar dados fora do Brasil, com as proteções previstas na LGPD.</p>
 
       <h2>6. Cookies</h2>
-      <p>Usamos apenas um cookie de sessão, para manter você conectado ao painel, e um cookie temporário durante o login e, se você chegar pelo link de um parceiro, um cookie de {PARTNER_LINK_DAYS} dias que guarda o código dele para aplicar o desconto. O parceiro vê quantas pessoas usaram o link e quantas assinaram, mas não quem são. Não usamos cookies de publicidade nem de rastreamento de terceiros.</p>
+      <h3>Necessários</h3>
+      <p>
+        Um cookie de sessão, para manter você conectado ao painel; um cookie temporário durante o login; e, se você chegar pelo link de um parceiro, um cookie de {PARTNER_LINK_DAYS} dias que guarda o
+        código dele para aplicar o desconto. O parceiro vê quantas pessoas usaram o link e quantas assinaram, mas não quem são.
+      </p>
+      <h3>De medição (só com o seu OK)</h3>
+      <p>
+        Anunciamos a Clipei no Facebook e no Instagram. Se você aceitar, o Pixel da Meta usa cookies para contar visitas às nossas páginas de venda, contas criadas, pagamentos iniciados e pagamentos
+        aprovados. A Meta recebe o endereço da página, dados técnicos do navegador (como o IP e os cookies dela) e, nos pagamentos, o plano e o valor, e pode associar isso à sua conta do Facebook ou
+        do Instagram, conforme a{' '}
+        <a href="https://www.facebook.com/privacy/policy" target="_blank" rel="noreferrer">
+          Política de Privacidade da Meta
+        </a>
+        . Não enviamos seu nome, e-mail, canal nem dados do seu público. O Pixel não roda no overlay nem nas páginas abertas pelo público (loja, pescaria e rankings).
+      </p>
+      <p>Se recusar, tudo funciona igual. Você pode mudar de ideia quando quiser:</p>
+      <CookieChoice />
 
       <h2>7. Por quanto tempo guardamos</h2>
       <ul>

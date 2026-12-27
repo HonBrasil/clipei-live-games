@@ -22,6 +22,7 @@ import {
   type PlanId,
 } from '@clipei/shared';
 import { api, fmtLeft } from '../api.ts';
+import { trackCheckout } from '../pixel.ts';
 import { Card } from '../components/ui.tsx';
 import { CycleToggle, FounderBadge, FounderStrip, PassCards, TierCards } from '../components/plans.tsx';
 import { useApp, useTick } from '../state.tsx';
@@ -82,6 +83,10 @@ export function PlanPage() {
   async function checkout(body: { plan?: PlanId; cycle?: BillingCycle; pass?: PassId; test?: boolean }, key: string) {
     if (!me?.channel) return;
     setBusy(key);
+    if (b && !body.test) {
+      const item = body.pass ? { pass: body.pass } : { plan: body.plan ?? 'completo', cycle: body.cycle ?? 'monthly' };
+      trackCheckout(me.channel.id, b, item, { founder: discounted, partner: !!me.referral });
+    }
     try {
       const { url } = await api<{ url: string }>('/api/billing/checkout', body);
       location.href = url;

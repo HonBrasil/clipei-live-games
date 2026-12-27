@@ -2269,3 +2269,59 @@ fieldset.plain:disabled {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ── Cookies de medição (Pixel da Meta) ── */
+.cookie-ask {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 40;
+  width: min(420px, calc(100vw - 24px));
+  padding: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: rgba(18, 18, 20, 0.97);
+  box-shadow: var(--shadow);
+}
+.cookie-ask b {
+  font-size: 15px;
+}
+.cookie-ask p {
+  margin: 6px 0 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.cookie-ask a {
+  color: var(--text);
+}
+/* recusar e aceitar com o mesmo peso */
+.cookie-ask-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.cookie-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+}
+.cookie-choice span {
+  flex: 1;
+  min-width: 220px;
+}
+@media (max-width: 900px) {
+  .cookie-ask {
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  /* acima do menu de baixo do painel */
+  .cookie-ask.in-app {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+  }
+}

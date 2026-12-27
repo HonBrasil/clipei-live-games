@@ -5,6 +5,7 @@ import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './AppShell.tsx';
+import { Measurement } from './components/Measurement.tsx';
 import { AppProvider } from './state.tsx';
 import { Landing } from './pages/Landing.tsx';
 import { Login } from './pages/Login.tsx';
@@ -115,6 +116,7 @@ createRoot(document.getElementById('root')!).render(
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <Measurement />
     </BrowserRouter>
   </StrictMode>,
 );
