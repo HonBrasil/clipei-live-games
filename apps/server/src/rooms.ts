@@ -204,6 +204,12 @@ const DEFAULT_CONFIG: BossConfig = {
   cooldownMs: 2000,
 };
 const BOT_MIN_INTERVAL_MS = 1500;
+/** Pescas que saem nesse intervalo vão numa mensagem só. Na tela o peixe já apareceu, então dá para juntar mais (poupa a cota do YouTube). */
+const FISH_REPORT_CHAT_MS = 1200;
+const FISH_REPORT_SCREEN_MS = 8000;
+/** Pescas por mensagem: na tela são 4, para caber nos 200 caracteres do YouTube. */
+const FISH_REPORT_CHAT_MAX = 5;
+const FISH_REPORT_SCREEN_MAX = 4;
 const HELP_COOLDOWN_MS = 30_000;
 const STATUS_EVERY_MS = 3000;
 /** Posições da corrida vão ao overlay 5x por segundo (ele interpola no meio). */
@@ -741,16 +747,18 @@ export class Room {
         const order = ['raro', 'epico', 'lendario'];
         const min = this.settings.fishing.announce;
         const big = min !== 'nunca' && order.indexOf(c.rarity) >= order.indexOf(min);
-        if (chatOnly && !(big && (c.rarity === 'epico' || c.rarity === 'lendario'))) {
-          // só no chat: cada pesca é contada (as que saem juntas vão na mesma mensagem)
+        if ((chatOnly || min === 'todos') && !(big && (c.rarity === 'epico' || c.rarity === 'lendario'))) {
+          // só no chat, ou na tela anunciando todos: cada pesca é contada (as que saem juntas vão na mesma mensagem)
           if (!this.fishChatBuf.length) this.fishChatBufAt = now;
           this.fishChatBuf.push(c);
         } else if (big || chatOnly) this.say(fishingCatchAnnouncement(c, coinEmoji), c.rarity === 'lendario' ? 'success' : 'info');
       }
     }
     // junta as pescas que saem quase juntas numa mensagem só (sem atrasar quem pescou sozinho)
-    if (this.fishChatBuf.length && (now - this.fishChatBufAt >= 1200 || this.fishChatBuf.length >= 5)) {
-      this.say(fishingChatReport(this.fishChatBuf, 5, this.settings.economy.enabled ? this.settings.economy.emoji : ''));
+    const inChat = this.fishingInChat();
+    const reportMax = inChat ? FISH_REPORT_CHAT_MAX : FISH_REPORT_SCREEN_MAX;
+    if (this.fishChatBuf.length && (now - this.fishChatBufAt >= (inChat ? FISH_REPORT_CHAT_MS : FISH_REPORT_SCREEN_MS) || this.fishChatBuf.length >= reportMax)) {
+      this.say(fishingChatReport(this.fishChatBuf, reportMax, this.settings.economy.enabled ? this.settings.economy.emoji : ''));
       this.fishChatBuf = [];
     }
     if (f.dirty && now - this.lastFishingAt >= 250) this.broadcastFishing();
