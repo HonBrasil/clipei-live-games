@@ -151,53 +151,73 @@ body {
   color: #fff;
 }
 
-/* faixa: 960 × 210 */
-.pa-faixa .pa-shots {
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 330px;
-  clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+/* faixa: 580 × 64 */
+.pa-faixa .pa-box {
+  border-radius: 16px;
+  border: 2px solid rgba(255, 31, 45, 0.75);
+  background: rgba(12, 12, 15, 0.92);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
 }
-.pa-faixa .pa-copy {
-  position: absolute;
-  left: 340px;
-  top: 14px;
-  width: 420px;
+.pa-faixa.in .pa-box {
+  clip-path: inset(-12px -12px -12px -12px round 16px);
+}
+.pa-faixa .pa-shine {
+  width: 40px;
 }
 .pa-faixa .pa-logo {
-  height: 52px;
+  position: absolute;
+  left: 9px;
+  top: 7px;
+  width: 130px;
 }
 .pa-faixa .pa-lines {
-  height: 88px;
-  margin-top: 6px;
+  position: absolute;
+  left: 152px;
+  top: 9px;
+  width: 252px;
+  height: 44px;
+  padding-left: 16px;
+  border-left: 1.5px solid rgba(255, 255, 255, 0.18);
+}
+.pa-faixa .pa-line {
+  left: 16px;
 }
 .pa-faixa .pa-line b {
-  font-size: 32px;
+  font: 700 14px/17px 'Inter', sans-serif;
+  color: #c9c9d2;
 }
 .pa-faixa .pa-line strong {
-  font-size: 46px;
+  font-size: 26px;
+  line-height: 27px;
+  color: #fff;
 }
-.pa-faixa .pa-link {
-  margin-top: 4px;
-  font-size: 18px;
+.pa-faixa .pa-line strong.pa-off {
+  color: #ff4a55;
 }
-.pa-faixa .pa-qr {
+.pa-faixa .pa-code {
   position: absolute;
-  right: 18px;
-  top: 13px;
-  width: 150px;
+  right: 10px;
+  top: 7px;
+  width: 152px;
+  text-align: center;
+  white-space: nowrap;
 }
-.pa-faixa .pa-qr svg {
-  width: 150px;
-}
-.pa-faixa .pa-qr span {
-  margin-top: 5px;
-  font-size: 13px;
+.pa-faixa .pa-code span {
+  display: inline-block;
+  padding: 3px 10px 4px;
+  border-radius: 7px;
+  background: #ff1f2d;
+  font: italic 900 20px/1.15 'Exo 2', sans-serif;
 }
 .pa-faixa .pa-publi {
-  left: 10px;
-  top: 8px;
+  right: 10px;
+  bottom: 5px;
+  width: 152px;
+  padding: 0;
+  text-align: center;
+  background: none;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.7);
 }
 
 /* card: 420 × 560 */

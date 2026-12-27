@@ -155,29 +155,66 @@ function code(c: Ctx, t: number, env: Env, cx: number, y: number, w: number, max
   c.restore();
 }
 
+const STRIP = { w: 600, h: 84 };
+
+/** Faixa fina: logo, uma chamada por vez e o código. Sem foto nem QR code, para não cobrir a live. */
+function strip(c: Ctx, t: number, env: Env) {
+  const { i, u } = at(t);
+  const { art } = env;
+  c.fillStyle = 'rgba(12,12,15,0.92)';
+  rounded(c, 10, 8, 580, 64, 16);
+  c.shadowColor = 'rgba(0,0,0,0.5)';
+  c.shadowBlur = 8;
+  c.shadowOffsetY = 3;
+  c.fill();
+  c.shadowColor = 'transparent';
+  c.strokeStyle = 'rgba(255,31,45,0.75)';
+  c.lineWidth = 2;
+  c.stroke();
+  drawLogo(c, env.logo, 86, 17, 130);
+  c.fillStyle = 'rgba(255,255,255,0.18)';
+  c.fillRect(164, 22, 1.5, 36);
+
+  const [host, path] = shortLink(art.link).split('/p/');
+  const [small, big, color] = (
+    [
+      ['Seu chat no', 'controle da live', '#fff'],
+      ['No primeiro pagamento', OFF, '#ff4a55'],
+      [host, `/p/${path}`, '#fff'],
+    ] as const
+  )[i];
+  const gone = clamp((SCENE - u) / 0.22);
+  c.save();
+  c.globalAlpha = Math.min(clamp(u / 0.2), gone);
+  c.translate(0, (1 - out(u / 0.4)) * 9 - (1 - gone) * 6);
+  c.textAlign = 'left';
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = '#c9c9d2';
+  fitFont(c, small, 236, 14, '700', TEXT);
+  c.fillText(small, 180, 32);
+  fitFont(c, big, 236, 26, 'italic 900', DISPLAY);
+  c.fillStyle = color;
+  c.fillText(big, 180, 58);
+  c.restore();
+
+  code(c, t, env, 502, 16, 152, 20);
+  c.font = `800 9px ${TEXT}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = 'rgba(255,255,255,0.7)';
+  c.fillText('PUBLICIDADE', 502, 62);
+  shine(c, t, 10, 8, 580, 64, 16);
+}
+
 export const KIT_LOOPS: KitLoop[] = [
   {
     id: 'loop-faixa',
     name: 'Faixa em loop',
-    about: 'Rodapé ou topo da live',
-    w: 1000,
-    h: 250,
-    scale: 1.25,
-    draw(c, t, env) {
-      plate(c, 20, 18, 960, 210, 26, 4);
-      c.save();
-      rounded(c, 22, 20, 956, 206, 24);
-      c.clip();
-      stage(c, t, env, 22, 20, 330, 206, [38, 0]);
-      c.restore();
-      drawLogo(c, env.logo, 456, 28, 168);
-      lines(c, t, 372, 94, 400, 46);
-      link(c, env, 372, 211, 400, 19);
-      c.drawImage(env.qr, 802, 30, 150, 150);
-      code(c, t, env, 877, 187, 176, 20);
-      shine(c, t, 20, 18, 960, 210, 26);
-      publiChip(c, 32, 29, 10);
-    },
+    about: 'Fina e discreta, no rodapé ou no topo',
+    w: STRIP.w,
+    h: STRIP.h,
+    scale: 1,
+    draw: strip,
   },
   {
     id: 'loop-card',
