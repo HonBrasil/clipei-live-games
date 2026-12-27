@@ -652,6 +652,15 @@ body.overlay-body {
 .stage[data-display='fullscreen'] > .bossbar {
   transform: none;
 }
+/* Termo e Desafios em tela cheia: 540px de altura (e não 590), sem cantos vazados */
+.stage[data-display='fullscreen'] .tm-card,
+.stage[data-display='fullscreen'] .ch-card {
+  border: 0;
+  border-radius: 0;
+}
+.stage[data-display='fullscreen'] .tm-row b {
+  height: 40px;
+}
 .idle-screen {
   position: absolute;
   inset: 0;
