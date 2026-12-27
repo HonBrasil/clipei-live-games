@@ -219,6 +219,10 @@ button.pill {
   .kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* "Desconectado" precisa caber em meia tela de celular */
+  .kpi b {
+    font-size: min(26px, 4.7vw);
+  }
 }
 
 .onboarding {
@@ -2323,5 +2327,97 @@ fieldset.plain:disabled {
   /* acima do menu de baixo do painel */
   .cookie-ask.in-app {
     bottom: calc(78px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ── Vídeo tutorial (Início e Primeiros passos) ── */
+.tutorial {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  margin-bottom: 20px;
+  padding: 14px;
+}
+.tutorial-video {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: linear-gradient(135deg, #3a0508, #0b0b0d 70%);
+}
+button.tutorial-video {
+  cursor: pointer;
+}
+.tutorial-video img,
+.tutorial-video iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+}
+.tutorial-video img {
+  transition: transform 0.3s;
+}
+.tutorial-video:hover img {
+  transform: scale(1.04);
+}
+.tutorial-video:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 3px;
+}
+.tutorial-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--grad-brand);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+}
+.tutorial-play svg {
+  width: 28px;
+  height: 28px;
+}
+.tutorial-info h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+}
+.tutorial-info p {
+  margin: 6px 0 14px;
+  max-width: 56ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.tutorial-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* assistindo: o vídeo ocupa o card, sem passar da altura da tela */
+.tutorial.is-playing {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.tutorial.is-playing .tutorial-video {
+  max-width: calc(72vh * 16 / 9);
+  margin: 0 auto;
+}
+@media (max-width: 640px) {
+  .tutorial:not(.is-playing) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
   }
 }
