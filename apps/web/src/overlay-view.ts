@@ -1237,7 +1237,7 @@ export function mountOverlay(stage: HTMLElement, opts: OverlayOptions = {}) {
     tickKite();
     tickPenalty();
     // tela cheia sem jogo: tela de espera com a marca (o OBS não fica vazio)
-    const nothing = els.zone.classList.contains('is-hidden') && els.raceZone.classList.contains('is-hidden') && els.duelZone.classList.contains('is-hidden') && els.brZone.classList.contains('is-hidden') && els.kiteZone.classList.contains('is-hidden') && els.penZone.classList.contains('is-hidden');
+    const nothing = !stage.querySelector('.zone:not(.is-hidden)');
     els.idle.hidden = !(layout.display === 'fullscreen' && nothing);
     if (els.waiting && layout.display === 'fullscreen') els.waiting.hidden = true;
   }, 250);
