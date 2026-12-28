@@ -136,6 +136,7 @@ export function PrivacyPage() {
       <ul>
         <li>Supabase (banco de dados), Railway (servidor dos jogos) e Vercel (site e painel);</li>
         <li>Twitch, Kick e YouTube/Google, nas chamadas necessárias para ler o chat, receber apoios e publicar mensagens;</li>
+        <li>YouTube/Google, quando você abre uma página do painel com o vídeo tutorial: a capa e o vídeo vêm do YouTube, que recebe dados técnicos do navegador (como o IP);</li>
         <li>InfinitePay (CloudWalk), para pagamentos;</li>
         <li>Resend, para enviar os e-mails de aviso da assinatura;</li>
         <li>Meta (Facebook e Instagram), só se você aceitar os cookies de medição, para medir o resultado dos nossos anúncios;</li>

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { LOOP_GAME_INFO } from '@clipei/shared';
 import { api } from '../api.ts';
 import { ObsTest } from '../components/ObsTest.tsx';
+import { TutorialCard } from '../components/Tutorial.tsx';
 import { OverlayPreview } from '../components/ui.tsx';
 import { useApp } from '../state.tsx';
 
@@ -73,6 +74,8 @@ export function OnboardingPage() {
           </div>
         </section>
       )}
+
+      <TutorialCard />
 
       <div className="ob">
         <ol className="ob-steps" aria-label="Passos">

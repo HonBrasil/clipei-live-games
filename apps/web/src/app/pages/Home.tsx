@@ -5,11 +5,13 @@ import { BossThumb, Card, Status } from '../components/ui.tsx';
 import { useApp, useTick } from '../state.tsx';
 import { useOnboarding } from './Onboarding.tsx';
 import { ConnectionStatus } from '../components/ConnectionStatus.tsx';
+import { TutorialCard, useTutorialHidden } from '../components/Tutorial.tsx';
 
 export function Home() {
   const { me, boss, status, health, loop, logs, clockOffset, toast, setBoss } = useApp();
   useTick(1000);
   const onboarding = useOnboarding();
+  const tutorial = useTutorialHidden();
   if (!me || !onboarding) return null;
   const ch = me.channel;
   const t = me.twitch;
@@ -59,6 +61,11 @@ export function Home() {
           <p>Tudo o que está acontecendo no seu canal agora.</p>
         </div>
         <div className="hero-actions">
+          {tutorial.hidden && (
+            <button className="btn lg" onClick={() => tutorial.change(false)}>
+              ▶ Ver tutorial
+            </button>
+          )}
           {running ? (
             <Link className="btn primary lg" to="/app/jogos/boss">
               Ver a luta
@@ -99,6 +106,8 @@ export function Home() {
           </Link>
         </section>
       )}
+
+      {!tutorial.hidden && <TutorialCard autoPlay={tutorial.reopened} onHide={() => tutorial.change(true)} />}
 
       <div className="kpis">
         <div className="kpi">
