@@ -71,6 +71,8 @@ const AUDIT_STARTED_AT = Date.UTC(2026, 11, 10, 13, 51);
 import * as billing from './billing.ts';
 import * as partners from './partners.ts';
 import { ipConfigured } from './infinitepay.ts';
+import { DemoShow } from './demo.ts';
+import * as funnel from './funnel.ts';
 import { RoomManager, type LiveRoomDump, type Room } from './rooms.ts';
 import { BOT_SCOPES, STREAMER_OPTIONAL_SCOPES, STREAMER_SCOPES, getChatters, authorizeUrl, ensureFresh, exchangeCode, getAppToken, getMe, helix, sendChatMessage } from './twitch/api.ts';
 import { TwitchEventSub } from './twitch/eventsub.ts';
@@ -149,7 +151,7 @@ if (config.rateLimit) {
 }
 
 const rooms = new RoomManager();
-rooms.ensure(DEMO_KEY, 'demo', 'Canal demo', true);
+const demoShow = new DemoShow(rooms.ensure(DEMO_KEY, 'demo', 'Canal demo', true));
 
 // ─── Twitch: bot + EventSub ──────────────────────────────────
 
@@ -1167,6 +1169,21 @@ function auditLogin(ch: StoredChannel, platform: string) {
   roomFor(ch).audit.add({ kind: 'login', at: now, end: now, detail: `pela ${platform}` });
 }
 
+// ─── Contagem do site (visita → conta) ───────────────────────
+// Regras em funnel.ts: só totais por dia, sem cookie próprio e sem dado de ninguém.
+
+const userAgent = (req: FastifyRequest) => String(req.headers['user-agent'] ?? '');
+
+/** Tocou em "Entrar com…". Devolve a origem, que acompanha o login até a conta nova. */
+function countLogin(req: FastifyRequest<{ Querystring: { de?: string } }>) {
+  const src = funnel.sourceOf(req.query.de, userAgent(req));
+  if (!currentChannel(req)) funnel.count('login', src, userAgent(req));
+  return src;
+}
+
+/** Conta nova criada agora por este login. */
+const countAccount = (req: FastifyRequest, src: unknown) => funnel.count('conta', funnel.sourceOf(src, userAgent(req)), userAgent(req));
+
 const cookieOpts = {
   path: '/',
   httpOnly: true,
@@ -1177,14 +1194,14 @@ const cookieOpts = {
 
 // ─── OAuth Twitch ────────────────────────────────────────────
 
-app.get<{ Querystring: { as?: string } }>('/api/auth/twitch/login', async (req, reply) => {
+app.get<{ Querystring: { as?: string; de?: string } }>('/api/auth/twitch/login', async (req, reply) => {
   if (!twitchConfigured()) {
     return reply.redirect(`${config.webUrl}/app?erro=twitch-nao-configurada`);
   }
   const role = req.query.as === 'bot' ? 'bot' : 'streamer';
   if (role === 'bot' && !isAdmin(currentChannel(req))) return reply.redirect(`${config.webUrl}/app?erro=sem-permissao-bot`);
   const state = randomBytes(16).toString('hex');
-  reply.setCookie(OAUTH_COOKIE, JSON.stringify({ state, role }), {
+  reply.setCookie(OAUTH_COOKIE, JSON.stringify({ state, role, src: role === 'streamer' ? countLogin(req) : undefined }), {
     ...cookieOpts,
     maxAge: 600,
   });
@@ -1204,6 +1221,7 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/ap
   const saved = JSON.parse(unsigned.value) as {
     state: string;
     role: 'bot' | 'streamer';
+    src?: string;
   };
   if (!req.query.code || req.query.state !== saved.state) return back('erro=estado-invalido');
 
@@ -1227,6 +1245,7 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/ap
     }
 
     const previous = currentChannel(req);
+    const isNew = !previous && !store.getChannel(me.id);
     let ch = store.upsertChannel({
       id: me.id,
       login: me.login,
@@ -1239,6 +1258,7 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/ap
     store.captureEmail(ch.id, me.email, 'twitch');
     activateChannel(ch, true);
     auditLogin(ch, 'Twitch');
+    if (isNew) countAccount(req, saved.src);
     reply.setCookie(SESSION_COOKIE, ch.id, {
       ...cookieOpts,
       maxAge: 60 * 60 * 24 * 30,
@@ -1254,12 +1274,12 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/ap
 
 const YT_OAUTH_COOKIE = 'clipei_yt_oauth';
 
-app.get<{ Querystring: { as?: string } }>('/api/auth/youtube/login', async (req, reply) => {
+app.get<{ Querystring: { as?: string; de?: string } }>('/api/auth/youtube/login', async (req, reply) => {
   if (!youtubeConfigured()) return reply.redirect(`${config.webUrl}/app?erro=youtube-nao-configurado`);
   const role = req.query.as === 'bot' ? 'bot' : 'streamer';
   if (role === 'bot' && !isAdmin(currentChannel(req))) return reply.redirect(`${config.webUrl}/app?erro=sem-permissao-bot`);
   const state = randomBytes(16).toString('hex');
-  reply.setCookie(YT_OAUTH_COOKIE, JSON.stringify({ state, role }), {
+  reply.setCookie(YT_OAUTH_COOKIE, JSON.stringify({ state, role, src: role === 'streamer' ? countLogin(req) : undefined }), {
     ...cookieOpts,
     maxAge: 600,
   });
@@ -1276,6 +1296,7 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/ap
   const saved = JSON.parse(unsigned.value) as {
     state: string;
     role: 'bot' | 'streamer';
+    src?: string;
   };
   if (!req.query.code || req.query.state !== saved.state) return back('erro=estado-invalido');
 
@@ -1307,7 +1328,10 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/ap
       if (existing) {
         store.setYoutube(existing.id, link);
         ch = store.getChannel(existing.id)!;
-      } else ch = store.createYoutubeAccount(link);
+      } else {
+        ch = store.createYoutubeAccount(link);
+        countAccount(req, saved.src);
+      }
     }
     ytStopChat(ch.id);
     activateChannel(ch);
@@ -1354,13 +1378,13 @@ app.post('/api/youtube/check', async (req, reply) => {
 
 const KICK_OAUTH_COOKIE = 'clipei_kick_oauth';
 
-app.get<{ Querystring: { as?: string } }>('/api/auth/kick/login', async (req, reply) => {
+app.get<{ Querystring: { as?: string; de?: string } }>('/api/auth/kick/login', async (req, reply) => {
   if (!kickConfigured()) return reply.redirect(`${config.webUrl}/app?erro=kick-nao-configurada`);
   const role = req.query.as === 'bot' ? 'bot' : 'streamer';
   if (role === 'bot' && !isAdmin(currentChannel(req))) return reply.redirect(`${config.webUrl}/app?erro=sem-permissao-bot`);
   const state = randomBytes(16).toString('hex');
   const { verifier, challenge } = pkcePair();
-  reply.setCookie(KICK_OAUTH_COOKIE, JSON.stringify({ state, verifier, role }), { ...cookieOpts, maxAge: 600 });
+  reply.setCookie(KICK_OAUTH_COOKIE, JSON.stringify({ state, verifier, role, src: role === 'streamer' ? countLogin(req) : undefined }), { ...cookieOpts, maxAge: 600 });
   return reply.redirect(kickAuthorizeUrl(state, challenge, role === 'bot' ? KICK_BOT_SCOPES : KICK_SCOPES));
 });
 
@@ -1375,6 +1399,7 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/ap
     state: string;
     verifier: string;
     role?: 'bot' | 'streamer';
+    src?: string;
   };
   if (!req.query.code || req.query.state !== saved.state) return back('erro=estado-invalido');
 
@@ -1415,6 +1440,7 @@ app.get<{ Querystring: { code?: string; state?: string; error?: string } }>('/ap
         ch = store.getChannel(existing.id)!;
       } else {
         ch = store.createKickAccount(link);
+        countAccount(req, saved.src);
       }
     }
     store.captureEmail(ch.id, me.email, 'kick');
@@ -1678,6 +1704,18 @@ app.post<{ Params: { code: string } }>('/api/public/partner/:code/visit', async 
   const problem = ch ? partners.refer(ch.id, partner, now) : null;
   return { partner: publicPartner(partner), problem };
 });
+
+/** O site avisa que alguém abriu uma página de venda (só soma no total do dia). Conta logada não entra. */
+app.post<{ Body: { passo?: unknown; de?: unknown } }>('/api/public/contar', async (req, reply) => {
+  const step = req.body?.passo;
+  // login e conta são contados pelo servidor, no próprio login
+  if (!funnel.isFunnelStep(step) || step === 'login' || step === 'conta') return reply.code(400).send({ error: 'Passo inválido' });
+  if (!currentChannel(req)) funnel.count(step, funnel.sourceOf(req.body?.de, userAgent(req)), userAgent(req));
+  return { ok: true };
+});
+
+/** Modo demo: já abre com um minigame rolando e o chat simulado. */
+app.post<{ Body: { proximo?: boolean } }>('/api/demo/play', async (req) => demoShow.play(req.body?.proximo === true));
 
 /** Código digitado na página do Plano. */
 app.post<{ Body: { code?: unknown } }>('/api/billing/referral', async (req, reply) => {
@@ -2703,6 +2741,7 @@ app.get('/api/admin/overview', async (req, reply): Promise<AdminOverview | undef
     partners: partners.adminList(),
     founders: { used: store.foundersUsed(), total: FOUNDER_SLOTS },
     emailReady: emailConfigured(),
+    funnel: funnel.list(),
   };
 });
 

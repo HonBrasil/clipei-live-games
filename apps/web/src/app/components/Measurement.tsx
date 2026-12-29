@@ -14,12 +14,9 @@ export function Measurement() {
   if (!pixelEnabled() || consent !== null || !(isFunnelPage(pathname) || /^\/app(\/|$)/.test(pathname))) return null;
   return (
     <section className={`cookie-ask ${pathname.startsWith('/app') ? 'in-app' : ''}`} aria-label="Cookies de medição">
-      <div>
-        <b>Podemos medir de onde vêm os cadastros?</b>
-        <p>
-          Com o seu OK, usamos cookies da Meta para saber quais anúncios trazem novos streamers. Se recusar, tudo funciona igual. <Link to="/privacidade">Saiba mais</Link>
-        </p>
-      </div>
+      <p>
+        Podemos usar cookies da Meta para medir nossos anúncios? <Link to="/privacidade">Saiba mais</Link>
+      </p>
       <div className="cookie-ask-actions">
         <button className="btn" onClick={() => setConsent('nao')}>
           Recusar

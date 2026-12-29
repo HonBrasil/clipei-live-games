@@ -3,11 +3,18 @@ import { BOSS_SKINS, LOOP_GAME_INFO, type BossConfig } from '@clipei/shared';
 import { api, fmtCountdown, fmtDuration, nf } from '../api.ts';
 import { BossThumb, Card, Status } from '../components/ui.tsx';
 import { useApp, useTick } from '../state.tsx';
+import { DemoHome } from './DemoHome.tsx';
 import { useOnboarding } from './Onboarding.tsx';
 import { ConnectionStatus } from '../components/ConnectionStatus.tsx';
 import { TutorialCard, useTutorialHidden } from '../components/Tutorial.tsx';
 
 export function Home() {
+  const { me } = useApp();
+  if (!me) return null;
+  return me.channel ? <ChannelHome /> : <DemoHome />;
+}
+
+function ChannelHome() {
   const { me, boss, status, health, loop, logs, clockOffset, toast, setBoss } = useApp();
   useTick(1000);
   const onboarding = useOnboarding();

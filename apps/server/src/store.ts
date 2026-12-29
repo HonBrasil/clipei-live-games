@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { cleanEmail, newTrial, type AuditSave, type ClipRecord, type ContactSource, type FightRecord, type FishReward, type PartnerSale, type RoomSettings, type Subscription } from '@clipei/shared';
+import { cleanEmail, newTrial, type AuditSave, type ClipRecord, type ContactSource, type FightRecord, type FunnelCounts, type FishReward, type PartnerSale, type RoomSettings, type Subscription } from '@clipei/shared';
 import type { AvatarSave, ExpeditionSave, FishingSave, GameStatsSave, TermoSave, WalletSave } from '@clipei/games';
 import { config } from './config.ts';
 import { SupabaseKv } from './kv.ts';
@@ -120,6 +120,8 @@ interface StoreShape {
   wallets?: Record<string, WalletSave>;
   expedition?: Record<string, ExpeditionSave>;
   stats?: Record<string, GameStatsSave>;
+  /** totais por dia do site (visitas, logins, contas): só números, sem dado de ninguém */
+  funnel?: Record<string, FunnelCounts>;
 }
 
 const FILE = resolve(config.dataDir, 'store.json');
@@ -165,6 +167,7 @@ export async function initStore() {
     else if (r.key.startsWith('wallet:')) (next.wallets ??= {})[r.key.slice(7)] = r.value as WalletSave;
     else if (r.key.startsWith('expedition:')) (next.expedition ??= {})[r.key.slice(11)] = r.value as ExpeditionSave;
     else if (r.key.startsWith('stats:')) (next.stats ??= {})[r.key.slice(6)] = r.value as GameStatsSave;
+    else if (r.key.startsWith('funnel:')) (next.funnel ??= {})[r.key.slice(7)] = r.value as FunnelCounts;
     else if (r.key.startsWith('channel:')) next.channels[r.key.slice(8)] = r.value as StoredChannel;
     persisted.set(r.key, JSON.stringify(r.value));
   }
@@ -212,6 +215,7 @@ async function flush() {
   for (const [id, t] of Object.entries(data.wallets ?? {})) if (data.channels[id]) current.set(`wallet:${id}`, JSON.stringify(t));
   for (const [id, t] of Object.entries(data.expedition ?? {})) if (data.channels[id]) current.set(`expedition:${id}`, JSON.stringify(t));
   for (const [id, t] of Object.entries(data.stats ?? {})) if (data.channels[id]) current.set(`stats:${id}`, JSON.stringify(t));
+  for (const [day, f] of Object.entries(data.funnel ?? {})) current.set(`funnel:${day}`, JSON.stringify(f));
   const changed = [...current].filter(([k, json]) => persisted.get(k) !== json).map(([key, json]) => ({ key, json }));
   const removed = [...persisted.keys()].filter((k) => !current.has(k));
   if (!changed.length && !removed.length) return;
@@ -316,6 +320,13 @@ export const store = {
     const ch = data.channels[id];
     if (!ch) return;
     ch.contact = { email, source: 'manual', at: Date.now() };
+    save();
+  },
+  funnel: () => data.funnel ?? {},
+  setFunnel(day: string, counts: FunnelCounts, dropBefore: string) {
+    const all = (data.funnel ??= {});
+    all[day] = counts;
+    for (const d of Object.keys(all)) if (d < dropBefore) delete all[d];
     save();
   },
   foundersUsed: () => Object.values(data.channels).filter((c) => c.subscription?.founderNumber != null).length,

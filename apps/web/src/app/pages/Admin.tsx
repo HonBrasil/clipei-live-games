@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { brl, LOOP_GAME_INFO, TIER_INFO, type AdminOverview, type BillingView } from '@clipei/shared';
+import { brl, LOOP_GAME_INFO, TIER_INFO, type AdminOverview, type BillingView, type FunnelDay, type FunnelSource, type FunnelStep } from '@clipei/shared';
 import { api, nf } from '../api.ts';
 import { Card, Status } from '../components/ui.tsx';
 import { FounderBadge } from '../components/plans.tsx';
@@ -101,6 +101,8 @@ export function Admin() {
           <small>Anual conta como 1/12</small>
         </div>
       </div>
+
+      <FunnelCard days={data?.funnel ?? []} />
 
       <div className="grid">
         <Card title="Conta do bot" subtitle="A mesma para todos os canais">
@@ -311,6 +313,84 @@ export function Admin() {
         Fundadores automaticamente. Devolveu um pagamento no app da InfinitePay? Marque aqui "Último pagamento devolvido" para descontar o período.
       </p>
     </>
+  );
+}
+
+const FUNNEL_COLS: { step: FunnelStep; label: string; hint: string }[] = [
+  { step: 'visita', label: 'Visitas', hint: 'Abriram a página inicial, um link de parceiro ou a tela de login' },
+  { step: 'demo', label: 'Demo', hint: 'Abriram a demonstração' },
+  { step: 'entrar', label: 'Tela de login', hint: 'Abriram a tela de login' },
+  { step: 'levar', label: 'Levaram o link', hint: 'Abriram no navegador, enviaram ou copiaram o link' },
+  { step: 'login', label: 'Tocaram em entrar', hint: 'Escolheram Twitch, Kick ou YouTube' },
+  { step: 'conta', label: 'Contas novas', hint: 'Contas criadas' },
+];
+const FUNNEL_FILTERS: { id: FunnelSource | 'todos'; label: string }[] = [
+  { id: 'todos', label: 'Tudo' },
+  { id: 'meta', label: 'Instagram e Facebook' },
+  { id: 'link', label: 'Link do celular' },
+  { id: 'outros', label: 'Outros' },
+];
+
+/** Do site até a conta criada, por dia. Não depende do aviso de cookies. */
+function FunnelCard({ days }: { days: FunnelDay[] }) {
+  const [src, setSrc] = useState<FunnelSource | 'todos'>('todos');
+  const shown = days.slice(0, 14);
+  const total = (d: FunnelDay, step: FunnelStep) => (src === 'todos' ? Object.values(d.counts) : [d.counts[src]]).reduce((a, c) => a + (c?.[step] ?? 0), 0);
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <Card title="Do site até a conta" subtitle="Últimos 14 dias com movimento · só totais, sem cookies">
+        <div className="seg funnel-seg" role="radiogroup" aria-label="Origem">
+          {FUNNEL_FILTERS.map((f) => (
+            <button key={f.id} role="radio" aria-checked={src === f.id} className={src === f.id ? 'on' : ''} onClick={() => setSrc(f.id)}>
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {shown.length ? (
+          <div className="scroll">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Dia</th>
+                  {FUNNEL_COLS.map((c) => (
+                    <th key={c.step} className="num" title={c.hint}>
+                      {c.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <b>Total</b>
+                  </td>
+                  {FUNNEL_COLS.map((c) => (
+                    <td key={c.step} className="num">
+                      <b>{nf.format(shown.reduce((a, d) => a + total(d, c.step), 0))}</b>
+                    </td>
+                  ))}
+                </tr>
+                {shown.map((d) => (
+                  <tr key={d.day}>
+                    <td>{d.day.split('-').reverse().slice(0, 2).join('/')}</td>
+                    {FUNNEL_COLS.map((c) => (
+                      <td key={c.step} className="num">
+                        {nf.format(total(d, c.step))}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="empty">Nenhuma visita contada ainda.</p>
+        )}
+        <p className="muted foot-note">
+          Conta aberturas de página, não pessoas: quem volta soma de novo. "Instagram e Facebook" junta anúncio e link comum aberto nesses aplicativos. Robôs e contas logadas ficam de fora.
+        </p>
+      </Card>
+    </div>
   );
 }
 

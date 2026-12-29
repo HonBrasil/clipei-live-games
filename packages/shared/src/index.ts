@@ -3008,6 +3008,8 @@ export interface AdminOverview {
   founders: { used: number; total: number };
   /** envio de e-mails configurado no servidor */
   emailReady: boolean;
+  /** visitas, logins e contas novas por dia (do mais recente para o mais antigo) */
+  funnel: FunnelDay[];
 }
 
 // ─── Corrida ────────────────────────────────────────────────
@@ -5215,4 +5217,46 @@ export interface PublicRanking {
   /** próxima virada da semana (segunda 0h em Brasília) */
   resetsAt: number;
   updatedAt: number;
+}
+
+// ─── Modo demo e contagem de visitas ────────────────────────
+
+/** Minigames que se revezam na demonstração do site. */
+export type DemoGameId = 'boss' | 'race' | 'penalty';
+
+/**
+ * Passos contados do site até a conta criada. São só totais por dia: sem cookie,
+ * sem IP e sem nada que identifique a pessoa.
+ *  visita: abriu a página inicial ou um link de parceiro · demo: abriu a demonstração
+ *  entrar: abriu a tela de login · levar: copiou, enviou ou abriu o link fora do aplicativo
+ *  login: tocou em entrar com uma plataforma · conta: conta nova criada
+ */
+export const FUNNEL_STEPS = ['visita', 'demo', 'entrar', 'levar', 'login', 'conta'] as const;
+export type FunnelStep = (typeof FUNNEL_STEPS)[number];
+/** De onde veio: navegador do Instagram/Facebook (ou link de anúncio da Meta), link enviado do celular, ou outros. */
+export const FUNNEL_SOURCES = ['meta', 'link', 'outros'] as const;
+export type FunnelSource = (typeof FUNNEL_SOURCES)[number];
+export type FunnelCounts = Partial<Record<FunnelSource, Partial<Record<FunnelStep, number>>>>;
+export interface FunnelDay {
+  /** AAAA-MM-DD (Brasília) */
+  day: string;
+  counts: FunnelCounts;
+}
+export const FUNNEL_KEEP_DAYS = 90;
+
+/** Aplicativo dono do navegador embutido (null = navegador comum). */
+export function inAppBrowser(ua: string): 'Instagram' | 'Facebook' | 'TikTok' | null {
+  if (/Instagram/i.test(ua)) return 'Instagram';
+  if (/\bFB(AN|AV|_IAB)\b/.test(ua)) return 'Facebook';
+  if (/musical_ly|BytedanceWebview|TikTok/i.test(ua)) return 'TikTok';
+  return null;
+}
+
+/** Origem da visita pelo navegador e pelos parâmetros do endereço. */
+export function visitSource(ua: string, search = ''): FunnelSource {
+  const q = new URLSearchParams(search);
+  if (q.get('via') === 'celular') return 'link';
+  const app = inAppBrowser(ua);
+  if (app === 'Instagram' || app === 'Facebook' || q.has('fbclid') || /^(fb|ig|meta|facebook|instagram)/i.test(q.get('utm_source') ?? '')) return 'meta';
+  return 'outros';
 }
