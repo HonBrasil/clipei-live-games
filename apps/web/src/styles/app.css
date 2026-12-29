@@ -642,6 +642,53 @@ button.pill {
     grid-template-columns: 1fr;
   }
 }
+/* celular: título, vídeo e botão cabem na primeira tela, acima do aviso de cookies */
+@media (max-width: 700px) {
+  .l-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding-top: 18px;
+  }
+  .l-hero-copy {
+    display: contents;
+  }
+  .l-hero > *,
+  .l-hero-copy > * {
+    order: 4;
+  }
+  .l-hero .l-eyebrow {
+    display: none;
+  }
+  .l-hero h1 {
+    order: 1;
+    font-size: clamp(32px, 10vw, 40px);
+  }
+  .l-hero .l-video {
+    order: 2;
+    width: min(100%, calc(40svh * 4 / 3));
+    margin-inline: auto;
+  }
+  .l-hero .l-video figcaption {
+    margin-top: 4px;
+    font-size: 12px;
+  }
+  .l-hero .l-cta {
+    order: 3;
+  }
+  .l-hero .l-cta .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  .l-hero p {
+    margin: 0;
+    font-size: 17px;
+  }
+  .l-hero .l-trust {
+    margin: 0;
+  }
+}
 
 /* vídeo do topo: minigames em loop */
 .l-video {
@@ -2207,23 +2254,23 @@ fieldset.plain:disabled {
 /* ── Cookies de medição (Pixel da Meta) ── */
 .cookie-ask {
   position: fixed;
-  right: 20px;
-  bottom: 20px;
+  right: 16px;
+  bottom: 14px;
   z-index: 40;
-  width: min(420px, calc(100vw - 24px));
-  padding: 18px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 24px);
+  padding: 9px 9px 9px 16px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: rgba(18, 18, 20, 0.97);
   box-shadow: var(--shadow);
 }
-.cookie-ask b {
-  font-size: 15px;
-}
 .cookie-ask p {
-  margin: 6px 0 14px;
-  font-size: 13.5px;
-  line-height: 1.5;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
   color: var(--text-2);
 }
 .cookie-ask a {
@@ -2233,7 +2280,13 @@ fieldset.plain:disabled {
 .cookie-ask-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  flex: none;
+  gap: 8px;
+}
+.cookie-ask-actions .btn {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 13.5px;
 }
 .cookie-choice {
   display: flex;
@@ -2251,8 +2304,12 @@ fieldset.plain:disabled {
 }
 @media (max-width: 900px) {
   .cookie-ask {
+    left: 12px;
     right: 12px;
-    bottom: calc(12px + env(safe-area-inset-bottom));
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    justify-content: space-between;
+    gap: 10px;
+    padding-left: 12px;
   }
   /* acima do menu de baixo do painel */
   .cookie-ask.in-app {
@@ -2350,4 +2407,122 @@ button.tutorial-video {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
   }
+}
+
+/* ── Levar o link para o navegador ou para o PC (tela de login no celular) ── */
+.take {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+}
+.take.is-app {
+  border-color: rgba(255, 31, 45, 0.55);
+}
+.take p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.take-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.take-row .btn {
+  justify-content: center;
+  padding-inline: 8px;
+  font-size: 14px;
+}
+.take-url {
+  width: 100%;
+  font-size: 13px;
+}
+/* fora da vista, mas selecionável para a cópia antiga funcionar */
+.take-url:not(.show) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.take .take-hint {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.take .take-hint:empty {
+  display: none;
+}
+.login-card > .login-or {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--text-3);
+}
+
+/* ── Início do modo demo ── */
+.demo-head {
+  margin-bottom: 16px;
+}
+.demo-head h1 {
+  margin: 0 0 6px;
+  font: italic 900 clamp(28px, 4vw, 44px) / 1.05 var(--font-display);
+}
+.demo-head h1 span {
+  color: var(--accent);
+}
+.demo-head p {
+  margin: 0;
+  color: var(--text-2);
+}
+.demo-stage {
+  max-width: 960px;
+}
+.demo-now {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  margin-top: 12px;
+}
+.demo-now b,
+.demo-now span {
+  display: block;
+}
+.demo-now span {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.demo-now kbd {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  font: 700 13px var(--font-body, inherit);
+}
+.demo-now .btn {
+  flex: none;
+}
+.demo-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+@media (max-width: 560px) {
+  .demo-cta .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+.funnel-seg {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
 }

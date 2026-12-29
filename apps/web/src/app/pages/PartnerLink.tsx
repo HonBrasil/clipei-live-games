@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { GAMES, PARTNER_DISCOUNT, PARTNER_LINK_DAYS, TRIAL_DAYS, type BillingCycle, type MeResponse, type PublicPartner } from '@clipei/shared';
 import { api } from '../api.ts';
+import { countStep } from '../visits.ts';
 import { CycleToggle, TierCards } from '../components/plans.tsx';
 import { Logo } from '../components/ui.tsx';
 
@@ -16,6 +17,7 @@ export function PartnerLinkPage() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   useEffect(() => {
+    countStep('visita');
     api<{ partner: PublicPartner; problem: 'self' | 'paid' | 'invalid' | null }>(`/api/public/partner/${encodeURIComponent(code)}/visit`, {})
       .then(setState)
       .catch((e: Error) => setError(e.message));
@@ -24,8 +26,9 @@ export function PartnerLinkPage() {
       .catch(() => {});
   }, [code]);
   const logged = Boolean(me?.channel);
-  const go = logged ? '/app/plano' : '/entrar';
   const discount = Boolean(state && !state.problem);
+  // o código vai junto para o desconto não se perder se a pessoa continuar em outro navegador
+  const go = logged ? '/app/plano' : discount ? `/entrar?p=${encodeURIComponent(state!.partner.code)}` : '/entrar';
   const name = state?.partner.name;
 
   return (

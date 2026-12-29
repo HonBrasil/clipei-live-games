@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FOUNDER_SLOTS, GAMES, TRIAL_DAYS, type MeResponse, type BillingCycle } from '@clipei/shared';
 import { api } from '../api.ts';
+import { countStep } from '../visits.ts';
 import { Icon } from '../components/icons.tsx';
 import { HeroVideo } from '../components/HeroVideo.tsx';
 import { Logo } from '../components/ui.tsx';
@@ -82,6 +83,7 @@ export function Landing() {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [cycle, setCycle] = useState<BillingCycle>('monthly');
   useEffect(() => {
+    countStep('visita');
     api<MeResponse>('/api/me')
       .then(setMe)
       .catch(() => {});
@@ -101,7 +103,7 @@ export function Landing() {
           <a href="#planos">Planos</a>
           <a href="#duvidas">Dúvidas</a>
         </nav>
-        <Link className="btn primary" to={logged ? '/app' : '/entrar'}>
+        <Link className={`btn ${logged ? 'primary' : ''}`} to={logged ? '/app' : '/entrar'}>
           {logged ? 'Abrir painel' : 'Entrar'}
         </Link>
       </header>
@@ -112,16 +114,13 @@ export function Landing() {
           <h1>
             Seu chat vira o <span>controle da live</span>
           </h1>
-          <p>
-            Um overlay para o OBS com minigames interativos: o público da sua live na Twitch ou na Kick participa digitando comandos no chat, e tudo aparece na tela da transmissão, com o nome de cada
-            pessoa.
-          </p>
+          <p>Minigames no seu OBS que o público comanda pelo chat da Twitch, da Kick ou do YouTube.</p>
           <div className="l-cta">
-            <Link className="btn twitch lg" to={logged ? '/app' : '/entrar'}>
-              {logged ? 'Abrir meu painel' : 'Começar com a Twitch'}
+            <Link className="btn primary lg" to={logged ? '/app' : '/entrar'}>
+              {logged ? 'Abrir meu painel' : 'Começar grátis, sem cartão'}
             </Link>
             <Link className="btn lg" to="/app">
-              Testar no modo demo
+              Ver a demo rodando
             </Link>
           </div>
           <ul className="l-trust" aria-label="Como funciona para o público">

@@ -6,7 +6,7 @@ import { Logo } from '../components/ui.tsx';
 
 const COMPANY = 'Clipei Studio Digital';
 const EMAIL = 'g4master01@gmail.com';
-const UPDATED = '27 de dezembro de 2026';
+const UPDATED = '29 de dezembro de 2026';
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 function LegalPage({ title, children }: { title: string; children: ReactNode }) {
@@ -149,6 +149,11 @@ export function PrivacyPage() {
       <p>
         Um cookie de sessão, para manter você conectado ao painel; um cookie temporário durante o login; e, se você chegar pelo link de um parceiro, um cookie de {PARTNER_LINK_DAYS} dias que guarda o
         código dele para aplicar o desconto. O parceiro vê quantas pessoas usaram o link e quantas assinaram, mas não quem são.
+      </p>
+      <h3>Contagem de visitas (sem cookies)</h3>
+      <p>
+        Contamos quantas vezes as páginas do site, a demonstração e o login são abertos e quantas contas são criadas, separando só se a visita veio do Instagram ou do Facebook, de um link enviado pelo
+        próprio visitante ou de outro lugar. São totais por dia, guardados por 90 dias. Essa contagem não usa cookies e não guarda IP, conta nem nada que identifique você.
       </p>
       <h3>De medição (só com o seu OK)</h3>
       <p>

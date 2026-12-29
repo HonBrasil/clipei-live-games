@@ -105,7 +105,7 @@ export function AppShell() {
             <Logo className="top-logo" />
           </Link>
           <div className="spacer" />
-          {running && (
+          {running && ch && (
             <button className="pill live" onClick={() => navigate('/app/jogos/boss')}>
               Boss ao vivo
             </button>
